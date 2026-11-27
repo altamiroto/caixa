@@ -117,19 +117,76 @@
             flex-grow: 1;
             pointer-events: none;
         }
+        .product-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-left: 12px;
+            flex-shrink: 0;
+        }
+        .image-modal-trigger {
+            width: auto;
+            margin: 0;
+            padding: 4px 8px;
+            font-size: 18px;
+            line-height: 1;
+            border: 1px solid #d0d7de;
+            border-radius: 6px;
+            background: #ffffff;
+            color: #1e293b;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: all;
+            transition: background-color 0.15s, border-color 0.15s, transform 0.15s;
+        }
+        .image-modal-trigger:hover {
+            background: #eef6ff;
+            border-color: #2563eb;
+            transform: translateY(-1px);
+        }
         .image-search-link {
-            margin-left: 15px;
-            margin-top: 5px;
-            font-size: 20px;
+            margin: 0;
+            padding: 4px 6px;
+            font-size: 18px;
+            line-height: 1;
             cursor: pointer;
             text-decoration: none;
             color: #4CAF50;
-            display: flex;
+            display: inline-flex;
             align-items: center;
             pointer-events: all;
         }
         .image-search-link:hover {
             color: #2e7d32;
+        }
+        .list-bottom-actions {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        .list-bottom-actions #copyButton {
+            margin-top: 0;
+        }
+        #imagesSelectedButton {
+            width: auto;
+            margin-top: 0;
+            background-color: #17a2b8;
+            white-space: nowrap;
+            padding: 12px 16px;
+        }
+        #imagesSelectedButton:hover {
+            background-color: #138496;
+        }
+        @media (max-width: 560px) {
+            .list-bottom-actions {
+                grid-template-columns: 1fr;
+            }
+            #imagesSelectedButton {
+                width: 100%;
+            }
         }
         .copy-message {
             background-color: #d4edda;
@@ -335,7 +392,10 @@ Regras importantes:
             <div id="processedProductList"></div>
         </div>
         
-        <button id="copyButton" style="display: none;" onclick="copySelectedProducts()">Copiar Itens Selecionados</button>
+        <div class="list-bottom-actions">
+            <button id="copyButton" style="display: none;" onclick="copySelectedProducts()">Copiar Itens Selecionados</button>
+            <button id="imagesSelectedButton" style="display: none;" onclick="openImagesForSelectedProducts()">🖼️ Buscar Imagens</button>
+        </div>
         
     </div>
 
@@ -516,6 +576,7 @@ ${text}`;
             const processedListDiv = document.getElementById('processedProductList');
             const listContainer = document.querySelector('.product-list-container');
             const copyButton = document.getElementById('copyButton');
+            const imagesSelectedButton = document.getElementById('imagesSelectedButton');
             const selectAllCheckbox = document.getElementById('selectAll');
             const shareLinkContainer = document.getElementById('shareLinkContainer');
 
@@ -525,6 +586,7 @@ ${text}`;
             processedListDiv.innerHTML = '';
             listContainer.style.display = 'none';
             copyButton.style.display = 'none';
+            if (imagesSelectedButton) imagesSelectedButton.style.display = 'none';
             shareLinkContainer.classList.remove('show'); 
 
             if (!sourceText.trim()) {
@@ -544,6 +606,7 @@ ${text}`;
             displayProducts(products);
             listContainer.style.display = 'block';
             copyButton.style.display = 'block';
+            if (imagesSelectedButton) imagesSelectedButton.style.display = 'block';
 
             shareLinkContainer.classList.add('show');
             generateShareableLink(sourceText);
@@ -556,6 +619,54 @@ ${text}`;
             };
         }
 
+        function _extrairNomeParaBuscaLista(productText) {
+            const firstLine = String(productText || '')
+                .split('\n')
+                .map(l => l.trim())
+                .find(l => l.length > 0);
+            return firstLine || String(productText || '').trim();
+        }
+
+        function _montarItemModalLista(productText) {
+            return {
+                name: _extrairNomeParaBuscaLista(productText),
+                caption: String(productText || '').trim(),
+                subtitle: '',
+            };
+        }
+
+        function openImagesForProduct(index, products) {
+            if (!window.ProductImageModal) return;
+            const list = Array.isArray(products) ? products : parseProducts(document.getElementById('productList').value);
+            const checkedIndices = Array.from(document.querySelectorAll('.product-checkbox:checked'))
+                .map(cb => Number(cb.getAttribute('data-index')))
+                .filter(i => Number.isInteger(i) && list[i]);
+
+            let targetIndices = [];
+            if (checkedIndices.length > 0) {
+                targetIndices = checkedIndices.includes(index) ? checkedIndices : [index, ...checkedIndices];
+            } else {
+                targetIndices = list.map((_, i) => i);
+            }
+
+            const items = targetIndices.map(i => _montarItemModalLista(list[i]));
+            const focusIndex = Math.max(0, targetIndices.indexOf(index));
+            window.ProductImageModal.open({ items, focusIndex });
+        }
+
+        function openImagesForSelectedProducts() {
+            if (!window.ProductImageModal) return;
+            const list = parseProducts(document.getElementById('productList').value);
+            const checkedIndices = Array.from(document.querySelectorAll('.product-checkbox:checked'))
+                .map(cb => Number(cb.getAttribute('data-index')))
+                .filter(i => Number.isInteger(i) && list[i]);
+
+            const targetIndices = checkedIndices.length > 0 ? checkedIndices : list.map((_, i) => i);
+            if (!targetIndices.length) return;
+            const items = targetIndices.map(i => _montarItemModalLista(list[i]));
+            window.ProductImageModal.open({ items, focusIndex: 0 });
+        }
+
         function displayProducts(products) {
             const processedListDiv = document.getElementById('processedProductList');
             processedListDiv.innerHTML = '';
@@ -565,7 +676,7 @@ ${text}`;
                 productItem.className = 'product-item';
                 
                 productItem.addEventListener('click', (event) => {
-                    if (event.target.type === 'checkbox' || event.target.tagName === 'A') {
+                    if (event.target.type === 'checkbox' || event.target.closest('a, button')) {
                         return;
                     }
                     copySingleProduct(productText);
@@ -583,17 +694,36 @@ ${text}`;
                 textContainer.className = 'product-text';
                 textContainer.innerHTML = productText.replace(/\n/g, '<br>');
 
-                const searchUrl = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(productText.trim())}`;
+                const actionsWrap = document.createElement('div');
+                actionsWrap.className = 'product-actions';
+
+                const modalBtn = document.createElement('button');
+                modalBtn.type = 'button';
+                modalBtn.className = 'image-modal-trigger';
+                modalBtn.title = 'Buscar e editar imagens (IA + OLX + Hands-on + Montagem 800×800)';
+                modalBtn.innerHTML = '🖼️';
+                modalBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openImagesForProduct(index, products);
+                });
+
+                const searchTerm = _extrairNomeParaBuscaLista(productText);
+                const searchUrl = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(searchTerm)}`;
                 const searchLink = document.createElement('a');
                 searchLink.href = searchUrl;
                 searchLink.target = '_blank';
+                searchLink.rel = 'noopener noreferrer';
                 searchLink.className = 'image-search-link';
+                searchLink.title = 'Abrir pesquisa no Google Imagens';
                 searchLink.innerHTML = '🔍';
+
+                actionsWrap.appendChild(modalBtn);
+                actionsWrap.appendChild(searchLink);
                 
                 productContent.appendChild(checkbox);
                 productContent.appendChild(textContainer);
                 productItem.appendChild(productContent);
-                productItem.appendChild(searchLink);
+                productItem.appendChild(actionsWrap);
                 processedListDiv.appendChild(productItem);
             });
         }
@@ -677,5 +807,6 @@ ${text}`;
             }
         };
     </script>
+    <script src="../shared/product-image-modal.js"></script>
 </body>
 </html>

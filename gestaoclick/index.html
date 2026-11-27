@@ -1934,19 +1934,31 @@
       tr.className = 'clicavel';
 
       tr.innerHTML =
-        '<td title="' + produto.nome + '"><div class="prod-nome">' + produto.nome + '</div>' + ultMovHtml + '</td>' +
+        '<td title="Toque para buscar imagens de ' + produto.nome.replace(/"/g, '&quot;') + '"><div class="prod-nome">' + produto.nome + ' <span style="opacity:0.55;font-size:0.85em;" aria-hidden="true">🖼️</span></div>' + ultMovHtml + '</td>' +
         '<td><span class="' + ecls + '">' + produto.estoque + '</span></td>' +
         '<td><button class="btn-add" data-id="' + id + '"' + (sem ? ' disabled' : '') + '>+</button></td>';
 
       tr.addEventListener('click', function (e) {
         if (e.target.closest('.btn-add')) return;
-        abrirHistorico(produto);
+        abrirModalImagensEstoque(produto);
       });
       tr.querySelector('.btn-add').addEventListener('click', function () {
         const p = todosProdutos.find(function (x) { return (x.id || x.nome) == id; });
         if (p) adicionarAoCarrinho(p);
       });
       return tr;
+    }
+
+    function abrirModalImagensEstoque(produto) {
+      if (!window.ProductImageModal || !produto) return;
+      const nome = String(produto.nome || '').trim();
+      if (!nome) return;
+      const qtd = Number(produto.estoque);
+      const sub = Number.isFinite(qtd) ? ('Estoque: ' + qtd + ' un.') : '';
+      window.ProductImageModal.open({
+        items: [{ name: nome, caption: nome, subtitle: sub }],
+        focusIndex: 0
+      });
     }
 
     function renderizarTabela(produtos) {
@@ -3998,6 +4010,7 @@ Exemplo de saída:
       if (_sheetUrl) sincronizarAliasesRemoto(); // puxa aprendizados de outros dispositivos
     });
   </script>
+  <script src="../shared/product-image-modal.js"></script>
 </body>
 
 </html>
