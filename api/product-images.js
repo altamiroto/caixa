@@ -467,11 +467,6 @@ export function filterAndSortOlxImages(images) {
   return [...br, ...others];
 }
 
-const COLOR_WORDS_RE =
-  "(?:pret[oa]s?|branc[oa]s?|azu(?:l|is)|verdes?|vermelh[oa]s?|amarel[oa]s?|rox[oa]s?|lil[aá]s|rosas?|laranjas?|cinzas?|pratas?|dourad[oa]s?|grafites?|tit[aâ]nios?|marrom|marrons|beges?|cremes?|vinhos?|turquesas?|violetas?|cianos?|chumbos?|black|white|blue|green|red|yellow|purple|pink|orange|gray|grey|silver|gold|titanium|graphite|midnight|starlight|lavender|mint|coral|bronze|cobalt|obsidian|titanium)";
-
-const SINGLE_COLOR_TOKEN_RE = new RegExp(`^${COLOR_WORDS_RE}$`, "i");
-
 const ECOMMERCE_STOCK_DOMAINS = [
   "susercontent.com",
   "mlstatic.com",
@@ -491,78 +486,176 @@ function isEcommerceStockHost(host) {
   return ECOMMERCE_STOCK_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
 }
 
-/**
- * Limpa termos vindos de listas de fornecedores (ex: "Redmi 15c 4/256gb - Preto/Azul/Verde",
- * "Note 17 8/256gb - Preto/Azul/Roxo", "REALME C71 (4/128GB / BRANCO)") para melhorar
- * drasticamente a precisão em buscas de imagens (especialmente OLX e Hands-on).
- *
- * @param {string} rawQuery
- * @param {{ stripSingleColor?: boolean, stripStorage?: boolean }} [opts]
- * @returns {string}
- */
-export function simplifyProductSearchQuery(rawQuery, opts = {}) {
-  const { stripSingleColor = false, stripStorage = false } = opts;
-  let q = String(rawQuery || "")
+const AI_QUERY_SYSTEM_PROMPT = `Você transforma nomes brutos de produtos de listas de fornecedores em termos ideais para busca de fotos de produto (Google/SearXNG/OLX).
+Responda APENAS JSON válido no formato:
+{"searchQuery":"Marca Modelo","colors":["Cor1","Cor2"]}
+Regras:
+- Sempre inclua a marca correta quando estiver implícita em modelos de smartphones/eletrônicos (ex: "A37 5G" -> "Samsung Galaxy A37 5G", "A27 5G" -> "Samsung Galaxy A27 5G", "A57 5G" -> "Samsung Galaxy A57 5G", "S26 Ultra" -> "Samsung Galaxy S26 Ultra", "Note 17" -> "Xiaomi Redmi Note 17", "Redmi 15c" -> "Xiaomi Redmi 15C", "Poco X8 Pro Max" -> "Xiaomi Poco X8 Pro Max", "Moto G85" -> "Motorola Moto G85", "Realme C71" -> "Realme C71").
+- Só infira marca quando o modelo pertencer claramente a uma marca conhecida (não invente marca em acessórios genéricos como capas, películas, cabos ou carregadores se a marca não foi citada).
+- Remova preços, memória/RAM (4/256gb, 8/128GB, 256GB), palavras de anúncio (lacrado, global, anatel, dual sim, vitrine, seminovo) e a lista de cores de searchQuery.
+- Mantenha "5G" quando ajudar a identificar o modelo exato (ex: "Samsung Galaxy A37 5G"), evitando "4G" desnecessário.
+- Extraia TODAS as cores mencionadas em "colors" em português com inicial maiúscula, preservando nomes compostos quando houver (ex: "Preto/Azul/Verde" -> ["Preto","Azul","Verde"], "Titânio Deserto" -> ["Titânio Deserto"]). Se não houver cor, retorne [].`;
+
+const AI_GROQ_MODELS = [
+  "openai/gpt-oss-20b",
+  "qwen/qwen3.6-27b",
+  "openai/gpt-oss-120b",
+  "allam-2-7b",
+];
+
+function extractJsonObjectFromText(rawText) {
+  const cleaned = String(rawText || "")
+    .replace(/```json/gi, "")
+    .replace(/```/g, "")
+    .trim();
+  if (!cleaned) return null;
+  try {
+    const parsed = JSON.parse(cleaned);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    // tenta isolar bloco {...}
+  }
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start === -1 || end <= start) return null;
+  try {
+    const parsed = JSON.parse(cleaned.slice(start, end + 1));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeAiOptimizedResult(rawObj, fallbackQuery) {
+  const searchQuery = String(rawObj?.searchQuery || "")
     .replace(/[*_`~|>]+/g, " ")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    .slice(0, 120);
 
-  if (!q) return "";
-
-  // Remove parênteses com specs/cores (ex: "(4/128GB / BRANCO)", "(8/256GB / PRETO, AZUL)")
-  q = q.replace(/\(([^)]*)\)/g, (full, inner) => {
-    const looksLikeSpecOrColor =
-      /\b\d+\s*(?:\/\s*\d+\s*)?(?:gb|tb|ram)\b/i.test(inner) ||
-      new RegExp(`\\b${COLOR_WORDS_RE}\\b`, "i").test(inner) ||
-      /\b(?:4g|5g|nfc|global|lacrado|anatel|dual\s*sim|vitrine|seminovo|novo)\b/i.test(inner);
-    return looksLikeSpecOrColor ? " " : ` ${inner} `;
-  });
-
-  // Remove preços soltos no final (ex: "- 1100", "R$ 1.190,00")
-  q = q.replace(/\bR\$\s*\d[\d.,]*/gi, " ");
-  q = q.replace(/\s*[-–—]\s*\d{3,5}(?:[.,]\d{2})?\s*$/g, " ");
-
-  // Remove pares RAM/Armazenamento (ex: "4/256gb", "8/256gb", "12/512 gb")
-  q = q.replace(/\b\d{1,2}\s*\/\s*\d{2,4}\s*(?:gb|tb)?\b/gi, " ");
-
-  // Remove blocos com múltiplas cores separadas por / ou , (ex: "- Preto/Azul/Verde", "Azul/Laranja")
-  const multiColorRe = new RegExp(
-    `(?:[-–—,:]\\s*)?\\b${COLOR_WORDS_RE}\\b(?:\\s*(?:\\/|\\||,|\\be\\b)\\s*\\b${COLOR_WORDS_RE}\\b)+`,
-    "gi"
-  );
-  q = q.replace(multiColorRe, " ");
-
-  // Remove tags técnicas de anúncio/fornecedor que poluem busca de imagem
-  q = q.replace(/\b(?:4g|5g|nfc|dual\s*sim|global|vers[aã]o\s*global|lacrado|anatel|vitrine)\b/gi, " ");
-
-  if (stripStorage) {
-    q = q.replace(/\b(?:32|64|128|256|512|1024)\s*(?:gb|tb)\b/gi, " ");
-    q = q.replace(/\b\d+\s*(?:gb|tb)\b/gi, " ");
+  const rawColors = Array.isArray(rawObj?.colors) ? rawObj.colors : [];
+  const seenColors = new Set();
+  const colors = [];
+  for (const c of rawColors) {
+    const cleanColor = String(c || "")
+      .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 32);
+    const key = cleanColor.toLowerCase();
+    if (!cleanColor || seenColors.has(key)) continue;
+    seenColors.add(key);
+    colors.push(cleanColor);
+    if (colors.length >= 6) break;
   }
 
-  // Remove hífens/barras sobrando
-  q = q.replace(/(?:^|\s)[-–—/|,:]+(?:\s|$)/g, " ").replace(/[-–—/|,:]+$/g, " ");
+  return {
+    searchQuery: searchQuery.length >= 2 ? searchQuery : fallbackQuery,
+    colors,
+  };
+}
 
-  if (stripSingleColor) {
-    const tokens = q.split(/\s+/).filter(Boolean);
-    // Só remove cor única se houver pelo menos 2 tokens antes (não destrói queries curtas)
-    while (tokens.length > 2 && SINGLE_COLOR_TOKEN_RE.test(tokens[tokens.length - 1])) {
-      tokens.pop();
+/**
+ * Fallback seguro (sem destruir modelo/5G/cor) usado apenas se a IA estiver indisponível.
+ * @param {string} rawQuery
+ * @returns {string}
+ */
+export function basicSafeQueryCleanup(rawQuery) {
+  return String(rawQuery || "")
+    .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, " ")
+    .replace(/[*_`~|>]+/g, " ")
+    .replace(/\bR\$\s*\d[\d.,]*/gi, " ")
+    .replace(/\s*[-–—]\s*\d{3,5}(?:[.,]\d{2})?\s*$/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 140);
+}
+
+/**
+ * Usa a IA configurada na Vercel (Groq com fallback Gemini) para transformar o nome bruto
+ * da lista de fornecedor em um termo de busca adequado + lista de cores disponíveis.
+ * @param {string} rawProductName
+ * @param {{ groqApiKey?: string, geminiApiKey?: string, groqUrl?: string }} [opts]
+ */
+export async function optimizeProductQueryWithAI(rawProductName, opts = {}) {
+  const fallbackQuery = basicSafeQueryCleanup(rawProductName);
+  if (fallbackQuery.length < 2) {
+    return { searchQuery: fallbackQuery, colors: [], usedAi: false, provider: "fallback" };
+  }
+
+  const groqApiKey = String(opts.groqApiKey ?? process.env.GROQ_API_KEY ?? "").trim();
+  const geminiApiKey = String(opts.geminiApiKey ?? process.env.GEMINI_API_KEY ?? "").trim();
+  const groqUrl = opts.groqUrl || "https://api.groq.com/openai/v1/chat/completions";
+
+  if (groqApiKey) {
+    for (const model of AI_GROQ_MODELS) {
+      try {
+        const payload = {
+          model,
+          messages: [
+            { role: "system", content: AI_QUERY_SYSTEM_PROMPT },
+            { role: "user", content: fallbackQuery },
+          ],
+          temperature: 0.1,
+        };
+        if (model === "qwen/qwen3.6-27b") {
+          payload.reasoning_effort = "none";
+        } else if (model.startsWith("openai/gpt-oss")) {
+          payload.reasoning_effort = "low";
+        }
+
+        const resp = await fetch(groqUrl, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${groqApiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(5500),
+        });
+        if (!resp.ok) continue;
+
+        const data = await resp.json().catch(() => null);
+        const content = data?.choices?.[0]?.message?.content;
+        const parsed = extractJsonObjectFromText(content);
+        if (parsed && typeof parsed.searchQuery === "string" && parsed.searchQuery.trim().length >= 2) {
+          const clean = sanitizeAiOptimizedResult(parsed, fallbackQuery);
+          return { ...clean, usedAi: true, provider: `groq:${model}` };
+        }
+      } catch {
+        // tenta próximo modelo da cadeia
+      }
     }
-    q = tokens.join(" ");
   }
 
-  q = q.replace(/\s+/g, " ").trim();
-
-  // Infere marca para modelos "Note 1x" sem marca (muito comum em listas Xiaomi/Redmi)
-  if (
-    /^note\s+(?:[89]|1\d)\b/i.test(q) &&
-    !/\b(?:redmi|xiaomi|samsung|galaxy|infinix|tecno|motorola|moto|realme)\b/i.test(q)
-  ) {
-    q = `Redmi ${q}`;
+  if (geminiApiKey) {
+    try {
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`;
+      const resp = await fetch(geminiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: AI_QUERY_SYSTEM_PROMPT }] },
+          contents: [{ role: "user", parts: [{ text: fallbackQuery }] }],
+          generationConfig: { temperature: 0.1, maxOutputTokens: 256 },
+        }),
+        signal: AbortSignal.timeout(6500),
+      });
+      if (resp.ok) {
+        const data = await resp.json().catch(() => null);
+        const content = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        const parsed = extractJsonObjectFromText(content);
+        if (parsed && typeof parsed.searchQuery === "string" && parsed.searchQuery.trim().length >= 2) {
+          const clean = sanitizeAiOptimizedResult(parsed, fallbackQuery);
+          return { ...clean, usedAi: true, provider: "gemini:2.5-flash" };
+        }
+      }
+    } catch {
+      // cai para fallback seguro abaixo
+    }
   }
 
-  return q.slice(0, 140);
+  return { searchQuery: fallbackQuery, colors: [], usedAi: false, provider: "fallback" };
 }
 
 /**
@@ -723,18 +816,38 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: "Método não permitido." });
   }
 
-  if (!baseUrl) {
-    return res.status(500).json({ ok: false, error: "APIPONTVPSORC_URL não configurada no servidor." });
-  }
-  if (!accessToken) {
-    return res.status(500).json({ ok: false, error: "APIPONTVPSORC_ACESS não configurada no servidor." });
-  }
-
   let body;
   try {
     body = parseRequestBody(req.body);
   } catch {
     return res.status(400).json({ ok: false, error: "Corpo JSON inválido." });
+  }
+
+  // Ação dedicada para adequar o termo de busca via IA (Groq -> Gemini fallback)
+  if (body.action === "optimizeQuery") {
+    const rawName = String(body.productName || body.query || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 200);
+    if (rawName.length < 2) {
+      return res.status(400).json({ ok: false, error: "Informe o nome do produto para otimizar." });
+    }
+    const optimized = await optimizeProductQueryWithAI(rawName);
+    return res.status(200).json({
+      ok: true,
+      rawProductName: rawName,
+      searchQuery: optimized.searchQuery,
+      colors: optimized.colors,
+      usedAi: optimized.usedAi,
+      provider: optimized.provider,
+    });
+  }
+
+  if (!baseUrl) {
+    return res.status(500).json({ ok: false, error: "APIPONTVPSORC_URL não configurada no servidor." });
+  }
+  if (!accessToken) {
+    return res.status(500).json({ ok: false, error: "APIPONTVPSORC_ACESS não configurada no servidor." });
   }
 
   try {
@@ -749,6 +862,11 @@ export default async function handler(req, res) {
         error: "Informe o nome do produto com pelo menos 2 caracteres.",
       });
     }
+
+    const baseModel = String(body.baseModel || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 140);
 
     const rawDeadline = Number(body.deadlineMs);
     const deadlineMs =
@@ -780,18 +898,8 @@ export default async function handler(req, res) {
       });
     };
 
-    const baseSimplified = simplifyProductSearchQuery(cleanQuery, {
-      stripSingleColor: false,
-      stripStorage: false,
-    }) || cleanQuery;
-    const coreModelQuery = simplifyProductSearchQuery(cleanQuery, {
-      stripSingleColor: true,
-      stripStorage: true,
-    }) || baseSimplified;
-
     if (onlyOlx) {
-      const olxSearchBase = baseSimplified;
-      const olxBrQuery = /\bolx\b/i.test(olxSearchBase) ? olxSearchBase : `olx.com.br ${olxSearchBase}`;
+      const olxBrQuery = /\bolx\b/i.test(cleanQuery) ? cleanQuery : `olx.com.br ${cleanQuery}`;
       const primaryUpstream = await queryApiPontePreview({
         baseUrl,
         accessToken,
@@ -807,12 +915,13 @@ export default async function handler(req, res) {
       let finalData = primaryUpstream.data;
       let images = filterAndSortOlxImages(deduplicateCandidateImages(finalData));
 
-      // Fallback 1: simplifica para o modelo base sem cor/armazenamento (ex: "Redmi 15c", "Redmi A7 Pro")
-      if (images.length < 3 && coreModelQuery.length >= 2 && coreModelQuery.toLowerCase() !== olxSearchBase.toLowerCase()) {
+      // Fallback 1: se a busca com cor específica trouxer menos de 3 fotos na OLX, complementa com o modelo base da IA
+      const fallbackModel = baseModel.length >= 2 ? baseModel : cleanQuery;
+      if (images.length < 3 && fallbackModel.toLowerCase() !== cleanQuery.toLowerCase()) {
         const fbCore = await queryApiPontePreview({
           baseUrl,
           accessToken,
-          queryText: /\bolx\b/i.test(coreModelQuery) ? coreModelQuery : `olx.com.br ${coreModelQuery}`,
+          queryText: /\bolx\b/i.test(fallbackModel) ? fallbackModel : `olx.com.br ${fallbackModel}`,
           includeBase64,
           deadlineMs,
         });
@@ -825,21 +934,30 @@ export default async function handler(req, res) {
         }
       }
 
-      // Fallback 2: na OLX Brasil muitos anúncios de Redmi Note são cadastrados como "Xiaomi Note ..."
-      if (images.length < 3 && /^redmi\s+/i.test(coreModelQuery)) {
-        const xiaomiAlias = coreModelQuery.replace(/^redmi\s+/i, "Xiaomi ");
-        const fbXiaomi = await queryApiPontePreview({
-          baseUrl,
-          accessToken,
-          queryText: `olx.com.br ${xiaomiAlias}`,
-          includeBase64,
-          deadlineMs,
-        });
-        if (fbXiaomi.ok && fbXiaomi.data && typeof fbXiaomi.data === "object") {
-          const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbXiaomi.data));
-          if (fbImages.length > 0) {
-            if (images.length === 0) finalData = fbXiaomi.data;
-            images = filterAndSortOlxImages(mergeUniqueImages(images, fbImages));
+      // Fallback 2: na OLX Brasil muitos anúncios de "Xiaomi Redmi ..." usam só "Xiaomi ..." ou "Redmi ..."
+      if (images.length < 3 && /^(?:xiaomi\s+redmi|redmi)\s+/i.test(fallbackModel)) {
+        const aliases = [];
+        if (/^xiaomi\s+redmi\s+/i.test(fallbackModel)) {
+          aliases.push(fallbackModel.replace(/^xiaomi\s+redmi\s+/i, "Xiaomi "));
+          aliases.push(fallbackModel.replace(/^xiaomi\s+/i, ""));
+        } else {
+          aliases.push(fallbackModel.replace(/^redmi\s+/i, "Xiaomi "));
+        }
+        for (const alias of aliases) {
+          if (images.length >= 3) break;
+          const fbAlias = await queryApiPontePreview({
+            baseUrl,
+            accessToken,
+            queryText: `olx.com.br ${alias}`,
+            includeBase64,
+            deadlineMs,
+          });
+          if (fbAlias.ok && fbAlias.data && typeof fbAlias.data === "object") {
+            const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbAlias.data));
+            if (fbImages.length > 0) {
+              if (images.length === 0) finalData = fbAlias.data;
+              images = filterAndSortOlxImages(mergeUniqueImages(images, fbImages));
+            }
           }
         }
       }
@@ -849,7 +967,7 @@ export default async function handler(req, res) {
         const fbBroad = await queryApiPontePreview({
           baseUrl,
           accessToken,
-          queryText: `olx ${coreModelQuery}`,
+          queryText: `olx ${fallbackModel}`,
           includeBase64,
           deadlineMs,
         });
@@ -866,7 +984,6 @@ export default async function handler(req, res) {
         ok: images.length > 0,
         source: "olx",
         query: cleanQuery,
-        normalizedQuery: coreModelQuery,
         title: finalData.title || null,
         imageUrl: images[0]?.url || null,
         imageBase64: images[0]?.base64 || null,
@@ -878,15 +995,14 @@ export default async function handler(req, res) {
         error:
           images.length > 0
             ? null
-            : "Nenhuma foto real encontrada na OLX para este produto. Tente simplificar o termo ou troque para Hands-on / Geral.",
+            : "Nenhuma foto real encontrada na OLX para este produto. Tente ajustar o termo acima ou troque para Hands-on / Geral.",
       });
     }
 
     if (isHandsOn) {
-      const handsOnBase = coreModelQuery.length >= 2 ? coreModelQuery : baseSimplified;
-      const handsOnQuery = /\bhands\s*-?\s*on\b/i.test(handsOnBase)
-        ? handsOnBase
-        : `${handsOnBase} hands on`;
+      const handsOnQuery = /\bhands\s*-?\s*on\b/i.test(cleanQuery)
+        ? cleanQuery
+        : `${cleanQuery} hands on`;
 
       const primaryUpstream = await queryApiPontePreview({
         baseUrl,
@@ -910,13 +1026,11 @@ export default async function handler(req, res) {
       }).length;
 
       if (images.length === 0 || realTierCount < 2) {
-        const fallbackQuery =
-          handsOnBase.length >= 2 ? `${handsOnBase} review` : `${cleanQuery} foto real`;
-
+        const reviewBase = baseModel.length >= 2 ? baseModel : cleanQuery;
         const fbUpstream = await queryApiPontePreview({
           baseUrl,
           accessToken,
-          queryText: fallbackQuery,
+          queryText: `${reviewBase} review`,
           includeBase64,
           deadlineMs,
         });
@@ -933,7 +1047,6 @@ export default async function handler(req, res) {
         ok: images.length > 0,
         source: "real",
         query: cleanQuery,
-        normalizedQuery: handsOnBase,
         title: finalData.title || null,
         imageUrl: images[0]?.url || null,
         imageBase64: images[0]?.base64 || null,
@@ -945,14 +1058,14 @@ export default async function handler(req, res) {
         error:
           images.length > 0
             ? null
-            : "Nenhuma foto hands-on encontrada agora. Tente simplificar o nome ou usar OLX / Geral.",
+            : "Nenhuma foto hands-on encontrada agora. Tente editar o termo acima ou usar OLX / Geral.",
       });
     }
 
     const upstream = await queryApiPontePreview({
       baseUrl,
       accessToken,
-      queryText: baseSimplified,
+      queryText: cleanQuery,
       includeBase64,
       deadlineMs,
     });
@@ -967,7 +1080,6 @@ export default async function handler(req, res) {
       ok: images.length > 0,
       source: "all",
       query: cleanQuery,
-      normalizedQuery: baseSimplified,
       title: data.title || null,
       imageUrl: data.imageUrl || images[0]?.url || null,
       imageBase64: data.imageBase64 || null,
