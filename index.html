@@ -665,18 +665,21 @@
         }
 
         /* ── Modal de Imagens do Produto (SearXNG / api-ponte) ── */
+        body.img-modal-open { overflow: hidden; }
         .img-modal-overlay {
             position: fixed; inset: 0; z-index: 9500;
             background: rgba(0,0,0,0.62); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
             display: none; align-items: center; justify-content: center; padding: 14px;
+            overscroll-behavior: contain;
         }
         .img-modal-overlay.show { display: flex; }
         .img-modal {
-            width: 100%; max-width: 720px; max-height: 90vh;
+            width: 100%; max-width: 720px; max-height: 92vh; max-height: calc(100dvh - 20px);
             background: var(--bg-secondary); color: var(--text-primary);
             border: 2px solid var(--border-color); border-radius: 18px;
             box-shadow: 0 22px 64px rgba(0,0,0,0.38);
             display: flex; flex-direction: column; overflow: hidden;
+            overscroll-behavior: contain;
             animation: authPop 0.22s ease-out;
         }
         .img-modal-header {
@@ -766,21 +769,33 @@
             background: var(--bg-secondary); padding: 8px 10px;
         }
         .img-studio-top {
-            display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+            display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap;
         }
         .img-studio-toggle-chip {
             display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none;
             font-size: 0.8rem; font-weight: 700; color: var(--text-primary); margin: 0;
+            min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
         .img-studio-toggle-chip input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary-color); cursor: pointer; flex-shrink: 0; }
+        .img-studio-top-right {
+            display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+        }
         .img-studio-badge {
             font-size: 0.7rem; font-weight: 600; color: var(--text-secondary);
             background: var(--bg-primary); border: 1px solid var(--border-color);
-            padding: 2px 8px; border-radius: 999px;
+            padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+            max-width: 190px; overflow: hidden; text-overflow: ellipsis;
         }
+        .img-studio-drawer-btn {
+            padding: 3px 9px; border-radius: 999px; border: 1.5px solid var(--secondary-color);
+            background: rgba(33,150,243,0.1); color: var(--secondary-color);
+            font-size: 0.72rem; font-weight: 700; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+        }
+        .img-studio-drawer-btn:hover { background: rgba(33,150,243,0.18); }
         .img-studio-panel {
-            display: none; flex-direction: column; gap: 8px;
-            margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-color);
+            display: none; flex-direction: column; gap: 7px;
+            margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--border-color);
+            max-height: 30dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
         }
         .img-studio-panel.open { display: flex; }
         .img-studio-frames { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
@@ -833,7 +848,8 @@
         }
         .img-modal-caption-opt input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent-color); cursor: pointer; flex-shrink: 0; }
         .img-modal-body {
-            flex: 1; min-height: 180px; overflow-y: auto; padding: 14px 16px;
+            flex: 1 1 auto; min-height: 120px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain; padding: 12px 14px;
         }
         .img-modal-grid {
             display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 10px;
@@ -874,8 +890,9 @@
             text-align: center; padding: 30px 16px; color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6;
         }
         .img-modal-footer {
-            border-top: 1px solid var(--border-color); padding: 12px 16px;
-            background: var(--bg-primary); flex-shrink: 0; display: flex; flex-direction: column; gap: 8px;
+            border-top: 1px solid var(--border-color);
+            padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+            background: var(--bg-primary); flex-shrink: 0; display: flex; flex-direction: column; gap: 7px;
         }
         .img-modal-selected-bar {
             display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
@@ -887,11 +904,12 @@
         }
         .img-modal-sel-info { min-width: 0; font-size: 0.78rem; color: var(--text-secondary); }
         .img-modal-sel-info strong { display: block; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .img-modal-sel-info span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .img-modal-actions { display: flex; gap: 8px; flex-wrap: wrap; }
         .img-modal-btn {
             padding: 10px 14px; border-radius: 10px; border: none; cursor: pointer;
             font-size: 0.85rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-            transition: opacity 0.15s, transform 0.15s; min-height: 40px;
+            transition: opacity 0.15s, transform 0.15s; min-height: 40px; white-space: nowrap;
         }
         .img-modal-btn:hover:not(:disabled) { transform: translateY(-1px); opacity: 0.93; }
         .img-modal-btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -899,25 +917,68 @@
         .img-modal-btn-save { background: linear-gradient(135deg, var(--secondary-color), #1565C0); color: #fff; }
         .img-modal-btn-share { background: linear-gradient(135deg, var(--accent-color), #F57C00); color: #fff; }
         .img-modal-status {
-            font-size: 0.78rem; min-height: 18px; color: var(--text-secondary);
-            display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+            font-size: 0.76rem; color: var(--text-secondary);
+            display: flex; align-items: center; gap: 8px; flex-wrap: wrap; line-height: 1.3;
         }
+        .img-modal-status:empty { display: none; }
         .img-modal-status.ok { color: var(--primary-color); font-weight: 600; }
         .img-modal-status.err { color: var(--danger-color); font-weight: 600; }
         .img-modal-status.warn { color: var(--accent-color); font-weight: 600; }
         @media (max-width: 600px) {
-            .img-modal-overlay { padding: 6px; }
-            .img-modal { max-height: 94vh; border-radius: 14px; }
-            .img-modal-search { flex-wrap: wrap; padding: 10px 12px; }
-            .img-modal-search input { font-size: 16px !important; flex-basis: 100%; }
-            .img-modal-search-btn, .img-modal-google-link { flex: 1; text-align: center; }
-            .img-modal-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
-            .img-modal-thumb-wrap { height: 110px; }
-            .img-modal-selected-bar { flex-direction: column; align-items: stretch; }
-            .img-modal-actions { display: grid; grid-template-columns: 1fr 1fr; }
-            .img-modal-actions .img-modal-btn-share { grid-column: 1 / -1; }
-            .img-studio-frames { grid-template-columns: repeat(2, 1fr); }
+            .img-modal-overlay { padding: 5px; }
+            .img-modal { max-height: 96vh; max-height: calc(100dvh - 10px); border-radius: 14px; }
+            .img-modal-header { padding: 8px 12px; gap: 8px; }
+            .img-modal-title { font-size: 0.92rem; }
+            .img-modal-subtitle { font-size: 0.72rem; margin-top: 1px; }
+            .img-modal-close { width: 30px; height: 30px; font-size: 0.9rem; border-radius: 8px; }
+            .img-modal-tabs { padding: 6px 10px; gap: 5px; }
+            .img-modal-tab { padding: 4px 9px; font-size: 0.74rem; max-width: 175px; }
+            .img-modal-search { flex-wrap: nowrap; padding: 7px 10px; gap: 6px; }
+            .img-modal-search input { font-size: 16px !important; padding: 7px 10px !important; }
+            .img-modal-search-btn { padding: 8px 11px; font-size: 0.82rem; }
+            .img-modal-google-link { padding: 7px 9px; font-size: 0.76rem; }
+            .img-modal-search-btn .img-search-txt { display: none; }
+            .img-modal-filter-row { padding: 6px 10px; gap: 5px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+            .img-modal-filter-row::-webkit-scrollbar { display: none; }
+            .img-modal-src-btn { padding: 4px 10px; font-size: 0.74rem; flex-shrink: 0; }
             .img-modal-filter-hint { display: none; }
+            .img-modal-body { min-height: 92px; padding: 8px 10px; }
+            .img-modal-grid { grid-template-columns: repeat(2, 1fr); gap: 7px; }
+            .img-modal-thumb-wrap { height: 96px; padding: 4px; }
+            .img-modal-tile-meta { padding: 4px 6px; font-size: 0.66rem; }
+            .img-modal-footer { padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
+            .img-studio-box { padding: 6px 8px; border-radius: 9px; }
+            .img-studio-toggle-chip { font-size: 0.76rem; gap: 5px; }
+            .img-studio-size-txt { display: none; }
+            .img-studio-badge { font-size: 0.66rem; padding: 2px 7px; max-width: 145px; }
+            .img-studio-drawer-btn { padding: 3px 8px; font-size: 0.7rem; }
+            .img-studio-panel { gap: 6px; margin-top: 6px; padding-top: 6px; }
+            .img-studio-frames { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+            .img-studio-frame-btn { padding: 5px 2px; font-size: 0.67rem; }
+            .img-studio-logo-row { gap: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+            .img-studio-logo-row::-webkit-scrollbar { display: none; }
+            .img-studio-logo-check { font-size: 0.71rem; flex-shrink: 0; }
+            .img-studio-pos-group { flex-wrap: nowrap; flex-shrink: 0; gap: 3px; }
+            .img-studio-pos-btn { padding: 3px 5px; font-size: 0.66rem; flex-shrink: 0; }
+            .img-studio-logo-thumb { width: 20px; height: 20px; flex-shrink: 0; }
+            .img-studio-logo-upload-btn { padding: 3px 6px; font-size: 0.68rem; flex-shrink: 0; white-space: nowrap; }
+            .img-studio-logo-rm-btn { padding: 3px 6px; font-size: 0.68rem; flex-shrink: 0; }
+            .img-studio-sync-note { display: none; }
+            .img-modal-selected-bar { flex-direction: column; align-items: stretch; gap: 6px; }
+            .img-modal-sel-preview { gap: 8px; }
+            .img-modal-sel-preview img, .img-modal-sel-preview img.studio-preview-thumb { width: 40px; height: 40px; }
+            .img-modal-sel-info { font-size: 0.72rem; }
+            .img-modal-actions { display: flex; flex-wrap: nowrap; gap: 6px; width: 100%; }
+            .img-modal-actions .img-modal-btn {
+                flex: 1 1 0; min-width: 0; padding: 8px 6px; min-height: 38px; font-size: 0.76rem; gap: 4px;
+            }
+            .img-modal-actions .img-modal-btn-share { flex: 1.25 1 0; }
+            .img-modal-caption-opt { font-size: 0.72rem; gap: 6px; }
+            .img-modal-status { font-size: 0.72rem; }
+        }
+        @media (max-height: 540px) {
+            .img-modal { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+            .img-modal-body { flex: 0 0 auto; min-height: 110px; max-height: 46dvh; }
         }
     </style>
 </head>
@@ -1341,7 +1402,7 @@ Capa silicone R$ 50,00
         <div id="sheetsToggleWrap" style="display:none;"></div>
         <!-- ANTIGRAVITY_NOTE: Update version hash here manually on every change -->
         <div class="footer" id="versaoFooter" style="text-align: center; margin-top: 20px; font-size: 0.75rem; color: var(--text-secondary);">
-            Versão Atual: 261127e
+            Versão Atual: 261127f
         </div>
     </div>
 
@@ -1450,7 +1511,7 @@ Capa silicone R$ 50,00
                 <input type="text" id="imgModalQuery" placeholder="Digite o nome do produto para buscar..."
                     oninput="_atualizarLinkGoogleModal()"
                     onkeydown="if(event.key==='Enter'){event.preventDefault();buscarImagensModal(true);}">
-                <button type="button" class="img-modal-search-btn" id="imgModalSearchBtn" onclick="buscarImagensModal(true)">🔎 Buscar</button>
+                <button type="button" class="img-modal-search-btn" id="imgModalSearchBtn" onclick="buscarImagensModal(true)" title="Buscar imagens" aria-label="Buscar imagens">🔎<span class="img-search-txt"> Buscar</span></button>
                 <a class="img-modal-google-link" id="imgModalGoogleLink" href="https://www.google.com/search?tbm=isch" target="_blank" rel="noopener noreferrer" title="Abrir pesquisa no Google Imagens">🔍 Google</a>
             </div>
             <div class="img-modal-filter-row" id="imgModalFilterRow">
@@ -1467,30 +1528,33 @@ Capa silicone R$ 50,00
                     <div class="img-studio-top">
                         <label class="img-studio-toggle-chip" title="Encaixa a imagem em 800×800 completando o fundo com os pixels da foto + borda e logo opcionais">
                             <input type="checkbox" id="imgStudioEnabled" onchange="_onToggleImgStudio()">
-                            <span>🎨 Montagem 800×800 + Logo</span>
+                            <span>🎨 Montagem<span class="img-studio-size-txt"> 800×800</span></span>
                         </label>
-                        <span class="img-studio-badge" id="imgStudioBadge">Opcional (desativado)</span>
+                        <div class="img-studio-top-right">
+                            <span class="img-studio-badge" id="imgStudioBadge">Opcional</span>
+                            <button type="button" class="img-studio-drawer-btn" id="imgStudioDrawerBtn" onclick="_toggleDrawerImgStudio()" style="display:none;">⚙️ Ajustar ▾</button>
+                        </div>
                     </div>
                     <div class="img-studio-panel" id="imgStudioPanel">
                         <div class="img-studio-frames" id="imgStudioFrames">
-                            <button type="button" class="img-studio-frame-btn ativo" data-frame="curvo" onclick="_selecionarFrameStudio('curvo')" title="Quadrado centralizado com bordas curvas e leve sombra inclinada">✨ Card Curvo</button>
-                            <button type="button" class="img-studio-frame-btn" data-frame="preta" onclick="_selecionarFrameStudio('preta')" title="Borda grossa preta destacando o produto">⬛ Borda Preta</button>
+                            <button type="button" class="img-studio-frame-btn ativo" data-frame="curvo" onclick="_selecionarFrameStudio('curvo')" title="Quadrado centralizado com bordas curvas e leve sombra inclinada">✨ Curvo</button>
+                            <button type="button" class="img-studio-frame-btn" data-frame="preta" onclick="_selecionarFrameStudio('preta')" title="Borda grossa preta destacando o produto">⬛ Preta</button>
                             <button type="button" class="img-studio-frame-btn" data-frame="polaroid" onclick="_selecionarFrameStudio('polaroid')" title="Estilo foto Instagram parecendo Polaroid">📸 Polaroid</button>
-                            <button type="button" class="img-studio-frame-btn" data-frame="padrao" onclick="_selecionarFrameStudio('padrao')" title="Preenchimento 800×800 completado com os pixels da foto">🎯 Padrão 800</button>
+                            <button type="button" class="img-studio-frame-btn" data-frame="padrao" onclick="_selecionarFrameStudio('padrao')" title="Preenchimento 800×800 completado com os pixels da foto">🎯 Padrão</button>
                         </div>
                         <div class="img-studio-logo-row">
                             <label class="img-studio-logo-check" title="Incluir ou ocultar sua logomarca na montagem">
                                 <input type="checkbox" id="imgStudioUseLogo" checked onchange="_onToggleLogoStudio()">
-                                <span>🏷️ Com logo</span>
+                                <span>🏷️ Logo</span>
                             </label>
                             <div class="img-studio-pos-group" id="imgStudioPosGroup">
                                 <button type="button" class="img-studio-pos-btn" data-pos="center" onclick="_selecionarPosLogoStudio('center')">Centro</button>
-                                <button type="button" class="img-studio-pos-btn ativo" data-pos="bottom-right" onclick="_selecionarPosLogoStudio('bottom-right')">Inf. Dir.</button>
-                                <button type="button" class="img-studio-pos-btn" data-pos="bottom-left" onclick="_selecionarPosLogoStudio('bottom-left')">Inf. Esq.</button>
+                                <button type="button" class="img-studio-pos-btn ativo" data-pos="bottom-right" onclick="_selecionarPosLogoStudio('bottom-right')">Dir.</button>
+                                <button type="button" class="img-studio-pos-btn" data-pos="bottom-left" onclick="_selecionarPosLogoStudio('bottom-left')">Esq.</button>
                                 <button type="button" class="img-studio-pos-btn" data-pos="bottom-center" onclick="_selecionarPosLogoStudio('bottom-center')">Base</button>
                             </div>
                             <img id="imgStudioLogoThumb" class="img-studio-logo-thumb" src="" alt="Logo" style="display:none;">
-                            <button type="button" class="img-studio-logo-upload-btn" onclick="document.getElementById('imgStudioLogoInput').click()">⬆️ Subir logo</button>
+                            <button type="button" class="img-studio-logo-upload-btn" onclick="document.getElementById('imgStudioLogoInput').click()">⬆️ Logo</button>
                             <button type="button" class="img-studio-logo-rm-btn" id="imgStudioLogoRemoveBtn" onclick="_removerLogoStudio()" style="display:none;" title="Remover logo salva">🗑️</button>
                             <input type="file" id="imgStudioLogoInput" accept="image/*" style="display:none;" onchange="_onUploadLogoStudio(this)">
                             <span class="img-studio-sync-note" id="imgStudioSyncNote"></span>
@@ -1513,7 +1577,7 @@ Capa silicone R$ 50,00
                 </div>
                 <label class="img-modal-caption-opt" id="imgModalCaptionWrap" style="display:none;">
                     <input type="checkbox" id="imgModalIncludeCaption" checked>
-                    <span>📝 Enviar com o texto calculado do produto na legenda</span>
+                    <span>📝 Enviar com texto calculado na legenda</span>
                 </label>
                 <div class="img-modal-status" id="imgModalStatus"></div>
             </div>
@@ -4101,6 +4165,7 @@ Capa silicone R$ 50,00
         const IMG_STUDIO_SIZE = 800;
         let _imgStudioPreviewToken = 0;
         let _imgStudioPreviewUrl = '';
+        let _imgStudioDrawerOpen = false;
         let _imgModalState = {
             items: [],
             activeTabIndex: 0,
@@ -4328,6 +4393,7 @@ Capa silicone R$ 50,00
                 lastShareText: '',
             };
 
+            _imgStudioDrawerOpen = false;
             _atualizarBotoesFonteModal();
             _sincronizarUiImgStudio();
 
@@ -4338,6 +4404,7 @@ Capa silicone R$ 50,00
             _atualizarCabecalhoModal();
             _atualizarBarraSelecionada();
             _setImgModalStatus('', '');
+            document.body.classList.add('img-modal-open');
             overlay.classList.add('show');
 
             if (queryEl && queryEl.value.trim().length >= 2) {
@@ -4356,6 +4423,7 @@ Capa silicone R$ 50,00
             _fecharPreviewAmpliadoStudio();
             const overlay = document.getElementById('imgModalOverlay');
             if (overlay) overlay.classList.remove('show');
+            document.body.classList.remove('img-modal-open');
             _imgModalState.searchToken += 1;
         }
 
@@ -4792,16 +4860,17 @@ Capa silicone R$ 50,00
 
         /* ── Estúdio 800×800 (borda, preenchimento por pixels e logomarca) ── */
         const IMG_STUDIO_FRAME_LABELS = {
-            curvo: 'Card Curvo',
-            preta: 'Borda Preta',
+            curvo: 'Curvo',
+            preta: 'Preta',
             polaroid: 'Polaroid',
-            padrao: 'Padrão 800',
+            padrao: 'Padrão',
         };
 
         function _sincronizarUiImgStudio() {
             const cbEnabled = document.getElementById('imgStudioEnabled');
             const panel = document.getElementById('imgStudioPanel');
             const badge = document.getElementById('imgStudioBadge');
+            const drawerBtn = document.getElementById('imgStudioDrawerBtn');
             const cbLogo = document.getElementById('imgStudioUseLogo');
             const posGroup = document.getElementById('imgStudioPosGroup');
             const thumb = document.getElementById('imgStudioLogoThumb');
@@ -4813,14 +4882,18 @@ Capa silicone R$ 50,00
             const useLogo = Boolean(_imgStudioCfg.useLogo);
 
             if (cbEnabled) cbEnabled.checked = enabled;
-            if (panel) panel.classList.toggle('open', enabled);
+            if (panel) panel.classList.toggle('open', enabled && _imgStudioDrawerOpen);
+            if (drawerBtn) {
+                drawerBtn.style.display = enabled ? 'inline-flex' : 'none';
+                drawerBtn.textContent = _imgStudioDrawerOpen ? 'Ocultar ▴' : '⚙️ Ajustar ▾';
+            }
             if (badge) {
                 if (!enabled) {
-                    badge.textContent = 'Opcional (desativado)';
+                    badge.textContent = 'Opcional';
                 } else {
                     const frameLbl = IMG_STUDIO_FRAME_LABELS[_imgStudioCfg.frame] || 'Card Curvo';
                     const logoLbl = (useLogo && hasLogo) ? 'com logo' : 'sem logo';
-                    badge.textContent = `800×800 · ${frameLbl} (${logoLbl})`;
+                    badge.textContent = `${frameLbl} · ${logoLbl}`;
                 }
             }
 
@@ -4853,9 +4926,16 @@ Capa silicone R$ 50,00
             }
         }
 
+        function _toggleDrawerImgStudio() {
+            if (!_imgStudioCfg.enabled) return;
+            _imgStudioDrawerOpen = !_imgStudioDrawerOpen;
+            _sincronizarUiImgStudio();
+        }
+
         function _onToggleImgStudio() {
             const cb = document.getElementById('imgStudioEnabled');
             _imgStudioCfg.enabled = Boolean(cb && cb.checked);
+            _imgStudioDrawerOpen = _imgStudioCfg.enabled;
             _imgModalState.lastShareFile = null;
             _salvarImgStudioCfg();
             _sincronizarUiImgStudio();
