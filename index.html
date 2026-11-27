@@ -251,16 +251,18 @@
         #productListResult a:hover { color: var(--primary-color); text-decoration: underline; }
         #productListResult th:nth-child(1), #productListResult td:nth-child(1) { width: 36px; padding: 8px 4px; }
         #productListResult th:nth-child(3), #productListResult td:nth-child(3) { width: 90px; font-size: 0.85rem; white-space: nowrap; }
-        #productListResult th:nth-child(4), #productListResult td:nth-child(4) { width: 28px; padding: 6px 2px; }
-        #productListResult th:nth-child(5), #productListResult td:nth-child(5) { width: 28px; padding: 6px 2px; }
+        #productListResult th:nth-child(4), #productListResult td:nth-child(4) { width: 32px; padding: 6px 2px; }
+        #productListResult th:nth-child(5), #productListResult td:nth-child(5) { width: 68px; padding: 6px 4px; }
         #productListResult td:nth-child(2) { text-align: left; font-size: 0.88rem; }
+        .prod-img-actions { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
         @media (max-width: 600px) {
             #productListResult th, #productListResult td { padding: 7px 4px; font-size: 0.78rem; }
-            #productListResult th:nth-child(3), #productListResult td:nth-child(3) { width: 80px; font-size: 0.75rem; }
+            #productListResult th:nth-child(3), #productListResult td:nth-child(3) { width: 78px; font-size: 0.75rem; }
             #productListResult td:nth-child(2) { font-size: 0.78rem; }
-            #productListResult th:nth-child(4), #productListResult td:nth-child(4) { width: 24px; padding: 4px 2px; }
-            #productListResult th:nth-child(5), #productListResult td:nth-child(5) { width: 24px; padding: 4px 2px; }
+            #productListResult th:nth-child(4), #productListResult td:nth-child(4) { width: 28px; padding: 4px 2px; }
+            #productListResult th:nth-child(5), #productListResult td:nth-child(5) { width: 58px; padding: 4px 2px; }
             .btn-adj { padding: 3px 4px; font-size: 0.78rem; }
+            .prod-img-actions { gap: 3px; }
         }
         .product-adj-row td { padding: 0 !important; border-top: none !important; background: transparent !important; }
         .product-adj-row:hover { background: transparent !important; }
@@ -659,6 +661,167 @@
             .float-panel { width: calc(100vw - 16px); right: 8px; bottom: 130px; max-height: calc(100vh - 140px); }
             .fab-group { right: 12px; bottom: 12px; }
         }
+
+        /* ── Modal de Imagens do Produto (SearXNG / api-ponte) ── */
+        .img-modal-overlay {
+            position: fixed; inset: 0; z-index: 9500;
+            background: rgba(0,0,0,0.62); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+            display: none; align-items: center; justify-content: center; padding: 14px;
+        }
+        .img-modal-overlay.show { display: flex; }
+        .img-modal {
+            width: 100%; max-width: 720px; max-height: 90vh;
+            background: var(--bg-secondary); color: var(--text-primary);
+            border: 2px solid var(--border-color); border-radius: 18px;
+            box-shadow: 0 22px 64px rgba(0,0,0,0.38);
+            display: flex; flex-direction: column; overflow: hidden;
+            animation: authPop 0.22s ease-out;
+        }
+        .img-modal-header {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding: 14px 18px; border-bottom: 1px solid var(--border-color);
+            background: var(--bg-primary); flex-shrink: 0;
+        }
+        .img-modal-title-wrap { min-width: 0; flex: 1; }
+        .img-modal-title { font-size: 1rem; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 7px; }
+        .img-modal-subtitle {
+            font-size: 0.78rem; color: var(--text-secondary); margin-top: 2px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .img-modal-close {
+            background: var(--bg-secondary); border: 1.5px solid var(--border-color);
+            color: var(--text-secondary); border-radius: 9px; width: 34px; height: 34px;
+            font-size: 1rem; cursor: pointer; flex-shrink: 0;
+            display: inline-flex; align-items: center; justify-content: center; transition: all 0.15s;
+        }
+        .img-modal-close:hover { border-color: var(--danger-color); color: var(--danger-color); }
+        .img-modal-tabs {
+            display: none; gap: 6px; padding: 10px 16px;
+            border-bottom: 1px solid var(--border-color);
+            overflow-x: auto; flex-shrink: 0; background: var(--bg-secondary);
+            scrollbar-width: thin;
+        }
+        .img-modal-tabs.show { display: flex; }
+        .img-modal-tab {
+            display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+            padding: 6px 12px; border-radius: 999px; cursor: pointer;
+            border: 1.5px solid var(--border-color); background: var(--bg-primary);
+            color: var(--text-secondary); font-size: 0.8rem; font-weight: 600;
+            max-width: 210px; transition: all 0.15s;
+        }
+        .img-modal-tab:hover { border-color: var(--secondary-color); color: var(--secondary-color); }
+        .img-modal-tab.active {
+            border-color: var(--secondary-color); background: rgba(33,150,243,0.14);
+            color: var(--secondary-color);
+        }
+        .img-modal-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .img-modal-tab-price { font-size: 0.7rem; opacity: 0.8; flex-shrink: 0; }
+        .img-modal-search {
+            display: flex; gap: 8px; padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color); flex-shrink: 0; align-items: center;
+        }
+        .img-modal-search input {
+            flex: 1; min-width: 0; padding: 10px 12px !important; font-size: 15px !important;
+            border: 1.5px solid var(--border-color); border-radius: 10px;
+            background: var(--bg-primary) !important; color: var(--text-primary);
+        }
+        .img-modal-search input:focus { outline: none; border-color: var(--secondary-color); }
+        .img-modal-search-btn {
+            padding: 10px 15px; border-radius: 10px; border: none; cursor: pointer;
+            background: linear-gradient(135deg, var(--secondary-color) 0%, #1976D2 100%);
+            color: #fff; font-weight: 700; font-size: 0.86rem; white-space: nowrap; flex-shrink: 0;
+        }
+        .img-modal-google-link {
+            padding: 9px 11px; border-radius: 10px; border: 1.5px solid var(--border-color);
+            color: var(--text-secondary); text-decoration: none; font-size: 0.82rem; font-weight: 600;
+            white-space: nowrap; flex-shrink: 0; transition: all 0.15s;
+        }
+        .img-modal-google-link:hover { border-color: var(--primary-color); color: var(--primary-color); }
+        .img-modal-body {
+            flex: 1; min-height: 180px; overflow-y: auto; padding: 14px 16px;
+        }
+        .img-modal-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 10px;
+        }
+        .img-modal-tile {
+            position: relative; border: 2px solid var(--border-color); border-radius: 12px;
+            background: var(--bg-primary); overflow: hidden; cursor: pointer;
+            display: flex; flex-direction: column; transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+        }
+        .img-modal-tile:hover { transform: translateY(-2px); border-color: var(--secondary-color); }
+        .img-modal-tile.selected {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(76,175,80,0.22);
+        }
+        .img-modal-thumb-wrap {
+            width: 100%; height: 124px; background: #fff;
+            display: flex; align-items: center; justify-content: center; padding: 6px;
+        }
+        .img-modal-thumb-wrap img {
+            max-width: 100%; max-height: 100%; object-fit: contain; display: block;
+        }
+        .img-modal-tile-check {
+            position: absolute; top: 6px; right: 6px;
+            width: 24px; height: 24px; border-radius: 50%;
+            background: var(--primary-color); color: #fff;
+            font-size: 0.78rem; font-weight: 700; display: none;
+            align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+        }
+        .img-modal-tile.selected .img-modal-tile-check { display: flex; }
+        .img-modal-tile-meta {
+            padding: 6px 8px; font-size: 0.7rem; color: var(--text-secondary);
+            display: flex; justify-content: space-between; align-items: center; gap: 4px;
+            border-top: 1px solid var(--border-color);
+        }
+        .img-modal-tile-domain { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .img-modal-tile-dims { flex-shrink: 0; font-weight: 600; }
+        .img-modal-empty {
+            text-align: center; padding: 30px 16px; color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6;
+        }
+        .img-modal-footer {
+            border-top: 1px solid var(--border-color); padding: 12px 16px;
+            background: var(--bg-primary); flex-shrink: 0; display: flex; flex-direction: column; gap: 8px;
+        }
+        .img-modal-selected-bar {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+        }
+        .img-modal-sel-preview { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+        .img-modal-sel-preview img {
+            width: 44px; height: 44px; object-fit: contain; background: #fff;
+            border: 1.5px solid var(--border-color); border-radius: 8px; flex-shrink: 0;
+        }
+        .img-modal-sel-info { min-width: 0; font-size: 0.78rem; color: var(--text-secondary); }
+        .img-modal-sel-info strong { display: block; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .img-modal-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .img-modal-btn {
+            padding: 10px 14px; border-radius: 10px; border: none; cursor: pointer;
+            font-size: 0.85rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            transition: opacity 0.15s, transform 0.15s; min-height: 40px;
+        }
+        .img-modal-btn:hover:not(:disabled) { transform: translateY(-1px); opacity: 0.93; }
+        .img-modal-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .img-modal-btn-copy { background: linear-gradient(135deg, var(--primary-color), #388e3c); color: #fff; }
+        .img-modal-btn-save { background: linear-gradient(135deg, var(--secondary-color), #1565C0); color: #fff; }
+        .img-modal-btn-share { background: linear-gradient(135deg, var(--accent-color), #F57C00); color: #fff; }
+        .img-modal-status {
+            font-size: 0.78rem; min-height: 18px; color: var(--text-secondary);
+            display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+        }
+        .img-modal-status.ok { color: var(--primary-color); font-weight: 600; }
+        .img-modal-status.err { color: var(--danger-color); font-weight: 600; }
+        .img-modal-status.warn { color: var(--accent-color); font-weight: 600; }
+        @media (max-width: 600px) {
+            .img-modal-overlay { padding: 6px; }
+            .img-modal { max-height: 94vh; border-radius: 14px; }
+            .img-modal-search { flex-wrap: wrap; padding: 10px 12px; }
+            .img-modal-search input { font-size: 16px !important; flex-basis: 100%; }
+            .img-modal-search-btn, .img-modal-google-link { flex: 1; text-align: center; }
+            .img-modal-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+            .img-modal-thumb-wrap { height: 110px; }
+            .img-modal-selected-bar { flex-direction: column; align-items: stretch; }
+            .img-modal-actions { display: grid; grid-template-columns: 1fr 1fr; }
+            .img-modal-actions .img-modal-btn-share { grid-column: 1 / -1; }
+        }
     </style>
 </head>
 <body>
@@ -1023,6 +1186,7 @@ Capa silicone R$ 50,00
             </div>
             <div class="button-row">
                 <button type="button" class="btn btn-primary" onclick="copiarTexto()">📋 Copiar Texto</button>
+                <button type="button" class="btn btn-secondary" onclick="abrirModalImagens()">🖼️ Buscar Imagens</button>
                 <button type="button" class="btn btn-outline" onclick="limparCampos()">🗑️ Limpar Tudo</button>
             </div>
             <div id="mensagemCopiado" class="copy-message">✅ Texto copiado para área de transferência!</div>
@@ -1080,7 +1244,7 @@ Capa silicone R$ 50,00
         <div id="sheetsToggleWrap" style="display:none;"></div>
         <!-- ANTIGRAVITY_NOTE: Update version hash here manually on every change -->
         <div class="footer" id="versaoFooter" style="text-align: center; margin-top: 20px; font-size: 0.75rem; color: var(--text-secondary);">
-            Versão Atual: b3c6941
+            Versão Atual: 261127a
         </div>
     </div>
 
@@ -1120,7 +1284,10 @@ Capa silicone R$ 50,00
     <div class="float-panel" id="fpPanel_resultado">
         <div class="float-panel-header">
             <span>📋 Resultado</span>
-            <button class="float-panel-fechar" onclick="fpFechar('resultado')">✕</button>
+            <div style="display:flex;gap:6px;align-items:center;">
+                <button class="float-panel-fechar" onclick="abrirModalImagens()" title="Buscar imagens do produto">🖼️</button>
+                <button class="float-panel-fechar" onclick="fpFechar('resultado')">✕</button>
+            </div>
         </div>
         <div class="float-panel-body">
             <textarea class="fres-textarea" id="fpResText" readonly placeholder="O resultado aparecerá aqui..."></textarea>
@@ -1168,6 +1335,47 @@ Capa silicone R$ 50,00
                     style="width:100%;">
             </div>
             <div id="fpHistLista"><div class="fhist-loading">Abrindo...</div></div>
+        </div>
+    </div>
+
+    <!-- Modal de Imagens do Produto (SearXNG / api-ponte) -->
+    <div class="img-modal-overlay" id="imgModalOverlay" role="dialog" aria-modal="true" aria-labelledby="imgModalTitle">
+        <div class="img-modal" onclick="event.stopPropagation()">
+            <div class="img-modal-header">
+                <div class="img-modal-title-wrap">
+                    <div class="img-modal-title" id="imgModalTitle">🖼️ Imagens do Produto</div>
+                    <div class="img-modal-subtitle" id="imgModalSubtitle">Busca rápida via SearXNG</div>
+                </div>
+                <button type="button" class="img-modal-close" onclick="fecharModalImagens()" title="Fechar (Esc)" aria-label="Fechar">✕</button>
+            </div>
+            <div class="img-modal-tabs" id="imgModalTabs"></div>
+            <div class="img-modal-search">
+                <input type="text" id="imgModalQuery" placeholder="Digite o nome do produto para buscar..."
+                    oninput="_atualizarLinkGoogleModal()"
+                    onkeydown="if(event.key==='Enter'){event.preventDefault();buscarImagensModal(true);}">
+                <button type="button" class="img-modal-search-btn" id="imgModalSearchBtn" onclick="buscarImagensModal(true)">🔎 Buscar</button>
+                <a class="img-modal-google-link" id="imgModalGoogleLink" href="https://www.google.com/search?tbm=isch" target="_blank" rel="noopener noreferrer" title="Abrir pesquisa no Google Imagens">🔍 Google</a>
+            </div>
+            <div class="img-modal-body" id="imgModalBody">
+                <div class="img-modal-empty">Selecione um produto ou digite o nome acima para buscar imagens.</div>
+            </div>
+            <div class="img-modal-footer" id="imgModalFooter">
+                <div class="img-modal-selected-bar">
+                    <div class="img-modal-sel-preview" id="imgModalSelPreview" style="display:none;">
+                        <img id="imgModalSelThumb" src="" alt="Prévia selecionada" referrerpolicy="no-referrer">
+                        <div class="img-modal-sel-info">
+                            <strong id="imgModalSelTitle">Nenhuma imagem selecionada</strong>
+                            <span id="imgModalSelMeta"></span>
+                        </div>
+                    </div>
+                    <div class="img-modal-actions">
+                        <button type="button" class="img-modal-btn img-modal-btn-copy" id="imgModalBtnCopy" onclick="copiarImagemModal()" disabled>📋 Copiar</button>
+                        <button type="button" class="img-modal-btn img-modal-btn-save" id="imgModalBtnSave" onclick="salvarImagemModal()" disabled>💾 Salvar</button>
+                        <button type="button" class="img-modal-btn img-modal-btn-share" id="imgModalBtnShare" onclick="compartilharImagemModal()" style="display:none;" disabled>📤 Enviar</button>
+                    </div>
+                </div>
+                <div class="img-modal-status" id="imgModalStatus"></div>
+            </div>
         </div>
     </div>
 
@@ -2644,37 +2852,46 @@ Capa silicone R$ 50,00
             if (prods.length === 0) throw new Error('Nenhum produto encontrado.');
             return prods;
         }
+        function _escHtml(str) {
+            return String(str == null ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
         function displayTable(prods) {
             // Coluna ✏️ sempre visível — fixo
             let html = `<table><thead><tr>
                 <th><input type="checkbox" id="selectAllProducts"></th>
                 <th>Produto</th><th>Preço</th>
                 <th title="Ajuste individual">✏️</th>
-                <th>🔍</th>
+                <th title="Buscar imagens (SearXNG ou Google Imagens)">🖼️ 🔍</th>
             </tr></thead><tbody>`;
             prods.forEach((p, i) => {
                 const price = `R$ ${p.preco.toLocaleString('pt-BR',{minimumFractionDigits:2})}`;
                 const adj = getProductAdj(i);
                 const hasAdj = hasProductAdj(i);
                 const btnClass = `btn-adj${hasAdj ? ' has-adj' : ''}`;
+                const nomeSafe = _escHtml(p.produto);
                 html += `<tr data-prod-idx="${i}">
                     <td><input type="checkbox" class="product-checkbox" value="${i}"></td>
-                    <td>${p.produto}${hasAdj ? '<span class="adj-badge">ajuste</span>' : ''}</td>
+                    <td>${nomeSafe}${hasAdj ? '<span class="adj-badge">ajuste</span>' : ''}</td>
                     <td>${price}</td>
                     <td><button class="${btnClass}" id="adjBtn_${i}" onclick="toggleAdjPanel(${i})" title="Ajuste individual">✏️</button></td>
-                    <td><a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(p.produto)}" target="_blank">🔍</a></td>
+                    <td><div class="prod-img-actions"><button type="button" class="btn-adj btn-img-searxng" onclick="abrirModalImagensProduto(${i})" title="Buscar imagens (SearXNG)">🖼️</button><a class="btn-adj btn-img-google" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(p.produto)}" target="_blank" rel="noopener noreferrer" title="Abrir no Google Imagens">🔍</a></div></td>
                 </tr>`;
                 html += `<tr class="product-adj-row" id="adjRow_${i}">
                     <td colspan="5">
                         <div class="adj-panel" id="adjPanel_${i}">
                             <div class="adj-panel-title">
-                                <span>✏️ Ajuste para: <strong>${p.produto}</strong></span>
+                                <span>✏️ Ajuste para: <strong>${nomeSafe}</strong></span>
                                 <button class="adj-reset" onclick="resetProductAdj(${i})">↺ Limpar ajustes</button>
                             </div>
                             <div class="adj-fields" style="margin-bottom:8px;">
                                 <div class="adj-field" style="grid-column:1/-1;">
                                     <label>📝 Nome do produto</label>
-                                    <div class="adj-field-inner"><input type="text" value="${p.produto.replace(/"/g,'&quot;')}" oninput="saveProductName(${i},this.value)" id="adj_${i}_nome" style="font-size:13px;"></div>
+                                    <div class="adj-field-inner"><input type="text" value="${nomeSafe}" oninput="saveProductName(${i},this.value)" id="adj_${i}_nome" style="font-size:13px;"></div>
                                 </div>
                                 <div class="adj-field">
                                     <label>💰 Preço (R$)</label>
@@ -2731,6 +2948,11 @@ Capa silicone R$ 50,00
             // Update panel title
             const panelTitle = document.querySelector(`#adjPanel_${idx} .adj-panel-title strong`);
             if (panelTitle) panelTitle.textContent = value;
+            // Update Google Images link on the row
+            if (row) {
+                const googleLink = row.querySelector('.btn-img-google');
+                if (googleLink) googleLink.href = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(value)}`;
+            }
             // Update selectedProducts
             const sp = selectedProducts.find(p => p._idx === idx);
             if (sp) sp.produto = value;
@@ -2949,25 +3171,81 @@ Capa silicone R$ 50,00
                 <tbody>${linhas}</tbody>
             </table></div>`;
         }
+        function _simFmtPct(taxa) {
+            return (taxa * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
+        }
+        function _simFormatarTextoWhatsApp(valor, direcaoLiquido, mostrarTaxa) {
+            const cabecalho = direcaoLiquido
+                ? `💰 *Simulação de Pagamento*\nPara receber *R$ ${_simFmt(valor)}* líquido:`
+                : `🧾 *Simulação de Cobrança*\nValor cobrado: *R$ ${_simFmt(valor)}*`;
+
+            const aVista = [];
+            const parcelado = [];
+
+            _simTodasFormas().forEach(({ n }) => {
+                const { taxa, totalCobrar, totalLiquido } = _simCalcular(valor, direcaoLiquido, n);
+                const taxaParenteses = mostrarTaxa ? ` (${_simFmtPct(taxa)})` : '';
+                const taxaInline = mostrarTaxa ? ` · ${_simFmtPct(taxa)}` : '';
+
+                if (n === 'pix') {
+                    aVista.push(direcaoLiquido
+                        ? `💸 *Pix / Dinheiro:* R$ ${_simFmt(totalCobrar)}${taxaParenteses}`
+                        : `💸 *Pix / Dinheiro:* recebe *R$ ${_simFmt(totalLiquido)}*${taxaParenteses}`);
+                } else if (n === 'debito') {
+                    aVista.push(direcaoLiquido
+                        ? `💳 *Débito:* R$ ${_simFmt(totalCobrar)}${taxaParenteses}`
+                        : `💳 *Débito:* recebe *R$ ${_simFmt(totalLiquido)}*${taxaParenteses}`);
+                } else if (n === 1) {
+                    aVista.push(direcaoLiquido
+                        ? `• *1x no cartão:* R$ ${_simFmt(totalCobrar)}${taxaParenteses}`
+                        : `• *1x no cartão:* recebe *R$ ${_simFmt(totalLiquido)}*${taxaParenteses}`);
+                } else {
+                    const vParc = totalCobrar / n;
+                    parcelado.push(direcaoLiquido
+                        ? `• *${n}x de R$ ${_simFmt(vParc)}* (total R$ ${_simFmt(totalCobrar)}${taxaInline})`
+                        : `• *${n}x de R$ ${_simFmt(vParc)}* (líq. R$ ${_simFmt(totalLiquido)}${taxaInline})`);
+                }
+            });
+
+            return [cabecalho, '', ...aVista, '', '📆 *Parcelado no cartão:*', ...parcelado].join('\n');
+        }
+        function _copiarTextoSeguro(texto) {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                return navigator.clipboard.writeText(texto).catch(() => _copiarTextoFallbackExec(texto));
+            }
+            return _copiarTextoFallbackExec(texto);
+        }
+        function _copiarTextoFallbackExec(texto) {
+            return new Promise((resolve, reject) => {
+                const ta = document.createElement('textarea');
+                ta.value = texto;
+                ta.setAttribute('readonly', '');
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    const ok = document.execCommand('copy');
+                    document.body.removeChild(ta);
+                    if (ok) resolve();
+                    else reject(new Error('Falha ao copiar texto'));
+                } catch (err) {
+                    document.body.removeChild(ta);
+                    reject(err);
+                }
+            });
+        }
         function copiarSimulador() {
             const valor = parseFloat(document.getElementById('simValor').value);
             if (isNaN(valor) || valor <= 0) { showToast('⚠️ Digite um valor primeiro'); return; }
             const direcaoLiquido = document.getElementById('simDirLiquido').checked;
             const mostrarTaxa = document.getElementById('simMostrarTaxa').checked;
-            const cabecalho = direcaoLiquido ? `💰 Simulação — recebendo R$ ${_simFmt(valor)} líquido:` : `🧾 Simulação — cobrando R$ ${_simFmt(valor)}:`;
-            const linhas = _simTodasFormas().map(({ n, rotulo }) => {
-                const { taxa, totalCobrar, totalLiquido } = _simCalcular(valor, direcaoLiquido, n);
-                const ehParcela = typeof n === 'number' && n > 1;
-                const taxaTxt = mostrarTaxa ? ` (taxa ${(taxa * 100).toFixed(2)}%)` : '';
-                const desc = ehParcela
-                    ? `${n}x de R$ ${_simFmt(totalCobrar / n)} — total R$ ${_simFmt(totalCobrar)} — líquido R$ ${_simFmt(totalLiquido)}`
-                    : `cobrar R$ ${_simFmt(totalCobrar)} — líquido R$ ${_simFmt(totalLiquido)}`;
-                return `${rotulo}: ${desc}${taxaTxt}`;
-            });
-            const texto = [cabecalho, ...linhas].join('\n');
-            navigator.clipboard.writeText(texto).then(() => {
-                showToast('✅ Simulação copiada!');
+            const texto = _simFormatarTextoWhatsApp(valor, direcaoLiquido, mostrarTaxa);
+            _copiarTextoSeguro(texto).then(() => {
+                showToast('✅ Simulação copiada para WhatsApp!');
                 enviarLog('copiou_simulador');
+            }).catch(() => {
+                showToast('❌ Não foi possível copiar automaticamente.');
             });
         }
 
@@ -3615,6 +3893,662 @@ Capa silicone R$ 50,00
                 alert('Erro ao excluir: ' + e.message);
             }
         }
+        /* ══════════════════════════════════════════════════════
+           BUSCA DE IMAGENS VIA API-PONTE / SEARXNG
+        ══════════════════════════════════════════════════════ */
+        const API_PRODUCT_IMAGES_URL =
+            (typeof window !== 'undefined' && window.location && window.location.hostname === 'caixa-kal3.vercel.app')
+                ? '/api/product-images'
+                : 'https://caixa-kal3.vercel.app/api/product-images';
+
+        const _imgSearchCache = new Map();
+        const _imgBlobCache = new Map();
+        const _imgDownloadUrls = [];
+        let _imgModalState = {
+            items: [],
+            activeTabIndex: 0,
+            candidates: [],
+            selectedCandidateIndex: -1,
+            searchToken: 0,
+            lastShareFile: null,
+        };
+
+        function _limparQueryImagem(nome) {
+            let clean = String(nome || '').trim();
+            try {
+                clean = clean.replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, ' ');
+            } catch (e) {
+                // fallback simples caso ambiente não suporte Unicode property escapes
+            }
+            return clean
+                .replace(/[*_`~|>]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .slice(0, 140);
+        }
+
+        function _apelidoArquivoImagem(nome, mimeType) {
+            const extMap = {
+                'image/jpeg': 'jpg',
+                'image/png': 'png',
+                'image/webp': 'webp',
+                'image/gif': 'gif',
+                'image/avif': 'avif',
+            };
+            const ext = extMap[mimeType] || 'jpg';
+            const base = String(nome || 'produto')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 50);
+            return `${base || 'produto'}.${ext}`;
+        }
+
+        function _setImgModalStatus(tipo, htmlMsg) {
+            const el = document.getElementById('imgModalStatus');
+            if (!el) return;
+            el.className = 'img-modal-status' + (tipo ? ' ' + tipo : '');
+            el.innerHTML = htmlMsg || '';
+        }
+
+        function _atualizarLinkGoogleModal() {
+            const link = document.getElementById('imgModalGoogleLink');
+            const inp = document.getElementById('imgModalQuery');
+            if (!link || !inp) return;
+            const q = inp.value.trim();
+            link.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q || 'produto');
+        }
+
+        function _coletarProdutosParaModal(focusIdx) {
+            const list = [];
+            const seenIdx = new Set();
+
+            const addByIdx = (idx) => {
+                if (idx === undefined || idx === null || seenIdx.has(idx)) return;
+                const p = products[idx];
+                if (!p) return;
+                seenIdx.add(idx);
+                list.push({ idx, produto: p.produto, preco: p.preco });
+            };
+
+            if (focusIdx !== undefined && focusIdx !== null && products[focusIdx]) {
+                if (selectedProducts && selectedProducts.length > 0) {
+                    const hasFocusInSelected = selectedProducts.some(sp => sp._idx === focusIdx);
+                    if (!hasFocusInSelected) addByIdx(focusIdx);
+                    selectedProducts.forEach(sp => {
+                        if (sp._idx !== undefined) addByIdx(sp._idx);
+                        else list.push({ idx: null, produto: sp.produto, preco: sp.preco });
+                    });
+                } else {
+                    products.forEach((_, i) => addByIdx(i));
+                }
+            } else if (selectedProducts && selectedProducts.length > 0) {
+                selectedProducts.forEach(sp => {
+                    if (sp._idx !== undefined) addByIdx(sp._idx);
+                    else list.push({ idx: null, produto: sp.produto, preco: sp.preco });
+                });
+            } else if (products && products.length > 0) {
+                products.forEach((_, i) => addByIdx(i));
+            }
+            return list;
+        }
+
+        function _renderizarTabsModal() {
+            const tabsEl = document.getElementById('imgModalTabs');
+            if (!tabsEl) return;
+            const items = _imgModalState.items;
+            if (!items || items.length <= 1) {
+                tabsEl.classList.remove('show');
+                tabsEl.innerHTML = '';
+                return;
+            }
+            tabsEl.innerHTML = items.map((item, idx) => {
+                const isActive = idx === _imgModalState.activeTabIndex;
+                const precoTxt = item.preco ? `R$ ${Number(item.preco).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '';
+                return `<button type="button" class="img-modal-tab${isActive ? ' active' : ''}" onclick="_selecionarTabModal(${idx})" title="${_escHtml(item.produto)}">` +
+                    `<span class="img-modal-tab-name">${_escHtml(item.produto)}</span>` +
+                    (precoTxt ? `<span class="img-modal-tab-price">${precoTxt}</span>` : '') +
+                    `</button>`;
+            }).join('');
+            tabsEl.classList.add('show');
+            const activeTab = tabsEl.querySelector('.img-modal-tab.active');
+            if (activeTab && typeof activeTab.scrollIntoView === 'function') {
+                activeTab.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+            }
+        }
+
+        function _atualizarCabecalhoModal() {
+            const subEl = document.getElementById('imgModalSubtitle');
+            const queryEl = document.getElementById('imgModalQuery');
+            const activeItem = _imgModalState.items[_imgModalState.activeTabIndex] || null;
+            if (activeItem) {
+                const precoTxt = activeItem.preco ? ` · R$ ${Number(activeItem.preco).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '';
+                const posTxt = _imgModalState.items.length > 1
+                    ? `Item ${_imgModalState.activeTabIndex + 1} de ${_imgModalState.items.length} · `
+                    : '';
+                if (subEl) subEl.textContent = `${posTxt}${activeItem.produto}${precoTxt}`;
+                if (queryEl) queryEl.value = _limparQueryImagem(activeItem.produto);
+            } else {
+                const fallbackTitle = (document.getElementById('historicoTitulo')?.value || '').trim();
+                if (subEl) subEl.textContent = 'Busca rápida via SearXNG';
+                if (queryEl && !queryEl.value.trim() && fallbackTitle) {
+                    queryEl.value = _limparQueryImagem(fallbackTitle);
+                }
+            }
+            _atualizarLinkGoogleModal();
+        }
+
+        function _selecionarTabModal(tabIdx) {
+            if (tabIdx < 0 || tabIdx >= _imgModalState.items.length) return;
+            _imgModalState.activeTabIndex = tabIdx;
+            _imgModalState.candidates = [];
+            _imgModalState.selectedCandidateIndex = -1;
+            _imgModalState.lastShareFile = null;
+            _renderizarTabsModal();
+            _atualizarCabecalhoModal();
+            _atualizarBarraSelecionada();
+            buscarImagensModal(false);
+        }
+
+        function abrirModalImagensProduto(idx) {
+            _abrirModalImagensComFoco(idx);
+        }
+
+        function abrirModalImagens() {
+            _abrirModalImagensComFoco(null);
+        }
+
+        function _abrirModalImagensComFoco(focusIdx) {
+            const overlay = document.getElementById('imgModalOverlay');
+            if (!overlay) return;
+
+            const items = _coletarProdutosParaModal(focusIdx);
+            let activeTabIndex = 0;
+            if (focusIdx !== undefined && focusIdx !== null) {
+                const found = items.findIndex(it => it.idx === focusIdx);
+                if (found !== -1) activeTabIndex = found;
+            }
+
+            _imgModalState = {
+                items,
+                activeTabIndex,
+                candidates: [],
+                selectedCandidateIndex: -1,
+                searchToken: _imgModalState.searchToken + 1,
+                lastShareFile: null,
+            };
+
+            const queryEl = document.getElementById('imgModalQuery');
+            if (queryEl && items.length === 0) queryEl.value = '';
+
+            _renderizarTabsModal();
+            _atualizarCabecalhoModal();
+            _atualizarBarraSelecionada();
+            _setImgModalStatus('', '');
+            overlay.classList.add('show');
+
+            if (queryEl && queryEl.value.trim().length >= 2) {
+                buscarImagensModal(false);
+            } else {
+                const bodyEl = document.getElementById('imgModalBody');
+                if (bodyEl) {
+                    bodyEl.innerHTML = '<div class="img-modal-empty">Digite o nome do produto acima e clique em <strong>🔎 Buscar</strong> para visualizar as imagens.</div>';
+                }
+                setTimeout(() => queryEl && queryEl.focus(), 60);
+            }
+            enviarLog('abriu_modal_imagens');
+        }
+
+        function fecharModalImagens() {
+            const overlay = document.getElementById('imgModalOverlay');
+            if (overlay) overlay.classList.remove('show');
+            _imgModalState.searchToken += 1;
+        }
+
+        function _buildProxyUrl(rawUrl, fallbackUrl) {
+            const p = new URLSearchParams();
+            p.set('proxyUrl', rawUrl);
+            if (fallbackUrl) p.set('fallbackUrl', fallbackUrl);
+            return `${API_PRODUCT_IMAGES_URL}?${p.toString()}`;
+        }
+
+        function _onImgTileError(imgEl, idx) {
+            const item = _imgModalState.candidates[idx];
+            if (!item) return;
+            const stage = Number(imgEl.dataset.stage || '0');
+            if (stage === 0) {
+                imgEl.dataset.stage = '1';
+                imgEl.src = _buildProxyUrl(item.url, item.fallbackUrl);
+                return;
+            }
+            if (stage === 1 && item.fallbackUrl) {
+                imgEl.dataset.stage = '2';
+                imgEl.src = item.fallbackUrl;
+                return;
+            }
+            const tile = imgEl.closest('.img-modal-tile');
+            if (tile) tile.style.display = 'none';
+            item._broken = true;
+            if (_imgModalState.selectedCandidateIndex === idx) {
+                const nextIdx = _imgModalState.candidates.findIndex(c => !c._broken);
+                if (nextIdx !== -1) {
+                    _selecionarCandidataImagem(nextIdx);
+                } else {
+                    _imgModalState.selectedCandidateIndex = -1;
+                    _atualizarBarraSelecionada();
+                    const bodyEl = document.getElementById('imgModalBody');
+                    if (bodyEl) {
+                        const q = (document.getElementById('imgModalQuery')?.value || '').trim();
+                        bodyEl.innerHTML = `<div class="img-modal-empty">Nenhuma prévia pôde ser carregada diretamente.<br><a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}" target="_blank" rel="noopener noreferrer">Abrir no Google Imagens ↗</a></div>`;
+                    }
+                }
+            }
+        }
+
+        function _renderizarGaleriaModal(images) {
+            const bodyEl = document.getElementById('imgModalBody');
+            if (!bodyEl) return;
+
+            if (!images || images.length === 0) {
+                const q = (document.getElementById('imgModalQuery')?.value || '').trim();
+                bodyEl.innerHTML = `<div class="img-modal-empty">Nenhuma imagem encontrada para <strong>${_escHtml(q)}</strong>.<br>Tente simplificar os termos acima ou abra no <a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}" target="_blank" rel="noopener noreferrer">Google Imagens ↗</a>.</div>`;
+                _imgModalState.selectedCandidateIndex = -1;
+                _atualizarBarraSelecionada();
+                return;
+            }
+
+            bodyEl.innerHTML = '<div class="img-modal-grid">' + images.map((img, idx) => {
+                const src = img.base64
+                    ? `data:${_escHtml(img.mimeType || 'image/jpeg')};base64,${img.base64}`
+                    : _escHtml(img.url);
+                const dims = img.width && img.height ? `${img.width}×${img.height}` : '';
+                const domain = _escHtml(img.domain || '');
+                return `<div class="img-modal-tile" data-img-idx="${idx}" onclick="_selecionarCandidataImagem(${idx})" title="Selecionar imagem ${idx + 1}">` +
+                    `<div class="img-modal-tile-check">✓</div>` +
+                    `<div class="img-modal-thumb-wrap"><img src="${src}" alt="Imagem ${idx + 1}" loading="lazy" referrerpolicy="no-referrer" data-stage="0" onerror="_onImgTileError(this, ${idx})"></div>` +
+                    `<div class="img-modal-tile-meta"><span class="img-modal-tile-domain">${domain || 'imagem'}</span>${dims ? `<span class="img-modal-tile-dims">${dims}</span>` : ''}</div>` +
+                    `</div>`;
+            }).join('') + '</div>';
+
+            _selecionarCandidataImagem(0);
+        }
+
+        function _selecionarCandidataImagem(idx) {
+            const item = _imgModalState.candidates[idx];
+            if (!item || item._broken) return;
+            _imgModalState.selectedCandidateIndex = idx;
+            _imgModalState.lastShareFile = null;
+
+            document.querySelectorAll('.img-modal-tile').forEach(el => {
+                el.classList.toggle('selected', Number(el.dataset.imgIdx) === idx);
+            });
+            _atualizarBarraSelecionada();
+            _setImgModalStatus('', '');
+        }
+
+        function _atualizarBarraSelecionada() {
+            const idx = _imgModalState.selectedCandidateIndex;
+            const item = idx >= 0 ? _imgModalState.candidates[idx] : null;
+            const previewEl = document.getElementById('imgModalSelPreview');
+            const thumbEl = document.getElementById('imgModalSelThumb');
+            const titleEl = document.getElementById('imgModalSelTitle');
+            const metaEl = document.getElementById('imgModalSelMeta');
+            const btnCopy = document.getElementById('imgModalBtnCopy');
+            const btnSave = document.getElementById('imgModalBtnSave');
+            const btnShare = document.getElementById('imgModalBtnShare');
+
+            const hasSelection = Boolean(item);
+            if (btnCopy) btnCopy.disabled = !hasSelection;
+            if (btnSave) btnSave.disabled = !hasSelection;
+            if (btnShare) {
+                const canShowShare = typeof navigator.share === 'function';
+                btnShare.style.display = canShowShare ? 'inline-flex' : 'none';
+                btnShare.disabled = !hasSelection;
+            }
+
+            if (!item) {
+                if (previewEl) previewEl.style.display = 'none';
+                return;
+            }
+
+            if (previewEl) previewEl.style.display = 'flex';
+            if (thumbEl) {
+                const activeTileImg = document.querySelector(`.img-modal-tile[data-img-idx="${idx}"] img`);
+                thumbEl.src = activeTileImg?.currentSrc || (item.base64
+                    ? `data:${item.mimeType || 'image/jpeg'};base64,${item.base64}`
+                    : item.url);
+            }
+            const activeProd = _imgModalState.items[_imgModalState.activeTabIndex];
+            if (titleEl) titleEl.textContent = activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || 'Imagem selecionada');
+            const parts = [];
+            if (item.domain) parts.push(item.domain);
+            if (item.width && item.height) parts.push(`${item.width}×${item.height}`);
+            if (metaEl) metaEl.textContent = parts.join(' · ') || `Opção ${idx + 1}`;
+        }
+
+        async function buscarImagensModal(forceRefresh) {
+            const queryEl = document.getElementById('imgModalQuery');
+            const bodyEl = document.getElementById('imgModalBody');
+            const btnSearch = document.getElementById('imgModalSearchBtn');
+            const q = (queryEl?.value || '').trim();
+
+            if (q.length < 2) {
+                _setImgModalStatus('warn', '⚠️ Digite pelo menos 2 caracteres para buscar.');
+                if (queryEl) queryEl.focus();
+                return;
+            }
+
+            _atualizarLinkGoogleModal();
+            const cacheKey = q.toLowerCase();
+
+            if (!forceRefresh && _imgSearchCache.has(cacheKey)) {
+                const cached = _imgSearchCache.get(cacheKey);
+                _imgModalState.candidates = cached.map(c => ({ ...c, _broken: false }));
+                _renderizarGaleriaModal(_imgModalState.candidates);
+                _setImgModalStatus('ok', `✅ ${_imgModalState.candidates.length} imagem(ns) encontrada(s).`);
+                return;
+            }
+
+            const token = ++_imgModalState.searchToken;
+            if (btnSearch) btnSearch.disabled = true;
+            _imgModalState.candidates = [];
+            _imgModalState.selectedCandidateIndex = -1;
+            _atualizarBarraSelecionada();
+            _setImgModalStatus('', '⏳ Consultando imagens...');
+            if (bodyEl) {
+                bodyEl.innerHTML = '<div class="img-modal-empty"><div class="spinner" style="margin-bottom:12px;"></div>Buscando imagens do produto...</div>';
+            }
+
+            try {
+                const resp = await fetch(API_PRODUCT_IMAGES_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ productName: q, query: q, includeBase64: false }),
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (token !== _imgModalState.searchToken) return;
+
+                if (!resp.ok) {
+                    throw new Error(data.error || `Erro HTTP ${resp.status}`);
+                }
+
+                const imgs = Array.isArray(data.images) ? data.images : [];
+                if (imgs.length > 0) {
+                    _imgSearchCache.set(cacheKey, imgs);
+                }
+                _imgModalState.candidates = imgs.map(c => ({ ...c, _broken: false }));
+                _renderizarGaleriaModal(_imgModalState.candidates);
+                if (imgs.length > 0) {
+                    _setImgModalStatus('ok', `✅ ${imgs.length} imagem(ns) encontrada(s). Toque para selecionar.`);
+                } else {
+                    _setImgModalStatus('warn', data.error || 'Nenhuma imagem encontrada. Tente outro termo ou abra no Google.');
+                }
+                enviarLog('buscou_imagens_produto');
+            } catch (err) {
+                if (token !== _imgModalState.searchToken) return;
+                if (bodyEl) {
+                    bodyEl.innerHTML = `<div class="img-modal-empty">❌ ${_escHtml(err.message || 'Falha ao buscar imagens.')}<br><br><a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}" target="_blank" rel="noopener noreferrer">Abrir no Google Imagens ↗</a></div>`;
+                }
+                _setImgModalStatus('err', `❌ ${_escHtml(err.message || 'Erro ao buscar imagens.')}`);
+            } finally {
+                if (btnSearch) btnSearch.disabled = false;
+            }
+        }
+
+        function _base64ParaBlob(b64, mimeType) {
+            const bin = atob(b64);
+            const arr = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+            return new Blob([arr], { type: mimeType || 'image/jpeg' });
+        }
+
+        async function _obterBlobImagem(item) {
+            if (!item) throw new Error('Nenhuma imagem selecionada.');
+            if (_imgBlobCache.has(item.url)) {
+                return _imgBlobCache.get(item.url);
+            }
+            if (item.base64) {
+                const b = _base64ParaBlob(item.base64, item.mimeType || 'image/jpeg');
+                _imgBlobCache.set(item.url, b);
+                return b;
+            }
+            const proxyEndpoint = _buildProxyUrl(item.url, item.fallbackUrl);
+            const resp = await fetch(proxyEndpoint);
+            if (!resp.ok) {
+                const errJson = await resp.json().catch(() => null);
+                throw new Error(errJson?.error || `Erro HTTP ${resp.status} ao carregar imagem`);
+            }
+            const blob = await resp.blob();
+            if (!blob || blob.size === 0 || !String(blob.type || '').startsWith('image/')) {
+                throw new Error('Arquivo retornado não é uma imagem válida.');
+            }
+            _imgBlobCache.set(item.url, blob);
+            return blob;
+        }
+
+        function _converterBlobParaPng(blob) {
+            if (blob.type === 'image/png') return Promise.resolve(blob);
+            return new Promise((resolve, reject) => {
+                const objUrl = URL.createObjectURL(blob);
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.naturalWidth || img.width || 500;
+                    canvas.height = img.naturalHeight || img.height || 500;
+                    try {
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0);
+                        canvas.toBlob((pngBlob) => {
+                            canvas.width = 0;
+                            canvas.height = 0;
+                            URL.revokeObjectURL(objUrl);
+                            if (pngBlob) resolve(pngBlob);
+                            else reject(new Error('Não foi possível converter a imagem para PNG.'));
+                        }, 'image/png');
+                    } catch (err) {
+                        canvas.width = 0;
+                        canvas.height = 0;
+                        URL.revokeObjectURL(objUrl);
+                        reject(err);
+                    }
+                };
+                img.onerror = () => {
+                    URL.revokeObjectURL(objUrl);
+                    reject(new Error('Falha ao decodificar a imagem no navegador.'));
+                };
+                img.src = objUrl;
+            });
+        }
+
+        function _criarArquivoImagem(blob, nomeProduto) {
+            const filename = _apelidoArquivoImagem(nomeProduto, blob.type);
+            return new File([blob], filename, { type: blob.type || 'image/jpeg' });
+        }
+
+        async function _compartilharArquivoPronto(file, titulo) {
+            await navigator.share({
+                files: [file],
+                title: titulo || 'Produto',
+            });
+        }
+
+        async function _acionarShareCacheado() {
+            if (!_imgModalState.lastShareFile) return;
+            const activeProd = _imgModalState.items[_imgModalState.activeTabIndex];
+            const titulo = activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || 'Produto');
+            try {
+                await _compartilharArquivoPronto(_imgModalState.lastShareFile, titulo);
+                _setImgModalStatus('ok', '✅ Compartilhamento aberto!');
+            } catch (err) {
+                if (err?.name !== 'AbortError') {
+                    _setImgModalStatus('warn', '⚠️ Compartilhamento indisponível. Use 💾 Salvar.');
+                }
+            }
+        }
+
+        async function copiarImagemModal() {
+            const item = _imgModalState.candidates[_imgModalState.selectedCandidateIndex];
+            if (!item) return;
+
+            const activeProd = _imgModalState.items[_imgModalState.activeTabIndex];
+            const nomeProduto = activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || 'produto');
+            const btnCopy = document.getElementById('imgModalBtnCopy');
+            if (btnCopy) btnCopy.disabled = true;
+            _setImgModalStatus('', '⏳ Preparando imagem para copiar...');
+
+            try {
+                const canClipboardImage = !!(
+                    navigator.clipboard &&
+                    typeof navigator.clipboard.write === 'function' &&
+                    typeof ClipboardItem !== 'undefined'
+                );
+
+                if (canClipboardImage) {
+                    const pngPromise = _obterBlobImagem(item).then(_converterBlobParaPng);
+                    let copied = false;
+                    try {
+                        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngPromise })]);
+                        copied = true;
+                    } catch (firstClipErr) {
+                        try {
+                            const pngBlob = await pngPromise;
+                            await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+                            copied = true;
+                        } catch (secondClipErr) {
+                            copied = false;
+                        }
+                    }
+                    if (copied) {
+                        _setImgModalStatus('ok', '✅ Imagem copiada! Agora é só colar no WhatsApp.');
+                        showToast('✅ Imagem copiada!');
+                        enviarLog('copiou_imagem_produto');
+                        return;
+                    }
+                }
+
+                // Fallback elegante para navegadores mobile sem suporte a ClipboardItem de imagem
+                const blob = await _obterBlobImagem(item);
+                const file = _criarArquivoImagem(blob, nomeProduto);
+                _imgModalState.lastShareFile = file;
+
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    try {
+                        await _compartilharArquivoPronto(file, nomeProduto);
+                        _setImgModalStatus('ok', '✅ Compartilhamento aberto!');
+                        enviarLog('compartilhou_imagem_fallback');
+                        return;
+                    } catch (shareErr) {
+                        if (shareErr?.name === 'AbortError') {
+                            _setImgModalStatus('', 'Compartilhamento cancelado.');
+                            return;
+                        }
+                        _setImgModalStatus(
+                            'warn',
+                            '⚠️ Cópia direta indisponível neste navegador. <button type="button" class="img-modal-btn img-modal-btn-share" style="padding:5px 10px;min-height:unset;font-size:0.78rem;" onclick="_acionarShareCacheado()">📤 Enviar no WhatsApp</button> ou use 💾 Salvar.'
+                        );
+                        return;
+                    }
+                }
+
+                _setImgModalStatus('warn', '⚠️ Seu navegador não suporta copiar imagem direto. Clique em 💾 Salvar para baixar.');
+            } catch (err) {
+                _setImgModalStatus('err', `❌ ${_escHtml(err.message || 'Erro ao copiar imagem.')}`);
+            } finally {
+                if (btnCopy) btnCopy.disabled = _imgModalState.selectedCandidateIndex < 0;
+            }
+        }
+
+        async function salvarImagemModal() {
+            const item = _imgModalState.candidates[_imgModalState.selectedCandidateIndex];
+            if (!item) return;
+
+            const activeProd = _imgModalState.items[_imgModalState.activeTabIndex];
+            const nomeProduto = activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || 'produto');
+            const btnSave = document.getElementById('imgModalBtnSave');
+            if (btnSave) btnSave.disabled = true;
+            _setImgModalStatus('', '⏳ Baixando imagem...');
+
+            try {
+                const blob = await _obterBlobImagem(item);
+                const filename = _apelidoArquivoImagem(nomeProduto, blob.type);
+                const objUrl = URL.createObjectURL(blob);
+                _imgDownloadUrls.push(objUrl);
+
+                const a = document.createElement('a');
+                a.href = objUrl;
+                a.download = filename;
+                a.rel = 'noopener';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+
+                // Mantém o Blob URL vivo por 60s para o download não quebrar em navegadores mobile
+                setTimeout(() => {
+                    URL.revokeObjectURL(objUrl);
+                }, 60000);
+
+                _setImgModalStatus('ok', `✅ Download iniciado (${_escHtml(filename)})!`);
+                showToast('✅ Imagem salva!');
+                enviarLog('baixou_imagem_produto');
+            } catch (err) {
+                _setImgModalStatus('err', `❌ ${_escHtml(err.message || 'Erro ao baixar imagem.')}`);
+            } finally {
+                if (btnSave) btnSave.disabled = _imgModalState.selectedCandidateIndex < 0;
+            }
+        }
+
+        async function compartilharImagemModal() {
+            const item = _imgModalState.candidates[_imgModalState.selectedCandidateIndex];
+            if (!item) return;
+            const activeProd = _imgModalState.items[_imgModalState.activeTabIndex];
+            const nomeProduto = activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || 'produto');
+            const btnShare = document.getElementById('imgModalBtnShare');
+            if (btnShare) btnShare.disabled = true;
+            _setImgModalStatus('', '⏳ Preparando imagem para compartilhar...');
+
+            try {
+                const blob = await _obterBlobImagem(item);
+                const file = _criarArquivoImagem(blob, nomeProduto);
+                _imgModalState.lastShareFile = file;
+                if (navigator.canShare && !navigator.canShare({ files: [file] })) {
+                    _setImgModalStatus('warn', '⚠️ Este navegador não suporta envio de arquivos direto. Use 💾 Salvar.');
+                    return;
+                }
+                await _compartilharArquivoPronto(file, nomeProduto);
+                _setImgModalStatus('ok', '✅ Imagem enviada para compartilhamento!');
+                enviarLog('compartilhou_imagem_produto');
+            } catch (err) {
+                if (err?.name === 'AbortError') {
+                    _setImgModalStatus('', 'Compartilhamento cancelado.');
+                } else if (err?.name === 'NotAllowedError') {
+                    _setImgModalStatus(
+                        'warn',
+                        '👆 Imagem pronta! <button type="button" class="img-modal-btn img-modal-btn-share" style="padding:5px 10px;min-height:unset;font-size:0.78rem;" onclick="_acionarShareCacheado()">📤 Tocar para abrir WhatsApp</button>'
+                    );
+                } else {
+                    _setImgModalStatus('err', `❌ ${_escHtml(err.message || 'Erro ao compartilhar imagem.')}`);
+                }
+            } finally {
+                if (btnShare) btnShare.disabled = _imgModalState.selectedCandidateIndex < 0;
+            }
+        }
+
+        (function _initImgModalEvents() {
+            const overlay = document.getElementById('imgModalOverlay');
+            if (overlay) {
+                overlay.addEventListener('click', (e) => {
+                    if (e.target === overlay) fecharModalImagens();
+                });
+            }
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && overlay && overlay.classList.contains('show')) {
+                    fecharModalImagens();
+                }
+            });
+        })();
+
         _ptCarregarLocal();
         calcularParcelas();
     </script>
