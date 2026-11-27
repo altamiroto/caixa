@@ -467,25 +467,141 @@ export function filterAndSortOlxImages(images) {
   return [...br, ...others];
 }
 
+const COLOR_WORDS_RE =
+  "(?:pret[oa]s?|branc[oa]s?|azu(?:l|is)|verdes?|vermelh[oa]s?|amarel[oa]s?|rox[oa]s?|lil[aá]s|rosas?|laranjas?|cinzas?|pratas?|dourad[oa]s?|grafites?|tit[aâ]nios?|marrom|marrons|beges?|cremes?|vinhos?|turquesas?|violetas?|cianos?|chumbos?|black|white|blue|green|red|yellow|purple|pink|orange|gray|grey|silver|gold|titanium|graphite|midnight|starlight|lavender|mint|coral|bronze|cobalt|obsidian|titanium)";
+
+const SINGLE_COLOR_TOKEN_RE = new RegExp(`^${COLOR_WORDS_RE}$`, "i");
+
+const ECOMMERCE_STOCK_DOMAINS = [
+  "susercontent.com",
+  "mlstatic.com",
+  "kabum.com.br",
+  "magazineluiza.com.br",
+  "mlcdn.com.br",
+  "m.media-amazon.com",
+  "images-na.ssl-images-amazon.com",
+  "vtexassets.com",
+  "vteximg.com.br",
+  "casasbahia.com.br",
+  "alicdn.com",
+  "appmifile.com",
+];
+
+function isEcommerceStockHost(host) {
+  return ECOMMERCE_STOCK_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
+}
+
 /**
- * Ordena resultados do modo Hands-on (fotos reais) priorizando fotos reais de reviews/comunidades
- * à frente de thumbnails do YouTube (`ytimg.com`), preservando a ordem relativa dentro de cada grupo.
+ * Limpa termos vindos de listas de fornecedores (ex: "Redmi 15c 4/256gb - Preto/Azul/Verde",
+ * "Note 17 8/256gb - Preto/Azul/Roxo", "REALME C71 (4/128GB / BRANCO)") para melhorar
+ * drasticamente a precisão em buscas de imagens (especialmente OLX e Hands-on).
+ *
+ * @param {string} rawQuery
+ * @param {{ stripSingleColor?: boolean, stripStorage?: boolean }} [opts]
+ * @returns {string}
+ */
+export function simplifyProductSearchQuery(rawQuery, opts = {}) {
+  const { stripSingleColor = false, stripStorage = false } = opts;
+  let q = String(rawQuery || "")
+    .replace(/[*_`~|>]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!q) return "";
+
+  // Remove parênteses com specs/cores (ex: "(4/128GB / BRANCO)", "(8/256GB / PRETO, AZUL)")
+  q = q.replace(/\(([^)]*)\)/g, (full, inner) => {
+    const looksLikeSpecOrColor =
+      /\b\d+\s*(?:\/\s*\d+\s*)?(?:gb|tb|ram)\b/i.test(inner) ||
+      new RegExp(`\\b${COLOR_WORDS_RE}\\b`, "i").test(inner) ||
+      /\b(?:4g|5g|nfc|global|lacrado|anatel|dual\s*sim|vitrine|seminovo|novo)\b/i.test(inner);
+    return looksLikeSpecOrColor ? " " : ` ${inner} `;
+  });
+
+  // Remove preços soltos no final (ex: "- 1100", "R$ 1.190,00")
+  q = q.replace(/\bR\$\s*\d[\d.,]*/gi, " ");
+  q = q.replace(/\s*[-–—]\s*\d{3,5}(?:[.,]\d{2})?\s*$/g, " ");
+
+  // Remove pares RAM/Armazenamento (ex: "4/256gb", "8/256gb", "12/512 gb")
+  q = q.replace(/\b\d{1,2}\s*\/\s*\d{2,4}\s*(?:gb|tb)?\b/gi, " ");
+
+  // Remove blocos com múltiplas cores separadas por / ou , (ex: "- Preto/Azul/Verde", "Azul/Laranja")
+  const multiColorRe = new RegExp(
+    `(?:[-–—,:]\\s*)?\\b${COLOR_WORDS_RE}\\b(?:\\s*(?:\\/|\\||,|\\be\\b)\\s*\\b${COLOR_WORDS_RE}\\b)+`,
+    "gi"
+  );
+  q = q.replace(multiColorRe, " ");
+
+  // Remove tags técnicas de anúncio/fornecedor que poluem busca de imagem
+  q = q.replace(/\b(?:4g|5g|nfc|dual\s*sim|global|vers[aã]o\s*global|lacrado|anatel|vitrine)\b/gi, " ");
+
+  if (stripStorage) {
+    q = q.replace(/\b(?:32|64|128|256|512|1024)\s*(?:gb|tb)\b/gi, " ");
+    q = q.replace(/\b\d+\s*(?:gb|tb)\b/gi, " ");
+  }
+
+  // Remove hífens/barras sobrando
+  q = q.replace(/(?:^|\s)[-–—/|,:]+(?:\s|$)/g, " ").replace(/[-–—/|,:]+$/g, " ");
+
+  if (stripSingleColor) {
+    const tokens = q.split(/\s+/).filter(Boolean);
+    // Só remove cor única se houver pelo menos 2 tokens antes (não destrói queries curtas)
+    while (tokens.length > 2 && SINGLE_COLOR_TOKEN_RE.test(tokens[tokens.length - 1])) {
+      tokens.pop();
+    }
+    q = tokens.join(" ");
+  }
+
+  q = q.replace(/\s+/g, " ").trim();
+
+  // Infere marca para modelos "Note 1x" sem marca (muito comum em listas Xiaomi/Redmi)
+  if (
+    /^note\s+(?:[89]|1\d)\b/i.test(q) &&
+    !/\b(?:redmi|xiaomi|samsung|galaxy|infinix|tecno|motorola|moto|realme)\b/i.test(q)
+  ) {
+    q = `Redmi ${q}`;
+  }
+
+  return q.slice(0, 140);
+}
+
+/**
+ * Ordena resultados do modo Hands-on (fotos reais) em 3 faixas:
+ * 1) Fotos reais de reviews/comunidades/classificados
+ * 2) Fotos de catálogo/marketplace (Shopee, ML, Amazon, KaBuM)
+ * 3) Miniaturas do YouTube (`ytimg.com`)
  * @param {Array<object>} images
  * @returns {Array<object>}
  */
 export function sortHandsOnImages(images) {
   const list = Array.isArray(images) ? images : [];
-  const primary = [];
+  const realPhotos = [];
+  const stockPhotos = [];
   const ytThumbs = [];
   for (const img of list) {
     const host = extractHostname(img?.url || img?.domain);
     if (host.endsWith("ytimg.com") || host.endsWith("youtube.com")) {
       ytThumbs.push(img);
+    } else if (isEcommerceStockHost(host)) {
+      stockPhotos.push(img);
     } else {
-      primary.push(img);
+      realPhotos.push(img);
     }
   }
-  return [...primary, ...ytThumbs];
+  return [...realPhotos, ...stockPhotos, ...ytThumbs];
+}
+
+function mergeUniqueImages(listA, listB, limit = 20) {
+  const seen = new Set();
+  const out = [];
+  for (const img of [...(listA || []), ...(listB || [])]) {
+    const key = String(img?.url || "").trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(img);
+    if (out.length >= limit) break;
+  }
+  return out;
 }
 
 async function queryApiPontePreview({ baseUrl, accessToken, queryText, includeBase64, deadlineMs }) {
@@ -664,8 +780,18 @@ export default async function handler(req, res) {
       });
     };
 
+    const baseSimplified = simplifyProductSearchQuery(cleanQuery, {
+      stripSingleColor: false,
+      stripStorage: false,
+    }) || cleanQuery;
+    const coreModelQuery = simplifyProductSearchQuery(cleanQuery, {
+      stripSingleColor: true,
+      stripStorage: true,
+    }) || baseSimplified;
+
     if (onlyOlx) {
-      const olxBrQuery = /\bolx\b/i.test(cleanQuery) ? cleanQuery : `olx.com.br ${cleanQuery}`;
+      const olxSearchBase = baseSimplified;
+      const olxBrQuery = /\bolx\b/i.test(olxSearchBase) ? olxSearchBase : `olx.com.br ${olxSearchBase}`;
       const primaryUpstream = await queryApiPontePreview({
         baseUrl,
         accessToken,
@@ -681,18 +807,56 @@ export default async function handler(req, res) {
       let finalData = primaryUpstream.data;
       let images = filterAndSortOlxImages(deduplicateCandidateImages(finalData));
 
-      if (images.length === 0 && olxBrQuery.startsWith("olx.com.br ")) {
-        const fbUpstream = await queryApiPontePreview({
+      // Fallback 1: simplifica para o modelo base sem cor/armazenamento (ex: "Redmi 15c", "Redmi A7 Pro")
+      if (images.length < 3 && coreModelQuery.length >= 2 && coreModelQuery.toLowerCase() !== olxSearchBase.toLowerCase()) {
+        const fbCore = await queryApiPontePreview({
           baseUrl,
           accessToken,
-          queryText: `olx ${cleanQuery}`,
+          queryText: /\bolx\b/i.test(coreModelQuery) ? coreModelQuery : `olx.com.br ${coreModelQuery}`,
           includeBase64,
           deadlineMs,
         });
-        if (fbUpstream.ok && fbUpstream.data && typeof fbUpstream.data === "object") {
-          const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbUpstream.data));
+        if (fbCore.ok && fbCore.data && typeof fbCore.data === "object") {
+          const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbCore.data));
           if (fbImages.length > 0) {
-            finalData = fbUpstream.data;
+            if (images.length === 0) finalData = fbCore.data;
+            images = filterAndSortOlxImages(mergeUniqueImages(images, fbImages));
+          }
+        }
+      }
+
+      // Fallback 2: na OLX Brasil muitos anúncios de Redmi Note são cadastrados como "Xiaomi Note ..."
+      if (images.length < 3 && /^redmi\s+/i.test(coreModelQuery)) {
+        const xiaomiAlias = coreModelQuery.replace(/^redmi\s+/i, "Xiaomi ");
+        const fbXiaomi = await queryApiPontePreview({
+          baseUrl,
+          accessToken,
+          queryText: `olx.com.br ${xiaomiAlias}`,
+          includeBase64,
+          deadlineMs,
+        });
+        if (fbXiaomi.ok && fbXiaomi.data && typeof fbXiaomi.data === "object") {
+          const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbXiaomi.data));
+          if (fbImages.length > 0) {
+            if (images.length === 0) finalData = fbXiaomi.data;
+            images = filterAndSortOlxImages(mergeUniqueImages(images, fbImages));
+          }
+        }
+      }
+
+      // Fallback 3: tenta prefixo amplo "olx <modelo>"
+      if (images.length === 0) {
+        const fbBroad = await queryApiPontePreview({
+          baseUrl,
+          accessToken,
+          queryText: `olx ${coreModelQuery}`,
+          includeBase64,
+          deadlineMs,
+        });
+        if (fbBroad.ok && fbBroad.data && typeof fbBroad.data === "object") {
+          const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbBroad.data));
+          if (fbImages.length > 0) {
+            finalData = fbBroad.data;
             images = fbImages;
           }
         }
@@ -702,6 +866,7 @@ export default async function handler(req, res) {
         ok: images.length > 0,
         source: "olx",
         query: cleanQuery,
+        normalizedQuery: coreModelQuery,
         title: finalData.title || null,
         imageUrl: images[0]?.url || null,
         imageBase64: images[0]?.base64 || null,
@@ -718,9 +883,10 @@ export default async function handler(req, res) {
     }
 
     if (isHandsOn) {
-      const handsOnQuery = /\bhands\s*-?\s*on\b/i.test(cleanQuery)
-        ? cleanQuery
-        : `${cleanQuery} hands on`;
+      const handsOnBase = coreModelQuery.length >= 2 ? coreModelQuery : baseSimplified;
+      const handsOnQuery = /\bhands\s*-?\s*on\b/i.test(handsOnBase)
+        ? handsOnBase
+        : `${handsOnBase} hands on`;
 
       const primaryUpstream = await queryApiPontePreview({
         baseUrl,
@@ -737,17 +903,15 @@ export default async function handler(req, res) {
       let finalData = primaryUpstream.data;
       let images = sortHandsOnImages(deduplicateCandidateImages(finalData));
 
-      // Fallback automático caso 'hands on' sofra timeout ou retorne vazio para o modelo específico
-      if (images.length === 0) {
-        const cleanedNoStorage = cleanQuery
-          .replace(/\b\d+\s*(?:gb|tb)\b/gi, " ")
-          .replace(/\([^)]*\)/g, " ")
-          .replace(/\s+/g, " ")
-          .trim();
+      // Se vier vazio ou com poucas fotos reais fora de catálogo/YouTube, complementa com "<modelo> review"
+      const realTierCount = images.filter((img) => {
+        const host = extractHostname(img?.url || img?.domain);
+        return !host.endsWith("ytimg.com") && !host.endsWith("youtube.com") && !isEcommerceStockHost(host);
+      }).length;
+
+      if (images.length === 0 || realTierCount < 2) {
         const fallbackQuery =
-          cleanedNoStorage.length >= 3 && cleanedNoStorage.toLowerCase() !== cleanQuery.toLowerCase()
-            ? `${cleanedNoStorage} hands on`
-            : `${cleanQuery} foto real`;
+          handsOnBase.length >= 2 ? `${handsOnBase} review` : `${cleanQuery} foto real`;
 
         const fbUpstream = await queryApiPontePreview({
           baseUrl,
@@ -757,10 +921,10 @@ export default async function handler(req, res) {
           deadlineMs,
         });
         if (fbUpstream.ok && fbUpstream.data && typeof fbUpstream.data === "object") {
-          const fbImages = sortHandsOnImages(deduplicateCandidateImages(fbUpstream.data));
+          const fbImages = deduplicateCandidateImages(fbUpstream.data);
           if (fbImages.length > 0) {
-            finalData = fbUpstream.data;
-            images = fbImages;
+            if (images.length === 0) finalData = fbUpstream.data;
+            images = sortHandsOnImages(mergeUniqueImages(images, fbImages));
           }
         }
       }
@@ -769,6 +933,7 @@ export default async function handler(req, res) {
         ok: images.length > 0,
         source: "real",
         query: cleanQuery,
+        normalizedQuery: handsOnBase,
         title: finalData.title || null,
         imageUrl: images[0]?.url || null,
         imageBase64: images[0]?.base64 || null,
@@ -787,7 +952,7 @@ export default async function handler(req, res) {
     const upstream = await queryApiPontePreview({
       baseUrl,
       accessToken,
-      queryText: cleanQuery,
+      queryText: baseSimplified,
       includeBase64,
       deadlineMs,
     });
@@ -802,6 +967,7 @@ export default async function handler(req, res) {
       ok: images.length > 0,
       source: "all",
       query: cleanQuery,
+      normalizedQuery: baseSimplified,
       title: data.title || null,
       imageUrl: data.imageUrl || images[0]?.url || null,
       imageBase64: data.imageBase64 || null,

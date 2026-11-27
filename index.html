@@ -1402,7 +1402,7 @@ Capa silicone R$ 50,00
         <div id="sheetsToggleWrap" style="display:none;"></div>
         <!-- ANTIGRAVITY_NOTE: Update version hash here manually on every change -->
         <div class="footer" id="versaoFooter" style="text-align: center; margin-top: 20px; font-size: 0.75rem; color: var(--text-secondary);">
-            Versão Atual: 261127f
+            Versão Atual: 261127g
         </div>
     </div>
 
@@ -4184,11 +4184,32 @@ Capa silicone R$ 50,00
             } catch (e) {
                 // fallback simples caso ambiente não suporte Unicode property escapes
             }
-            return clean
+            const cores = '(?:pret[oa]s?|branc[oa]s?|azu(?:l|is)|verdes?|vermelh[oa]s?|amarel[oa]s?|rox[oa]s?|lil[aá]s|rosas?|laranjas?|cinzas?|pratas?|dourad[oa]s?|grafites?|tit[aâ]nios?|marrom|marrons|beges?|cremes?|vinhos?|turquesas?|violetas?|chumbos?|black|white|blue|green|red|yellow|purple|pink|orange|gray|grey|silver|gold|titanium|graphite|midnight|starlight|lavender|mint)';
+            clean = clean
                 .replace(/[*_`~|>]+/g, ' ')
+                // Remove parênteses de lista de fornecedor (ex: "(4/128GB / BRANCO)", "(8/256GB / PRETO, AZUL)")
+                .replace(/\(([^)]*)\)/g, (_, inner) => {
+                    const ehSpecOuCor = /\b\d+\s*(?:\/\s*\d+\s*)?(?:gb|tb|ram)\b/i.test(inner)
+                        || new RegExp(`\\b${cores}\\b`, 'i').test(inner)
+                        || /\b(?:4g|5g|nfc|global|lacrado|anatel|dual\s*sim)\b/i.test(inner);
+                    return ehSpecOuCor ? ' ' : ` ${inner} `;
+                })
+                // Remove pares RAM/Armazenamento (ex: "4/256gb", "8/256gb")
+                .replace(/\b\d{1,2}\s*\/\s*\d{2,4}\s*(?:gb|tb)?\b/gi, ' ')
+                // Remove múltiplas cores separadas por barra ou vírgula (ex: "- Preto/Azul/Verde")
+                .replace(new RegExp(`(?:[-–—,:]\\s*)?\\b${cores}\\b(?:\\s*(?:\\/|\\||,|\\be\\b)\\s*\\b${cores}\\b)+`, 'gi'), ' ')
+                // Remove tags técnicas que poluem busca de imagem
+                .replace(/\b(?:4g|5g|nfc|dual\s*sim|global|lacrado|anatel)\b/gi, ' ')
+                .replace(/(?:^|\s)[-–—/|,:]+(?:\s|$)/g, ' ')
+                .replace(/[-–—/|,:]+$/g, ' ')
                 .replace(/\s+/g, ' ')
-                .trim()
-                .slice(0, 140);
+                .trim();
+
+            if (/^note\s+(?:[89]|1\d)\b/i.test(clean) && !/\b(?:redmi|xiaomi|samsung|galaxy|infinix|tecno|motorola|moto|realme)\b/i.test(clean)) {
+                clean = `Redmi ${clean}`;
+            }
+
+            return clean.slice(0, 140);
         }
 
         function _apelidoArquivoImagem(nome, mimeType) {
