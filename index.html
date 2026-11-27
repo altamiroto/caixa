@@ -739,6 +739,28 @@
             white-space: nowrap; flex-shrink: 0; transition: all 0.15s;
         }
         .img-modal-google-link:hover { border-color: var(--primary-color); color: var(--primary-color); }
+        .img-modal-filter-row {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            padding: 8px 16px; border-bottom: 1px solid var(--border-color);
+            background: var(--bg-primary); flex-shrink: 0; flex-wrap: wrap;
+        }
+        .img-modal-olx-chip {
+            display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;
+            padding: 5px 11px; border-radius: 999px; border: 1.5px solid var(--border-color);
+            background: var(--bg-secondary); color: var(--text-secondary);
+            font-size: 0.78rem; font-weight: 600; transition: all 0.15s; margin: 0;
+        }
+        .img-modal-olx-chip:hover { border-color: var(--accent-color); color: var(--accent-color); }
+        .img-modal-olx-chip.ativo {
+            border-color: var(--accent-color); background: rgba(255,152,0,0.14); color: var(--accent-color);
+        }
+        .img-modal-olx-chip input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent-color); cursor: pointer; flex-shrink: 0; }
+        .img-modal-filter-hint { font-size: 0.72rem; color: var(--text-secondary); opacity: 0.85; }
+        .img-modal-caption-opt {
+            display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none;
+            font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin: 0;
+        }
+        .img-modal-caption-opt input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent-color); cursor: pointer; flex-shrink: 0; }
         .img-modal-body {
             flex: 1; min-height: 180px; overflow-y: auto; padding: 14px 16px;
         }
@@ -1246,7 +1268,7 @@ Capa silicone R$ 50,00
         <div id="sheetsToggleWrap" style="display:none;"></div>
         <!-- ANTIGRAVITY_NOTE: Update version hash here manually on every change -->
         <div class="footer" id="versaoFooter" style="text-align: center; margin-top: 20px; font-size: 0.75rem; color: var(--text-secondary);">
-            Versão Atual: 261127c
+            Versão Atual: 261127d
         </div>
     </div>
 
@@ -1358,6 +1380,13 @@ Capa silicone R$ 50,00
                 <button type="button" class="img-modal-search-btn" id="imgModalSearchBtn" onclick="buscarImagensModal(true)">🔎 Buscar</button>
                 <a class="img-modal-google-link" id="imgModalGoogleLink" href="https://www.google.com/search?tbm=isch" target="_blank" rel="noopener noreferrer" title="Abrir pesquisa no Google Imagens">🔍 Google</a>
             </div>
+            <div class="img-modal-filter-row">
+                <label class="img-modal-olx-chip" id="imgModalOlxChip" title="Buscar apenas fotos reais publicadas na OLX">
+                    <input type="checkbox" id="imgModalOnlyOlx" onchange="_onToggleOnlyOlx()">
+                    <span>📷 Apenas fotos reais (OLX)</span>
+                </label>
+                <span class="img-modal-filter-hint" id="imgModalFilterHint">Opção secundária</span>
+            </div>
             <div class="img-modal-body" id="imgModalBody">
                 <div class="img-modal-empty">Selecione um produto ou digite o nome acima para buscar imagens.</div>
             </div>
@@ -1373,9 +1402,13 @@ Capa silicone R$ 50,00
                     <div class="img-modal-actions">
                         <button type="button" class="img-modal-btn img-modal-btn-copy" id="imgModalBtnCopy" onclick="copiarImagemModal()" disabled>📋 Copiar</button>
                         <button type="button" class="img-modal-btn img-modal-btn-save" id="imgModalBtnSave" onclick="salvarImagemModal()" disabled>💾 Salvar</button>
-                        <button type="button" class="img-modal-btn img-modal-btn-share" id="imgModalBtnShare" onclick="compartilharImagemModal()" style="display:none;" disabled>📤 Enviar</button>
+                        <button type="button" class="img-modal-btn img-modal-btn-share" id="imgModalBtnShare" onclick="compartilharImagemModal()" style="display:none;" disabled>📤 Compartilhar</button>
                     </div>
                 </div>
+                <label class="img-modal-caption-opt" id="imgModalCaptionWrap" style="display:none;">
+                    <input type="checkbox" id="imgModalIncludeCaption" checked>
+                    <span>📝 Enviar com o texto calculado do produto na legenda</span>
+                </label>
                 <div class="img-modal-status" id="imgModalStatus"></div>
             </div>
         </div>
@@ -3913,6 +3946,7 @@ Capa silicone R$ 50,00
             selectedCandidateIndex: -1,
             searchToken: 0,
             lastShareFile: null,
+            lastShareText: '',
         };
 
         function _limparQueryImagem(nome) {
@@ -3955,12 +3989,31 @@ Capa silicone R$ 50,00
             el.innerHTML = htmlMsg || '';
         }
 
+        function _isOnlyOlxAtivo() {
+            const cb = document.getElementById('imgModalOnlyOlx');
+            return !!(cb && cb.checked);
+        }
+
+        function _onToggleOnlyOlx() {
+            const ativo = _isOnlyOlxAtivo();
+            const chip = document.getElementById('imgModalOlxChip');
+            const hint = document.getElementById('imgModalFilterHint');
+            if (chip) chip.classList.toggle('ativo', ativo);
+            if (hint) hint.textContent = ativo ? 'Filtrando fotos reais da OLX' : 'Opção secundária';
+            _atualizarLinkGoogleModal();
+            const q = (document.getElementById('imgModalQuery')?.value || '').trim();
+            if (q.length >= 2) {
+                buscarImagensModal(false);
+            }
+        }
+
         function _atualizarLinkGoogleModal() {
             const link = document.getElementById('imgModalGoogleLink');
             const inp = document.getElementById('imgModalQuery');
             if (!link || !inp) return;
-            const q = inp.value.trim();
-            link.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q || 'produto');
+            const q = inp.value.trim() || 'produto';
+            const termo = _isOnlyOlxAtivo() && !/site:olx/i.test(q) ? `site:olx.com.br ${q}` : q;
+            link.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(termo);
         }
 
         function _coletarProdutosParaModal(focusIdx) {
@@ -4080,7 +4133,15 @@ Capa silicone R$ 50,00
                 selectedCandidateIndex: -1,
                 searchToken: _imgModalState.searchToken + 1,
                 lastShareFile: null,
+                lastShareText: '',
             };
+
+            const onlyOlxCb = document.getElementById('imgModalOnlyOlx');
+            const olxChip = document.getElementById('imgModalOlxChip');
+            const olxHint = document.getElementById('imgModalFilterHint');
+            if (onlyOlxCb) onlyOlxCb.checked = false;
+            if (olxChip) olxChip.classList.remove('ativo');
+            if (olxHint) olxHint.textContent = 'Opção secundária';
 
             const queryEl = document.getElementById('imgModalQuery');
             if (queryEl && items.length === 0) queryEl.value = '';
@@ -4190,6 +4251,81 @@ Capa silicone R$ 50,00
             _setImgModalStatus('', '');
         }
 
+        function _gerarConfigParcelasAtivoModal() {
+            const parcsSorted = typeof _fpChipsParcs !== 'undefined'
+                ? Array.from(_fpChipsParcs).sort((a, b) => a - b)
+                : [];
+            const fpPix = typeof _fpPixOn !== 'undefined' && _fpPixOn;
+            const fpTot = typeof _fpTotalOn !== 'undefined' && _fpTotalOn;
+
+            if (!parcsSorted.length && !fpPix && !fpTot) {
+                const cfg = getParcelasSelecionadas();
+                return {
+                    especifica: cfg.especifica,
+                    parcelas: cfg.parcelas,
+                    mostrarTotal: cfg.especifica ? especificaMostrarTotalCb.checked : showTotalValueCheckbox.checked,
+                };
+            }
+
+            const configFixo = getParcelasSelecionadas();
+            const totalJaAtivo = showTotalValueCheckbox.checked;
+            const pixJaAtivo = configFixo.especifica
+                ? especificaMostrarPixCb.checked
+                : !hideDinheiroPixCheckbox.checked;
+
+            if (parcsSorted.length > 0) {
+                return {
+                    especifica: true,
+                    parcelas: parcsSorted,
+                    mostrarPix: fpPix,
+                    mostrarTotal: totalJaAtivo || fpTot,
+                };
+            }
+            if (fpPix && !fpTot) {
+                return {
+                    especifica: true,
+                    parcelas: [],
+                    mostrarPix: true,
+                    mostrarTotal: totalJaAtivo,
+                };
+            }
+            return {
+                especifica: configFixo.especifica,
+                parcelas: configFixo.parcelas,
+                mostrarPix: pixJaAtivo || fpPix,
+                mostrarTotal: totalJaAtivo || fpTot,
+            };
+        }
+
+        function _gerarTextoCalculadoProdutoModal(activeProd) {
+            if (activeProd && activeProd.preco > 0) {
+                const entrada = parseFloat(valorEntradaInput.value) || 0;
+                const config = _gerarConfigParcelasAtivoModal();
+                const overrides = (activeProd.idx !== undefined && activeProd.idx !== null)
+                    ? getProductAdj(activeProd.idx)
+                    : null;
+                let nome = boldProductNameCheckbox.checked ? `*${activeProd.produto}*` : activeProd.produto;
+                if (produtoPrefixInput.value) nome = `${produtoPrefixInput.value} ${nome}`;
+                const corpo = calcularParcelasParaUmProduto(
+                    activeProd.preco,
+                    entrada,
+                    textoAdicionalLinhaInput.value,
+                    config.mostrarTotal,
+                    nome,
+                    config,
+                    activeProd.preco,
+                    overrides
+                );
+                if (!corpo) return '';
+                const partes = [];
+                if (textoCabecalhoMensagemTextarea.value) partes.push(textoCabecalhoMensagemTextarea.value.trim());
+                partes.push(corpo);
+                if (textoFinalMensagemTextarea.value) partes.push(textoFinalMensagemTextarea.value.trim());
+                return partes.filter(Boolean).join('\n\n');
+            }
+            return (resultadoTextarea?.value || '').trim();
+        }
+
         function _atualizarBarraSelecionada() {
             const idx = _imgModalState.selectedCandidateIndex;
             const item = idx >= 0 ? _imgModalState.candidates[idx] : null;
@@ -4200,14 +4336,20 @@ Capa silicone R$ 50,00
             const btnCopy = document.getElementById('imgModalBtnCopy');
             const btnSave = document.getElementById('imgModalBtnSave');
             const btnShare = document.getElementById('imgModalBtnShare');
+            const captionWrap = document.getElementById('imgModalCaptionWrap');
 
+            const activeProd = _imgModalState.items[_imgModalState.activeTabIndex] || null;
+            const canShowShare = typeof navigator.share === 'function';
             const hasSelection = Boolean(item);
             if (btnCopy) btnCopy.disabled = !hasSelection;
             if (btnSave) btnSave.disabled = !hasSelection;
             if (btnShare) {
-                const canShowShare = typeof navigator.share === 'function';
                 btnShare.style.display = canShowShare ? 'inline-flex' : 'none';
                 btnShare.disabled = !hasSelection;
+            }
+            if (captionWrap) {
+                const textoProduto = hasSelection ? _gerarTextoCalculadoProdutoModal(activeProd) : '';
+                captionWrap.style.display = (canShowShare && hasSelection && textoProduto) ? 'inline-flex' : 'none';
             }
 
             if (!item) {
@@ -4222,7 +4364,6 @@ Capa silicone R$ 50,00
                     ? `data:${item.mimeType || 'image/jpeg'};base64,${item.base64}`
                     : item.url);
             }
-            const activeProd = _imgModalState.items[_imgModalState.activeTabIndex];
             if (titleEl) titleEl.textContent = activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || 'Imagem selecionada');
             const parts = [];
             if (item.domain) parts.push(item.domain);
@@ -4235,6 +4376,7 @@ Capa silicone R$ 50,00
             const bodyEl = document.getElementById('imgModalBody');
             const btnSearch = document.getElementById('imgModalSearchBtn');
             const q = (queryEl?.value || '').trim();
+            const onlyOlx = _isOnlyOlxAtivo();
 
             if (q.length < 2) {
                 _setImgModalStatus('warn', '⚠️ Digite pelo menos 2 caracteres para buscar.');
@@ -4243,13 +4385,18 @@ Capa silicone R$ 50,00
             }
 
             _atualizarLinkGoogleModal();
-            const cacheKey = q.toLowerCase();
+            const cacheKey = `${onlyOlx ? 'olx:' : 'all:'}${q.toLowerCase()}`;
 
             if (!forceRefresh && _imgSearchCache.has(cacheKey)) {
                 const cached = _imgSearchCache.get(cacheKey);
                 _imgModalState.candidates = cached.map(c => ({ ...c, _broken: false }));
                 _renderizarGaleriaModal(_imgModalState.candidates);
-                _setImgModalStatus('ok', `✅ ${_imgModalState.candidates.length} imagem(ns) encontrada(s).`);
+                _setImgModalStatus(
+                    'ok',
+                    onlyOlx
+                        ? `✅ ${_imgModalState.candidates.length} foto(s) real(is) da OLX encontrada(s).`
+                        : `✅ ${_imgModalState.candidates.length} imagem(ns) encontrada(s).`
+                );
                 return;
             }
 
@@ -4258,16 +4405,16 @@ Capa silicone R$ 50,00
             _imgModalState.candidates = [];
             _imgModalState.selectedCandidateIndex = -1;
             _atualizarBarraSelecionada();
-            _setImgModalStatus('', '⏳ Consultando imagens...');
+            _setImgModalStatus('', onlyOlx ? '⏳ Buscando fotos reais na OLX...' : '⏳ Consultando imagens...');
             if (bodyEl) {
-                bodyEl.innerHTML = '<div class="img-modal-empty"><div class="spinner" style="margin-bottom:12px;"></div>Buscando imagens do produto...</div>';
+                bodyEl.innerHTML = `<div class="img-modal-empty"><div class="spinner" style="margin-bottom:12px;"></div>${onlyOlx ? 'Buscando fotos reais na OLX...' : 'Buscando imagens do produto...'}</div>`;
             }
 
             try {
                 const resp = await fetch(API_PRODUCT_IMAGES_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ productName: q, query: q, includeBase64: false }),
+                    body: JSON.stringify({ productName: q, query: q, includeBase64: false, onlyOlx }),
                 });
                 const data = await resp.json().catch(() => ({}));
                 if (token !== _imgModalState.searchToken) return;
@@ -4283,15 +4430,21 @@ Capa silicone R$ 50,00
                 _imgModalState.candidates = imgs.map(c => ({ ...c, _broken: false }));
                 _renderizarGaleriaModal(_imgModalState.candidates);
                 if (imgs.length > 0) {
-                    _setImgModalStatus('ok', `✅ ${imgs.length} imagem(ns) encontrada(s). Toque para selecionar.`);
+                    _setImgModalStatus(
+                        'ok',
+                        onlyOlx
+                            ? `✅ ${imgs.length} foto(s) real(is) da OLX encontrada(s). Toque para selecionar.`
+                            : `✅ ${imgs.length} imagem(ns) encontrada(s). Toque para selecionar.`
+                    );
                 } else {
                     _setImgModalStatus('warn', data.error || 'Nenhuma imagem encontrada. Tente outro termo ou abra no Google.');
                 }
-                enviarLog('buscou_imagens_produto');
+                enviarLog(onlyOlx ? 'buscou_imagens_olx' : 'buscou_imagens_produto');
             } catch (err) {
                 if (token !== _imgModalState.searchToken) return;
+                const googleTermo = onlyOlx && !/site:olx/i.test(q) ? `site:olx.com.br ${q}` : q;
                 if (bodyEl) {
-                    bodyEl.innerHTML = `<div class="img-modal-empty">❌ ${_escHtml(err.message || 'Falha ao buscar imagens.')}<br><br><a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(q)}" target="_blank" rel="noopener noreferrer">Abrir no Google Imagens ↗</a></div>`;
+                    bodyEl.innerHTML = `<div class="img-modal-empty">❌ ${_escHtml(err.message || 'Falha ao buscar imagens.')}<br><br><a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(googleTermo)}" target="_blank" rel="noopener noreferrer">Abrir no Google Imagens ↗</a></div>`;
                 }
                 _setImgModalStatus('err', `❌ ${_escHtml(err.message || 'Erro ao buscar imagens.')}`);
             } finally {
@@ -4430,20 +4583,61 @@ Capa silicone R$ 50,00
             return new File([blob], filename, { type: blob.type || 'image/jpeg' });
         }
 
-        async function _compartilharArquivoPronto(file, titulo) {
+        function _obterLegendaShareModal(activeProd) {
+            const cb = document.getElementById('imgModalIncludeCaption');
+            if (cb && !cb.checked) return '';
+            return _gerarTextoCalculadoProdutoModal(activeProd);
+        }
+
+        async function _compartilharArquivoPronto(file, titulo, legenda) {
+            const texto = String(legenda || '').trim();
+            if (texto) {
+                const payloadComLegenda = {
+                    files: [file],
+                    title: titulo || 'Produto',
+                    text: texto,
+                };
+                if (!navigator.canShare || navigator.canShare(payloadComLegenda)) {
+                    await navigator.share(payloadComLegenda);
+                    return { comLegenda: true, legendaCopiada: false };
+                }
+                if (navigator.canShare({ files: [file] })) {
+                    let copiou = false;
+                    try {
+                        await _copiarTextoSeguro(texto);
+                        copiou = true;
+                    } catch (e) {
+                        copiou = false;
+                    }
+                    await navigator.share({
+                        files: [file],
+                        title: titulo || 'Produto',
+                    });
+                    return { comLegenda: false, legendaCopiada: copiou };
+                }
+            }
+
             await navigator.share({
                 files: [file],
                 title: titulo || 'Produto',
             });
+            return { comLegenda: false, legendaCopiada: false };
+        }
+
+        function _mensagemSucessoShare(shareInfo) {
+            if (shareInfo?.comLegenda) return '✅ Compartilhado com foto e legenda do produto!';
+            if (shareInfo?.legendaCopiada) return '✅ Foto compartilhada! Texto do produto copiado para colar junto.';
+            return '✅ Compartilhamento aberto!';
         }
 
         async function _acionarShareCacheado() {
             if (!_imgModalState.lastShareFile) return;
             const activeProd = _imgModalState.items[_imgModalState.activeTabIndex];
             const titulo = activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || 'Produto');
+            const legenda = _imgModalState.lastShareText || _obterLegendaShareModal(activeProd);
             try {
-                await _compartilharArquivoPronto(_imgModalState.lastShareFile, titulo);
-                _setImgModalStatus('ok', '✅ Compartilhamento aberto!');
+                const info = await _compartilharArquivoPronto(_imgModalState.lastShareFile, titulo, legenda);
+                _setImgModalStatus('ok', _mensagemSucessoShare(info));
             } catch (err) {
                 if (err?.name !== 'AbortError') {
                     _setImgModalStatus('warn', '⚠️ Compartilhamento indisponível. Use 💾 Salvar.');
@@ -4494,12 +4688,14 @@ Capa silicone R$ 50,00
                 // Fallback elegante para navegadores mobile sem suporte a ClipboardItem de imagem
                 const blob = await _obterBlobImagem(item);
                 const file = _criarArquivoImagem(blob, nomeProduto);
+                const legenda = _obterLegendaShareModal(activeProd);
                 _imgModalState.lastShareFile = file;
+                _imgModalState.lastShareText = legenda;
 
                 if (navigator.canShare && navigator.canShare({ files: [file] })) {
                     try {
-                        await _compartilharArquivoPronto(file, nomeProduto);
-                        _setImgModalStatus('ok', '✅ Compartilhamento aberto!');
+                        const info = await _compartilharArquivoPronto(file, nomeProduto, legenda);
+                        _setImgModalStatus('ok', _mensagemSucessoShare(info));
                         enviarLog('compartilhou_imagem_fallback');
                         return;
                     } catch (shareErr) {
@@ -4509,7 +4705,7 @@ Capa silicone R$ 50,00
                         }
                         _setImgModalStatus(
                             'warn',
-                            '⚠️ Cópia direta indisponível neste navegador. <button type="button" class="img-modal-btn img-modal-btn-share" style="padding:5px 10px;min-height:unset;font-size:0.78rem;" onclick="_acionarShareCacheado()">📤 Enviar no WhatsApp</button> ou use 💾 Salvar.'
+                            '⚠️ Cópia direta indisponível neste navegador. <button type="button" class="img-modal-btn img-modal-btn-share" style="padding:5px 10px;min-height:unset;font-size:0.78rem;" onclick="_acionarShareCacheado()">📤 Compartilhar no WhatsApp</button> ou use 💾 Salvar.'
                         );
                         return;
                     }
@@ -4567,20 +4763,22 @@ Capa silicone R$ 50,00
             if (!item) return;
             const activeProd = _imgModalState.items[_imgModalState.activeTabIndex];
             const nomeProduto = activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || 'produto');
+            const legenda = _obterLegendaShareModal(activeProd);
             const btnShare = document.getElementById('imgModalBtnShare');
             if (btnShare) btnShare.disabled = true;
-            _setImgModalStatus('', '⏳ Preparando imagem para compartilhar...');
+            _setImgModalStatus('', '⏳ Preparando foto e legenda para compartilhar...');
 
             try {
                 const blob = await _obterBlobImagem(item);
                 const file = _criarArquivoImagem(blob, nomeProduto);
                 _imgModalState.lastShareFile = file;
+                _imgModalState.lastShareText = legenda;
                 if (navigator.canShare && !navigator.canShare({ files: [file] })) {
-                    _setImgModalStatus('warn', '⚠️ Este navegador não suporta envio de arquivos direto. Use 💾 Salvar.');
+                    _setImgModalStatus('warn', '⚠️ Este navegador não suporta compartilhamento direto de imagens. Use 💾 Salvar.');
                     return;
                 }
-                await _compartilharArquivoPronto(file, nomeProduto);
-                _setImgModalStatus('ok', '✅ Imagem enviada para compartilhamento!');
+                const info = await _compartilharArquivoPronto(file, nomeProduto, legenda);
+                _setImgModalStatus('ok', _mensagemSucessoShare(info));
                 enviarLog('compartilhou_imagem_produto');
             } catch (err) {
                 if (err?.name === 'AbortError') {
@@ -4588,7 +4786,7 @@ Capa silicone R$ 50,00
                 } else if (err?.name === 'NotAllowedError') {
                     _setImgModalStatus(
                         'warn',
-                        '👆 Imagem pronta! <button type="button" class="img-modal-btn img-modal-btn-share" style="padding:5px 10px;min-height:unset;font-size:0.78rem;" onclick="_acionarShareCacheado()">📤 Tocar para abrir WhatsApp</button>'
+                        '👆 Tudo pronto! <button type="button" class="img-modal-btn img-modal-btn-share" style="padding:5px 10px;min-height:unset;font-size:0.78rem;" onclick="_acionarShareCacheado()">📤 Tocar para compartilhar</button>'
                     );
                 } else {
                     _setImgModalStatus('err', `❌ ${_escHtml(err.message || 'Erro ao compartilhar imagem.')}`);

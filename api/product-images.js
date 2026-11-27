@@ -412,6 +412,91 @@ function sanitizeDownloadFilename(rawName, mimeType) {
   return `${base || "produto"}.${ext}`;
 }
 
+function extractHostname(rawUrlOrDomain) {
+  const str = String(rawUrlOrDomain || "").trim().toLowerCase();
+  if (!str) return "";
+  if (/^https?:\/\//i.test(str)) {
+    try {
+      return new URL(str).hostname.toLowerCase().replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  }
+  return str.replace(/^www\./, "");
+}
+
+/**
+ * Verifica se a URL ou domínio pertence à rede de classificados da OLX.
+ * @param {string | undefined | null} rawUrlOrDomain
+ * @returns {boolean}
+ */
+export function isOlxImageDomain(rawUrlOrDomain) {
+  const host = extractHostname(rawUrlOrDomain);
+  if (!host) return false;
+  return /(?:^|\.)(?:olx\.com(?:\.[a-z]{2})?|olx\.co\.[a-z]{2}|olxcdn\.com)$/i.test(host);
+}
+
+/**
+ * Verifica se a URL ou domínio pertence especificamente à OLX Brasil.
+ * @param {string | undefined | null} rawUrlOrDomain
+ * @returns {boolean}
+ */
+export function isOlxBrazilImage(rawUrlOrDomain) {
+  const host = extractHostname(rawUrlOrDomain);
+  if (!host) return false;
+  return /(?:^|\.)olx\.com\.br$/i.test(host);
+}
+
+/**
+ * Filtra apenas imagens da OLX e prioriza domínios `.olx.com.br` preservando ordem relativa.
+ * @param {Array<object>} images
+ * @returns {Array<object>}
+ */
+export function filterAndSortOlxImages(images) {
+  const list = Array.isArray(images) ? images : [];
+  const olxOnly = list.filter((img) => isOlxImageDomain(img?.url) || isOlxImageDomain(img?.domain));
+  const br = [];
+  const others = [];
+  for (const img of olxOnly) {
+    if (isOlxBrazilImage(img?.url) || isOlxBrazilImage(img?.domain)) {
+      br.push(img);
+    } else {
+      others.push(img);
+    }
+  }
+  return [...br, ...others];
+}
+
+async function queryApiPontePreview({ baseUrl, accessToken, queryText, includeBase64, deadlineMs }) {
+  const upstreamRes = await fetch(`${baseUrl}/preview`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      productName: queryText,
+      query: queryText,
+      profile: "raw",
+      processImage: false,
+      includeBase64,
+      deadlineMs,
+    }),
+    signal: AbortSignal.timeout(deadlineMs + 3000),
+  });
+
+  const rawText = await upstreamRes.text();
+  let data = null;
+  try {
+    data = rawText ? JSON.parse(rawText) : null;
+  } catch {
+    data = null;
+  }
+
+  return { ok: upstreamRes.ok, status: upstreamRes.status, data };
+}
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -535,41 +620,16 @@ export default async function handler(req, res) {
         : 12000;
 
     const includeBase64 = body.includeBase64 === true;
+    const onlyOlx = body.onlyOlx === true || String(body.source || "").trim().toLowerCase() === "olx";
 
-    const upstreamRes = await fetch(`${baseUrl}/preview`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
-      body: JSON.stringify({
-        productName: cleanQuery,
-        query: cleanQuery,
-        profile: "raw",
-        processImage: false,
-        includeBase64,
-        deadlineMs,
-      }),
-      signal: AbortSignal.timeout(deadlineMs + 3000),
-    });
-
-    const rawText = await upstreamRes.text();
-    let data = null;
-    try {
-      data = rawText ? JSON.parse(rawText) : null;
-    } catch {
-      data = null;
-    }
-
-    if (!upstreamRes.ok || !data || typeof data !== "object") {
-      if (upstreamRes.status === 401 || upstreamRes.status === 403) {
+    const mapUpstreamFailure = (upstream) => {
+      if (upstream.status === 401 || upstream.status === 403) {
         return res.status(502).json({
           ok: false,
           error: "Falha de autenticação ao consultar o serviço de busca de imagens.",
         });
       }
-      if (upstreamRes.status === 503) {
+      if (upstream.status === 503) {
         return res.status(503).json({
           ok: false,
           error: "Serviço de busca de imagens ocupado no momento. Tente novamente em instantes.",
@@ -577,13 +637,80 @@ export default async function handler(req, res) {
       }
       return res.status(502).json({
         ok: false,
-        error: data?.error || `Serviço de imagens retornou HTTP ${upstreamRes.status}.`,
+        error: upstream.data?.error || `Serviço de imagens retornou HTTP ${upstream.status}.`,
+      });
+    };
+
+    if (onlyOlx) {
+      const olxBrQuery = /\bolx\b/i.test(cleanQuery) ? cleanQuery : `olx.com.br ${cleanQuery}`;
+      const primaryUpstream = await queryApiPontePreview({
+        baseUrl,
+        accessToken,
+        queryText: olxBrQuery,
+        includeBase64,
+        deadlineMs,
+      });
+
+      if (!primaryUpstream.ok || !primaryUpstream.data || typeof primaryUpstream.data !== "object") {
+        return mapUpstreamFailure(primaryUpstream);
+      }
+
+      let finalData = primaryUpstream.data;
+      let images = filterAndSortOlxImages(deduplicateCandidateImages(finalData));
+
+      if (images.length === 0 && olxBrQuery.startsWith("olx.com.br ")) {
+        const fbUpstream = await queryApiPontePreview({
+          baseUrl,
+          accessToken,
+          queryText: `olx ${cleanQuery}`,
+          includeBase64,
+          deadlineMs,
+        });
+        if (fbUpstream.ok && fbUpstream.data && typeof fbUpstream.data === "object") {
+          const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbUpstream.data));
+          if (fbImages.length > 0) {
+            finalData = fbUpstream.data;
+            images = fbImages;
+          }
+        }
+      }
+
+      return res.status(200).json({
+        ok: images.length > 0,
+        source: "olx",
+        query: cleanQuery,
+        title: finalData.title || null,
+        imageUrl: images[0]?.url || null,
+        imageBase64: images[0]?.base64 || null,
+        mimeType: images[0]?.mimeType || null,
+        totalFound: images.length,
+        images,
+        provider: finalData.provider || "api-ponte",
+        latencyMs: finalData.latencyMs ?? null,
+        error:
+          images.length > 0
+            ? null
+            : "Nenhuma foto real encontrada na OLX para este produto. Tente simplificar o termo ou desmarcar o filtro OLX.",
       });
     }
 
+    const upstream = await queryApiPontePreview({
+      baseUrl,
+      accessToken,
+      queryText: cleanQuery,
+      includeBase64,
+      deadlineMs,
+    });
+
+    if (!upstream.ok || !upstream.data || typeof upstream.data !== "object") {
+      return mapUpstreamFailure(upstream);
+    }
+
+    const data = upstream.data;
     const images = deduplicateCandidateImages(data);
     return res.status(200).json({
       ok: images.length > 0,
+      source: "all",
       query: cleanQuery,
       title: data.title || null,
       imageUrl: data.imageUrl || images[0]?.url || null,
