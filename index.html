@@ -740,22 +740,93 @@
         }
         .img-modal-google-link:hover { border-color: var(--primary-color); color: var(--primary-color); }
         .img-modal-filter-row {
-            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            display: flex; align-items: center; gap: 6px;
             padding: 8px 16px; border-bottom: 1px solid var(--border-color);
             background: var(--bg-primary); flex-shrink: 0; flex-wrap: wrap;
         }
-        .img-modal-olx-chip {
-            display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none;
+        .img-modal-src-btn {
+            display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none;
             padding: 5px 11px; border-radius: 999px; border: 1.5px solid var(--border-color);
             background: var(--bg-secondary); color: var(--text-secondary);
-            font-size: 0.78rem; font-weight: 600; transition: all 0.15s; margin: 0;
+            font-size: 0.78rem; font-weight: 600; transition: all 0.15s;
         }
-        .img-modal-olx-chip:hover { border-color: var(--accent-color); color: var(--accent-color); }
-        .img-modal-olx-chip.ativo {
-            border-color: var(--accent-color); background: rgba(255,152,0,0.14); color: var(--accent-color);
+        .img-modal-src-btn:hover { border-color: var(--secondary-color); color: var(--secondary-color); }
+        .img-modal-src-btn.ativo {
+            border-color: var(--secondary-color); background: rgba(33,150,243,0.14); color: var(--secondary-color);
         }
-        .img-modal-olx-chip input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent-color); cursor: pointer; flex-shrink: 0; }
-        .img-modal-filter-hint { font-size: 0.72rem; color: var(--text-secondary); opacity: 0.85; }
+        .img-modal-src-btn.ativo-olx {
+            border-color: var(--accent-color); background: rgba(255,152,0,0.16); color: var(--accent-color);
+        }
+        .img-modal-src-btn.ativo-real {
+            border-color: var(--primary-color); background: rgba(76,175,80,0.15); color: var(--primary-color);
+        }
+        .img-modal-filter-hint { font-size: 0.72rem; color: var(--text-secondary); opacity: 0.85; margin-left: auto; }
+        .img-studio-box {
+            border: 1.5px solid var(--border-color); border-radius: 11px;
+            background: var(--bg-secondary); padding: 8px 10px;
+        }
+        .img-studio-top {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+        }
+        .img-studio-toggle-chip {
+            display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none;
+            font-size: 0.8rem; font-weight: 700; color: var(--text-primary); margin: 0;
+        }
+        .img-studio-toggle-chip input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary-color); cursor: pointer; flex-shrink: 0; }
+        .img-studio-badge {
+            font-size: 0.7rem; font-weight: 600; color: var(--text-secondary);
+            background: var(--bg-primary); border: 1px solid var(--border-color);
+            padding: 2px 8px; border-radius: 999px;
+        }
+        .img-studio-panel {
+            display: none; flex-direction: column; gap: 8px;
+            margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-color);
+        }
+        .img-studio-panel.open { display: flex; }
+        .img-studio-frames { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+        .img-studio-frame-btn {
+            padding: 6px 4px; border-radius: 8px; border: 1.5px solid var(--border-color);
+            background: var(--bg-primary); color: var(--text-secondary);
+            font-size: 0.72rem; font-weight: 700; cursor: pointer; transition: all 0.15s;
+            text-align: center; line-height: 1.25;
+        }
+        .img-studio-frame-btn:hover { border-color: var(--secondary-color); color: var(--secondary-color); }
+        .img-studio-frame-btn.ativo {
+            border-color: var(--primary-color); background: rgba(76,175,80,0.14); color: var(--primary-color);
+        }
+        .img-studio-logo-row {
+            display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+        }
+        .img-studio-logo-check {
+            display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none;
+            font-size: 0.76rem; font-weight: 700; color: var(--text-primary); margin: 0;
+        }
+        .img-studio-logo-check input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--secondary-color); cursor: pointer; }
+        .img-studio-pos-group { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+        .img-studio-pos-btn {
+            padding: 4px 8px; border-radius: 7px; border: 1.5px solid var(--border-color);
+            background: var(--bg-primary); color: var(--text-secondary);
+            font-size: 0.7rem; font-weight: 600; cursor: pointer; transition: all 0.15s;
+        }
+        .img-studio-pos-btn.ativo {
+            border-color: var(--secondary-color); background: rgba(33,150,243,0.14); color: var(--secondary-color);
+        }
+        .img-studio-logo-upload-btn {
+            padding: 4px 9px; border-radius: 7px; border: 1.5px dashed var(--secondary-color);
+            background: transparent; color: var(--secondary-color);
+            font-size: 0.72rem; font-weight: 700; cursor: pointer;
+        }
+        .img-studio-logo-upload-btn:hover { background: rgba(33,150,243,0.08); }
+        .img-studio-logo-rm-btn {
+            padding: 4px 7px; border-radius: 7px; border: 1.5px solid var(--border-color);
+            background: transparent; color: var(--danger-color); font-size: 0.7rem; font-weight: 700; cursor: pointer;
+        }
+        .img-studio-logo-thumb {
+            width: 24px; height: 24px; object-fit: contain; border-radius: 5px;
+            background: #fff; border: 1px solid var(--border-color);
+        }
+        .img-studio-sync-note { font-size: 0.68rem; color: var(--text-secondary); margin-left: auto; }
+        .img-modal-sel-preview img.studio-preview-thumb { width: 56px; height: 56px; cursor: zoom-in; }
         .img-modal-caption-opt {
             display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none;
             font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin: 0;
@@ -845,6 +916,8 @@
             .img-modal-selected-bar { flex-direction: column; align-items: stretch; }
             .img-modal-actions { display: grid; grid-template-columns: 1fr 1fr; }
             .img-modal-actions .img-modal-btn-share { grid-column: 1 / -1; }
+            .img-studio-frames { grid-template-columns: repeat(2, 1fr); }
+            .img-modal-filter-hint { display: none; }
         }
     </style>
 </head>
@@ -1268,7 +1341,7 @@ Capa silicone R$ 50,00
         <div id="sheetsToggleWrap" style="display:none;"></div>
         <!-- ANTIGRAVITY_NOTE: Update version hash here manually on every change -->
         <div class="footer" id="versaoFooter" style="text-align: center; margin-top: 20px; font-size: 0.75rem; color: var(--text-secondary);">
-            Versão Atual: 261127d
+            Versão Atual: 261127e
         </div>
     </div>
 
@@ -1380,20 +1453,53 @@ Capa silicone R$ 50,00
                 <button type="button" class="img-modal-search-btn" id="imgModalSearchBtn" onclick="buscarImagensModal(true)">🔎 Buscar</button>
                 <a class="img-modal-google-link" id="imgModalGoogleLink" href="https://www.google.com/search?tbm=isch" target="_blank" rel="noopener noreferrer" title="Abrir pesquisa no Google Imagens">🔍 Google</a>
             </div>
-            <div class="img-modal-filter-row">
-                <label class="img-modal-olx-chip" id="imgModalOlxChip" title="Buscar apenas fotos reais publicadas na OLX">
-                    <input type="checkbox" id="imgModalOnlyOlx" onchange="_onToggleOnlyOlx()">
-                    <span>📷 Apenas fotos reais (OLX)</span>
-                </label>
-                <span class="img-modal-filter-hint" id="imgModalFilterHint">Opção secundária</span>
+            <div class="img-modal-filter-row" id="imgModalFilterRow">
+                <button type="button" class="img-modal-src-btn ativo" data-src="all" onclick="_selecionarFonteModal('all')" title="Busca geral de imagens">🌐 Geral</button>
+                <button type="button" class="img-modal-src-btn" data-src="olx" onclick="_selecionarFonteModal('olx')" title="Fotos reais de anúncios na OLX">📷 OLX (Reais)</button>
+                <button type="button" class="img-modal-src-btn" data-src="real" onclick="_selecionarFonteModal('real')" title="Fotos reais do produto na mão (hands-on)">✋ Hands-on</button>
+                <span class="img-modal-filter-hint" id="imgModalFilterHint">Todas as fontes</span>
             </div>
             <div class="img-modal-body" id="imgModalBody">
                 <div class="img-modal-empty">Selecione um produto ou digite o nome acima para buscar imagens.</div>
             </div>
             <div class="img-modal-footer" id="imgModalFooter">
+                <div class="img-studio-box" id="imgStudioBox">
+                    <div class="img-studio-top">
+                        <label class="img-studio-toggle-chip" title="Encaixa a imagem em 800×800 completando o fundo com os pixels da foto + borda e logo opcionais">
+                            <input type="checkbox" id="imgStudioEnabled" onchange="_onToggleImgStudio()">
+                            <span>🎨 Montagem 800×800 + Logo</span>
+                        </label>
+                        <span class="img-studio-badge" id="imgStudioBadge">Opcional (desativado)</span>
+                    </div>
+                    <div class="img-studio-panel" id="imgStudioPanel">
+                        <div class="img-studio-frames" id="imgStudioFrames">
+                            <button type="button" class="img-studio-frame-btn ativo" data-frame="curvo" onclick="_selecionarFrameStudio('curvo')" title="Quadrado centralizado com bordas curvas e leve sombra inclinada">✨ Card Curvo</button>
+                            <button type="button" class="img-studio-frame-btn" data-frame="preta" onclick="_selecionarFrameStudio('preta')" title="Borda grossa preta destacando o produto">⬛ Borda Preta</button>
+                            <button type="button" class="img-studio-frame-btn" data-frame="polaroid" onclick="_selecionarFrameStudio('polaroid')" title="Estilo foto Instagram parecendo Polaroid">📸 Polaroid</button>
+                            <button type="button" class="img-studio-frame-btn" data-frame="padrao" onclick="_selecionarFrameStudio('padrao')" title="Preenchimento 800×800 completado com os pixels da foto">🎯 Padrão 800</button>
+                        </div>
+                        <div class="img-studio-logo-row">
+                            <label class="img-studio-logo-check" title="Incluir ou ocultar sua logomarca na montagem">
+                                <input type="checkbox" id="imgStudioUseLogo" checked onchange="_onToggleLogoStudio()">
+                                <span>🏷️ Com logo</span>
+                            </label>
+                            <div class="img-studio-pos-group" id="imgStudioPosGroup">
+                                <button type="button" class="img-studio-pos-btn" data-pos="center" onclick="_selecionarPosLogoStudio('center')">Centro</button>
+                                <button type="button" class="img-studio-pos-btn ativo" data-pos="bottom-right" onclick="_selecionarPosLogoStudio('bottom-right')">Inf. Dir.</button>
+                                <button type="button" class="img-studio-pos-btn" data-pos="bottom-left" onclick="_selecionarPosLogoStudio('bottom-left')">Inf. Esq.</button>
+                                <button type="button" class="img-studio-pos-btn" data-pos="bottom-center" onclick="_selecionarPosLogoStudio('bottom-center')">Base</button>
+                            </div>
+                            <img id="imgStudioLogoThumb" class="img-studio-logo-thumb" src="" alt="Logo" style="display:none;">
+                            <button type="button" class="img-studio-logo-upload-btn" onclick="document.getElementById('imgStudioLogoInput').click()">⬆️ Subir logo</button>
+                            <button type="button" class="img-studio-logo-rm-btn" id="imgStudioLogoRemoveBtn" onclick="_removerLogoStudio()" style="display:none;" title="Remover logo salva">🗑️</button>
+                            <input type="file" id="imgStudioLogoInput" accept="image/*" style="display:none;" onchange="_onUploadLogoStudio(this)">
+                            <span class="img-studio-sync-note" id="imgStudioSyncNote"></span>
+                        </div>
+                    </div>
+                </div>
                 <div class="img-modal-selected-bar">
                     <div class="img-modal-sel-preview" id="imgModalSelPreview" style="display:none;">
-                        <img id="imgModalSelThumb" src="" alt="Prévia selecionada" referrerpolicy="no-referrer">
+                        <img id="imgModalSelThumb" src="" alt="Prévia selecionada" referrerpolicy="no-referrer" onclick="_abrirPreviewAmpliadoStudio()">
                         <div class="img-modal-sel-info">
                             <strong id="imgModalSelTitle">Nenhuma imagem selecionada</strong>
                             <span id="imgModalSelMeta"></span>
@@ -1594,6 +1700,40 @@ Capa silicone R$ 50,00
         let _ptAtivo = 'Padrão';
         let _ptPerfis = {};
         let _ptDebounce = null;
+        const IMG_STUDIO_STORAGE_KEY = 'calc_img_studio_v1';
+        let _imgStudioCfg = {
+            enabled: false,
+            frame: 'curvo',
+            useLogo: true,
+            logoPosition: 'bottom-right',
+            logoDataUrl: '',
+        };
+
+        function _sanitizarImgStudioCfg(raw) {
+            const r = raw && typeof raw === 'object' ? raw : {};
+            const validFrames = ['curvo', 'preta', 'polaroid', 'padrao'];
+            const validPos = ['center', 'bottom-right', 'bottom-left', 'bottom-center'];
+            return {
+                enabled: Boolean(r.enabled),
+                frame: validFrames.includes(r.frame) ? r.frame : 'curvo',
+                useLogo: r.useLogo !== false,
+                logoPosition: validPos.includes(r.logoPosition) ? r.logoPosition : 'bottom-right',
+                logoDataUrl: typeof r.logoDataUrl === 'string' && r.logoDataUrl.startsWith('data:image/')
+                    ? r.logoDataUrl
+                    : '',
+            };
+        }
+
+        function _aplicarImgStudioCfg(raw) {
+            _imgStudioCfg = _sanitizarImgStudioCfg(raw);
+            try { localStorage.setItem(IMG_STUDIO_STORAGE_KEY, JSON.stringify(_imgStudioCfg)); } catch (e) {}
+            if (typeof _sincronizarUiImgStudio === 'function') _sincronizarUiImgStudio();
+        }
+
+        function _salvarImgStudioCfg() {
+            try { localStorage.setItem(IMG_STUDIO_STORAGE_KEY, JSON.stringify(_imgStudioCfg)); } catch (e) {}
+            _ptSalvarLocal();
+        }
 
         function _getPadraoBase() {
             return Object.assign({}, taxasDeJurosPadrao, { 
@@ -1621,6 +1761,7 @@ Capa silicone R$ 50,00
 
         function _ptCarregarLocal() {
             _ptInitDefault();
+            let studioCarregado = null;
             try {
                 let salvo = JSON.parse(localStorage.getItem('perfisTaxasBackup'));
                 if (salvo && salvo.perfis) {
@@ -1628,15 +1769,25 @@ Capa silicone R$ 50,00
                     _ptPerfis = salvo.perfis;
                     _ptPerfis['Padrão'] = _getPadraoBase(); // Garante pureza absoluta do Padrão
                     if (salvo.ts) _ptTsLocal = salvo.ts;
+                    if (salvo.imgStudio) studioCarregado = salvo.imgStudio;
                 }
             } catch(e) {}
+            if (!studioCarregado) {
+                try {
+                    const localStudio = JSON.parse(localStorage.getItem(IMG_STUDIO_STORAGE_KEY));
+                    if (localStudio) studioCarregado = localStudio;
+                } catch(e) {}
+            }
+            if (studioCarregado) _aplicarImgStudioCfg(studioCarregado);
             _ptRenderSelect();
             _ptAplicarAtivo();
         }
 
         function _ptSalvarLocal() {
             _ptTsLocal = Date.now();
-            localStorage.setItem('perfisTaxasBackup', JSON.stringify({ ativo: _ptAtivo, perfis: _ptPerfis, ts: _ptTsLocal }));
+            try {
+                localStorage.setItem('perfisTaxasBackup', JSON.stringify({ ativo: _ptAtivo, perfis: _ptPerfis, ts: _ptTsLocal, imgStudio: _imgStudioCfg }));
+            } catch(e) {}
             _ptAgendarNuvem();
         }
 
@@ -1653,7 +1804,7 @@ Capa silicone R$ 50,00
                 await fetch(SHEETS_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'save_profile', user_email: _currentUser.email, payload: { ativo: _ptAtivo, perfis: _ptPerfis, ts: _ptTsLocal } })
+                    body: JSON.stringify({ action: 'save_profile', user_email: _currentUser.email, payload: { ativo: _ptAtivo, perfis: _ptPerfis, ts: _ptTsLocal, imgStudio: _imgStudioCfg } })
                 });
                 setSaveStatus('✅ Perfis salvos', 'var(--primary-color)');
             } catch(e) {
@@ -1674,14 +1825,21 @@ Capa silicone R$ 50,00
                     let p = typeof json.payload === 'string' ? JSON.parse(json.payload) : json.payload;
                     if (p && p.perfis) {
                         let pts = p.ts || 0;
-                        if (pts < _ptTsLocal) return; // Nao sobrescreve se o local for mais novo
+                        if (pts < _ptTsLocal) {
+                            // Mesmo se o local for mais novo, recupera a logo da nuvem caso o aparelho ainda não tenha logo
+                            if (!_imgStudioCfg.logoDataUrl && p.imgStudio && p.imgStudio.logoDataUrl) {
+                                _aplicarImgStudioCfg(Object.assign({}, _imgStudioCfg, { logoDataUrl: p.imgStudio.logoDataUrl }));
+                            }
+                            return;
+                        }
                         _ptTsLocal = pts;
                         _ptAtivo = p.ativo || 'Padrão';
                         _ptPerfis = p.perfis;
                         _ptPerfis['Padrão'] = _getPadraoBase(); // Garante pureza absoluta do Padrão
+                        if (p.imgStudio) _aplicarImgStudioCfg(p.imgStudio);
                         _ptRenderSelect();
                         _ptAplicarAtivo();
-                        localStorage.setItem('perfisTaxasBackup', JSON.stringify(p));
+                        try { localStorage.setItem('perfisTaxasBackup', JSON.stringify(p)); } catch(e) {}
                     }
                 }
             } catch(e) {}
@@ -3938,13 +4096,18 @@ Capa silicone R$ 50,00
 
         const _imgSearchCache = new Map();
         const _imgBlobCache = new Map();
+        const _imgStudioBlobCache = new Map();
         const _imgDownloadUrls = [];
+        const IMG_STUDIO_SIZE = 800;
+        let _imgStudioPreviewToken = 0;
+        let _imgStudioPreviewUrl = '';
         let _imgModalState = {
             items: [],
             activeTabIndex: 0,
             candidates: [],
             selectedCandidateIndex: -1,
             searchToken: 0,
+            source: 'all',
             lastShareFile: null,
             lastShareText: '',
         };
@@ -3989,30 +4152,58 @@ Capa silicone R$ 50,00
             el.innerHTML = htmlMsg || '';
         }
 
-        function _isOnlyOlxAtivo() {
-            const cb = document.getElementById('imgModalOnlyOlx');
-            return !!(cb && cb.checked);
+        function _obterFonteAtivaModal() {
+            const src = _imgModalState.source;
+            return (src === 'olx' || src === 'real') ? src : 'all';
         }
 
-        function _onToggleOnlyOlx() {
-            const ativo = _isOnlyOlxAtivo();
-            const chip = document.getElementById('imgModalOlxChip');
+        function _atualizarBotoesFonteModal() {
+            const src = _obterFonteAtivaModal();
+            document.querySelectorAll('.img-modal-src-btn').forEach(btn => {
+                const bSrc = btn.dataset.src;
+                btn.classList.remove('ativo', 'ativo-olx', 'ativo-real');
+                if (bSrc === src) {
+                    if (src === 'olx') btn.classList.add('ativo-olx');
+                    else if (src === 'real') btn.classList.add('ativo-real');
+                    else btn.classList.add('ativo');
+                }
+            });
             const hint = document.getElementById('imgModalFilterHint');
-            if (chip) chip.classList.toggle('ativo', ativo);
-            if (hint) hint.textContent = ativo ? 'Filtrando fotos reais da OLX' : 'Opção secundária';
+            if (hint) {
+                if (src === 'olx') hint.textContent = 'Fotos reais da OLX (principal)';
+                else if (src === 'real') hint.textContent = 'Fotos reais na mão (hands-on)';
+                else hint.textContent = 'Todas as fontes';
+            }
             _atualizarLinkGoogleModal();
+        }
+
+        function _selecionarFonteModal(src) {
+            const normalized = (src === 'olx' || src === 'real') ? src : 'all';
+            if (_imgModalState.source === normalized) return;
+            _imgModalState.source = normalized;
+            _atualizarBotoesFonteModal();
             const q = (document.getElementById('imgModalQuery')?.value || '').trim();
             if (q.length >= 2) {
                 buscarImagensModal(false);
             }
         }
 
+        function _montarTermoGoogleModal(q, src) {
+            const clean = String(q || '').trim() || 'produto';
+            if (src === 'olx') {
+                return /site:olx/i.test(clean) ? clean : `site:olx.com.br ${clean}`;
+            }
+            if (src === 'real') {
+                return /\bhands[\s-]?on\b/i.test(clean) ? clean : `${clean} hands on`;
+            }
+            return clean;
+        }
+
         function _atualizarLinkGoogleModal() {
             const link = document.getElementById('imgModalGoogleLink');
             const inp = document.getElementById('imgModalQuery');
             if (!link || !inp) return;
-            const q = inp.value.trim() || 'produto';
-            const termo = _isOnlyOlxAtivo() && !/site:olx/i.test(q) ? `site:olx.com.br ${q}` : q;
+            const termo = _montarTermoGoogleModal(inp.value, _obterFonteAtivaModal());
             link.href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(termo);
         }
 
@@ -4132,16 +4323,13 @@ Capa silicone R$ 50,00
                 candidates: [],
                 selectedCandidateIndex: -1,
                 searchToken: _imgModalState.searchToken + 1,
+                source: 'all',
                 lastShareFile: null,
                 lastShareText: '',
             };
 
-            const onlyOlxCb = document.getElementById('imgModalOnlyOlx');
-            const olxChip = document.getElementById('imgModalOlxChip');
-            const olxHint = document.getElementById('imgModalFilterHint');
-            if (onlyOlxCb) onlyOlxCb.checked = false;
-            if (olxChip) olxChip.classList.remove('ativo');
-            if (olxHint) olxHint.textContent = 'Opção secundária';
+            _atualizarBotoesFonteModal();
+            _sincronizarUiImgStudio();
 
             const queryEl = document.getElementById('imgModalQuery');
             if (queryEl && items.length === 0) queryEl.value = '';
@@ -4165,6 +4353,7 @@ Capa silicone R$ 50,00
         }
 
         function fecharModalImagens() {
+            _fecharPreviewAmpliadoStudio();
             const overlay = document.getElementById('imgModalOverlay');
             if (overlay) overlay.classList.remove('show');
             _imgModalState.searchToken += 1;
@@ -4354,6 +4543,7 @@ Capa silicone R$ 50,00
 
             if (!item) {
                 if (previewEl) previewEl.style.display = 'none';
+                if (thumbEl) thumbEl.classList.remove('studio-preview-thumb');
                 return;
             }
 
@@ -4363,12 +4553,18 @@ Capa silicone R$ 50,00
                 thumbEl.src = activeTileImg?.currentSrc || (item.base64
                     ? `data:${item.mimeType || 'image/jpeg'};base64,${item.base64}`
                     : item.url);
+                thumbEl.classList.toggle('studio-preview-thumb', Boolean(_imgStudioCfg.enabled));
+                thumbEl.title = _imgStudioCfg.enabled ? 'Toque para ampliar a montagem 800×800' : 'Toque para ampliar';
             }
             if (titleEl) titleEl.textContent = activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || 'Imagem selecionada');
             const parts = [];
             if (item.domain) parts.push(item.domain);
             if (item.width && item.height) parts.push(`${item.width}×${item.height}`);
             if (metaEl) metaEl.textContent = parts.join(' · ') || `Opção ${idx + 1}`;
+
+            if (_imgStudioCfg.enabled) {
+                _atualizarPreviewStudioSelecionado();
+            }
         }
 
         async function buscarImagensModal(forceRefresh) {
@@ -4376,7 +4572,9 @@ Capa silicone R$ 50,00
             const bodyEl = document.getElementById('imgModalBody');
             const btnSearch = document.getElementById('imgModalSearchBtn');
             const q = (queryEl?.value || '').trim();
-            const onlyOlx = _isOnlyOlxAtivo();
+            const src = _obterFonteAtivaModal();
+            const onlyOlx = src === 'olx';
+            const handsOn = src === 'real';
 
             if (q.length < 2) {
                 _setImgModalStatus('warn', '⚠️ Digite pelo menos 2 caracteres para buscar.');
@@ -4385,18 +4583,19 @@ Capa silicone R$ 50,00
             }
 
             _atualizarLinkGoogleModal();
-            const cacheKey = `${onlyOlx ? 'olx:' : 'all:'}${q.toLowerCase()}`;
+            const cacheKey = `${src}:${q.toLowerCase()}`;
+
+            const statusEncontradas = (qtd) => {
+                if (onlyOlx) return `✅ ${qtd} foto(s) real(is) da OLX encontrada(s). Toque para selecionar.`;
+                if (handsOn) return `✅ ${qtd} foto(s) real(is) (hands-on) encontrada(s). Toque para selecionar.`;
+                return `✅ ${qtd} imagem(ns) encontrada(s). Toque para selecionar.`;
+            };
 
             if (!forceRefresh && _imgSearchCache.has(cacheKey)) {
                 const cached = _imgSearchCache.get(cacheKey);
                 _imgModalState.candidates = cached.map(c => ({ ...c, _broken: false }));
                 _renderizarGaleriaModal(_imgModalState.candidates);
-                _setImgModalStatus(
-                    'ok',
-                    onlyOlx
-                        ? `✅ ${_imgModalState.candidates.length} foto(s) real(is) da OLX encontrada(s).`
-                        : `✅ ${_imgModalState.candidates.length} imagem(ns) encontrada(s).`
-                );
+                _setImgModalStatus('ok', statusEncontradas(_imgModalState.candidates.length));
                 return;
             }
 
@@ -4405,16 +4604,28 @@ Capa silicone R$ 50,00
             _imgModalState.candidates = [];
             _imgModalState.selectedCandidateIndex = -1;
             _atualizarBarraSelecionada();
-            _setImgModalStatus('', onlyOlx ? '⏳ Buscando fotos reais na OLX...' : '⏳ Consultando imagens...');
+            const loadingText = onlyOlx
+                ? 'Buscando fotos reais na OLX...'
+                : handsOn
+                    ? 'Buscando fotos reais (hands-on)...'
+                    : 'Buscando imagens do produto...';
+            _setImgModalStatus('', `⏳ ${loadingText}`);
             if (bodyEl) {
-                bodyEl.innerHTML = `<div class="img-modal-empty"><div class="spinner" style="margin-bottom:12px;"></div>${onlyOlx ? 'Buscando fotos reais na OLX...' : 'Buscando imagens do produto...'}</div>`;
+                bodyEl.innerHTML = `<div class="img-modal-empty"><div class="spinner" style="margin-bottom:12px;"></div>${loadingText}</div>`;
             }
 
             try {
                 const resp = await fetch(API_PRODUCT_IMAGES_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ productName: q, query: q, includeBase64: false, onlyOlx }),
+                    body: JSON.stringify({
+                        productName: q,
+                        query: q,
+                        includeBase64: false,
+                        source: src,
+                        onlyOlx,
+                        handsOn,
+                    }),
                 });
                 const data = await resp.json().catch(() => ({}));
                 if (token !== _imgModalState.searchToken) return;
@@ -4430,19 +4641,14 @@ Capa silicone R$ 50,00
                 _imgModalState.candidates = imgs.map(c => ({ ...c, _broken: false }));
                 _renderizarGaleriaModal(_imgModalState.candidates);
                 if (imgs.length > 0) {
-                    _setImgModalStatus(
-                        'ok',
-                        onlyOlx
-                            ? `✅ ${imgs.length} foto(s) real(is) da OLX encontrada(s). Toque para selecionar.`
-                            : `✅ ${imgs.length} imagem(ns) encontrada(s). Toque para selecionar.`
-                    );
+                    _setImgModalStatus('ok', statusEncontradas(imgs.length));
                 } else {
-                    _setImgModalStatus('warn', data.error || 'Nenhuma imagem encontrada. Tente outro termo ou abra no Google.');
+                    _setImgModalStatus('warn', data.error || 'Nenhuma imagem encontrada. Tente outro modo ou abra no Google.');
                 }
-                enviarLog(onlyOlx ? 'buscou_imagens_olx' : 'buscou_imagens_produto');
+                enviarLog(onlyOlx ? 'buscou_imagens_olx' : (handsOn ? 'buscou_imagens_handson' : 'buscou_imagens_produto'));
             } catch (err) {
                 if (token !== _imgModalState.searchToken) return;
-                const googleTermo = onlyOlx && !/site:olx/i.test(q) ? `site:olx.com.br ${q}` : q;
+                const googleTermo = _montarTermoGoogleModal(q, src);
                 if (bodyEl) {
                     bodyEl.innerHTML = `<div class="img-modal-empty">❌ ${_escHtml(err.message || 'Falha ao buscar imagens.')}<br><br><a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(googleTermo)}" target="_blank" rel="noopener noreferrer">Abrir no Google Imagens ↗</a></div>`;
                 }
@@ -4578,9 +4784,656 @@ Capa silicone R$ 50,00
             });
         }
 
-        function _criarArquivoImagem(blob, nomeProduto) {
-            const filename = _apelidoArquivoImagem(nomeProduto, blob.type);
+        function _criarArquivoImagem(blob, nomeProduto, sufixo) {
+            const baseNome = sufixo ? `${nomeProduto || 'produto'} ${sufixo}` : nomeProduto;
+            const filename = _apelidoArquivoImagem(baseNome, blob.type);
             return new File([blob], filename, { type: blob.type || 'image/jpeg' });
+        }
+
+        /* ── Estúdio 800×800 (borda, preenchimento por pixels e logomarca) ── */
+        const IMG_STUDIO_FRAME_LABELS = {
+            curvo: 'Card Curvo',
+            preta: 'Borda Preta',
+            polaroid: 'Polaroid',
+            padrao: 'Padrão 800',
+        };
+
+        function _sincronizarUiImgStudio() {
+            const cbEnabled = document.getElementById('imgStudioEnabled');
+            const panel = document.getElementById('imgStudioPanel');
+            const badge = document.getElementById('imgStudioBadge');
+            const cbLogo = document.getElementById('imgStudioUseLogo');
+            const posGroup = document.getElementById('imgStudioPosGroup');
+            const thumb = document.getElementById('imgStudioLogoThumb');
+            const rmBtn = document.getElementById('imgStudioLogoRemoveBtn');
+            const syncNote = document.getElementById('imgStudioSyncNote');
+
+            const enabled = Boolean(_imgStudioCfg.enabled);
+            const hasLogo = Boolean(_imgStudioCfg.logoDataUrl);
+            const useLogo = Boolean(_imgStudioCfg.useLogo);
+
+            if (cbEnabled) cbEnabled.checked = enabled;
+            if (panel) panel.classList.toggle('open', enabled);
+            if (badge) {
+                if (!enabled) {
+                    badge.textContent = 'Opcional (desativado)';
+                } else {
+                    const frameLbl = IMG_STUDIO_FRAME_LABELS[_imgStudioCfg.frame] || 'Card Curvo';
+                    const logoLbl = (useLogo && hasLogo) ? 'com logo' : 'sem logo';
+                    badge.textContent = `800×800 · ${frameLbl} (${logoLbl})`;
+                }
+            }
+
+            document.querySelectorAll('.img-studio-frame-btn').forEach(btn => {
+                btn.classList.toggle('ativo', btn.dataset.frame === _imgStudioCfg.frame);
+            });
+
+            if (cbLogo) cbLogo.checked = useLogo;
+            if (posGroup) posGroup.style.display = (useLogo && hasLogo) ? 'inline-flex' : 'none';
+            document.querySelectorAll('.img-studio-pos-btn').forEach(btn => {
+                btn.classList.toggle('ativo', btn.dataset.pos === _imgStudioCfg.logoPosition);
+            });
+
+            if (thumb) {
+                if (hasLogo) {
+                    thumb.src = _imgStudioCfg.logoDataUrl;
+                    thumb.style.display = 'inline-block';
+                } else {
+                    thumb.removeAttribute('src');
+                    thumb.style.display = 'none';
+                }
+            }
+            if (rmBtn) rmBtn.style.display = hasLogo ? 'inline-flex' : 'none';
+            if (syncNote) {
+                if (hasLogo) {
+                    syncNote.textContent = _currentUser ? '☁️ Salva no perfil Google' : '💾 Salva neste aparelho';
+                } else {
+                    syncNote.textContent = _currentUser ? 'Envie sua logo para salvar no perfil Google' : 'Envie sua logo (opcional)';
+                }
+            }
+        }
+
+        function _onToggleImgStudio() {
+            const cb = document.getElementById('imgStudioEnabled');
+            _imgStudioCfg.enabled = Boolean(cb && cb.checked);
+            _imgModalState.lastShareFile = null;
+            _salvarImgStudioCfg();
+            _sincronizarUiImgStudio();
+            _atualizarBarraSelecionada();
+        }
+
+        function _selecionarFrameStudio(frame) {
+            if (!['curvo', 'preta', 'polaroid', 'padrao'].includes(frame)) return;
+            _imgStudioCfg.frame = frame;
+            _imgModalState.lastShareFile = null;
+            _salvarImgStudioCfg();
+            _sincronizarUiImgStudio();
+            if (_imgStudioCfg.enabled) _atualizarPreviewStudioSelecionado();
+        }
+
+        function _onToggleLogoStudio() {
+            const cb = document.getElementById('imgStudioUseLogo');
+            _imgStudioCfg.useLogo = Boolean(cb && cb.checked);
+            _imgModalState.lastShareFile = null;
+            _salvarImgStudioCfg();
+            _sincronizarUiImgStudio();
+            if (_imgStudioCfg.enabled) _atualizarPreviewStudioSelecionado();
+        }
+
+        function _selecionarPosLogoStudio(pos) {
+            if (!['center', 'bottom-right', 'bottom-left', 'bottom-center'].includes(pos)) return;
+            _imgStudioCfg.logoPosition = pos;
+            _imgModalState.lastShareFile = null;
+            _salvarImgStudioCfg();
+            _sincronizarUiImgStudio();
+            if (_imgStudioCfg.enabled) _atualizarPreviewStudioSelecionado();
+        }
+
+        function _removerLogoStudio() {
+            _imgStudioCfg.logoDataUrl = '';
+            _imgModalState.lastShareFile = null;
+            _salvarImgStudioCfg();
+            _sincronizarUiImgStudio();
+            _setImgModalStatus('ok', '🗑️ Logomarca removida.');
+            if (_imgStudioCfg.enabled) _atualizarPreviewStudioSelecionado();
+        }
+
+        function _carregarImageDeUrl(src) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error('Falha ao decodificar a imagem no navegador.'));
+                img.src = src;
+            });
+        }
+
+        async function _carregarImageDeBlob(blob) {
+            const objUrl = URL.createObjectURL(blob);
+            try {
+                return await _carregarImageDeUrl(objUrl);
+            } finally {
+                URL.revokeObjectURL(objUrl);
+            }
+        }
+
+        async function _comprimirLogoParaPerfil(file) {
+            const img = await _carregarImageDeBlob(file);
+            const natW = img.naturalWidth || img.width || 200;
+            const natH = img.naturalHeight || img.height || 200;
+            const MAX_CHARS = 22000; // Cabe com folga na célula da Planilha Google junto aos perfis
+
+            const renderDataUrl = (maxDim, mime, quality) => {
+                const scale = Math.min(1, maxDim / Math.max(natW, natH));
+                const w = Math.max(1, Math.round(natW * scale));
+                const h = Math.max(1, Math.round(natH * scale));
+                const c = document.createElement('canvas');
+                c.width = w;
+                c.height = h;
+                const ctx = c.getContext('2d');
+                ctx.clearRect(0, 0, w, h);
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(img, 0, 0, w, h);
+                const out = quality !== undefined ? c.toDataURL(mime, quality) : c.toDataURL(mime);
+                c.width = 0;
+                c.height = 0;
+                return out;
+            };
+
+            const tentativas = [
+                [200, 'image/png', undefined],
+                [200, 'image/webp', 0.85],
+                [150, 'image/png', undefined],
+                [140, 'image/webp', 0.8],
+                [110, 'image/png', undefined],
+                [96, 'image/webp', 0.75],
+            ];
+            let melhor = '';
+            for (const [dim, mime, q] of tentativas) {
+                const out = renderDataUrl(dim, mime, q);
+                if (!melhor || out.length < melhor.length) melhor = out;
+                if (out.startsWith(`data:${mime}`) && out.length <= MAX_CHARS) {
+                    return out;
+                }
+            }
+            return melhor;
+        }
+
+        async function _onUploadLogoStudio(input) {
+            const file = input && input.files && input.files[0];
+            if (!file) return;
+            try {
+                if (!String(file.type || '').startsWith('image/')) {
+                    throw new Error('Selecione um arquivo de imagem (PNG, WebP ou JPG).');
+                }
+                _setImgModalStatus('', '⏳ Otimizando e salvando logomarca...');
+                const dataUrl = await _comprimirLogoParaPerfil(file);
+                if (!dataUrl || !dataUrl.startsWith('data:image/')) {
+                    throw new Error('Não foi possível processar esta logomarca.');
+                }
+                _imgStudioCfg.logoDataUrl = dataUrl;
+                _imgStudioCfg.useLogo = true;
+                _imgModalState.lastShareFile = null;
+                _salvarImgStudioCfg();
+                _sincronizarUiImgStudio();
+                _setImgModalStatus(
+                    'ok',
+                    _currentUser
+                        ? '✅ Logo salva! Ela será sincronizada automaticamente no seu perfil Google.'
+                        : '✅ Logo salva neste aparelho! Entre com Google para sincronizar na nuvem.'
+                );
+                if (_imgStudioCfg.enabled) _atualizarPreviewStudioSelecionado();
+                enviarLog('enviou_logo_studio');
+            } catch (err) {
+                _setImgModalStatus('err', `❌ ${_escHtml(err.message || 'Erro ao carregar a logo.')}`);
+            } finally {
+                if (input) input.value = '';
+            }
+        }
+
+        function _desenharRetanguloArredondado(ctx, x, y, w, h, r) {
+            const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+            ctx.beginPath();
+            ctx.moveTo(x + rad, y);
+            ctx.lineTo(x + w - rad, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+            ctx.lineTo(x + w, y + h - rad);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+            ctx.lineTo(x + rad, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+            ctx.lineTo(x, y + rad);
+            ctx.quadraticCurveTo(x, y, x + rad, y);
+            ctx.closePath();
+        }
+
+        function _detectarCorMediaBordas(img) {
+            try {
+                const sample = document.createElement('canvas');
+                const S = 24;
+                sample.width = S;
+                sample.height = S;
+                const sctx = sample.getContext('2d', { willReadFrequently: true });
+                sctx.drawImage(img, 0, 0, S, S);
+                const data = sctx.getImageData(0, 0, S, S).data;
+                sample.width = 0;
+                sample.height = 0;
+
+                const rs = [], gs = [], bs = [];
+                const pushCoord = (px, py) => {
+                    const idx = (py * S + px) * 4;
+                    if (data[idx + 3] < 20) return;
+                    rs.push(data[idx]);
+                    gs.push(data[idx + 1]);
+                    bs.push(data[idx + 2]);
+                };
+                // Amostra os 4 cantos + bordas (mesma ideia do detectCornerColor do WhaTracker)
+                for (let i = 0; i < 4; i++) {
+                    for (let j = 0; j < 4; j++) {
+                        pushCoord(i, j);
+                        pushCoord(S - 1 - i, j);
+                        pushCoord(i, S - 1 - j);
+                        pushCoord(S - 1 - i, S - 1 - j);
+                    }
+                }
+                if (rs.length === 0) return { r: 245, g: 245, b: 245 };
+                const med = (arr) => {
+                    arr.sort((a, b) => a - b);
+                    return arr[Math.floor(arr.length / 2)];
+                };
+                return { r: med(rs), g: med(gs), b: med(bs) };
+            } catch (e) {
+                return { r: 245, g: 245, b: 245 };
+            }
+        }
+
+        function _desenharFundoPixels(ctx, img, x, y, w, h, opts) {
+            const options = opts || {};
+            const corner = options.corner || _detectarCorMediaBordas(img);
+            const blurAlpha = options.blurAlpha !== undefined ? options.blurAlpha : 0.88;
+            const darken = options.darken || 0;
+
+            ctx.save();
+            ctx.fillStyle = `rgb(${corner.r}, ${corner.g}, ${corner.b})`;
+            ctx.fillRect(x, y, w, h);
+
+            // Blur suave via downscale 28×28 -> upscale (compatível com Desktop, Android e iOS Safari)
+            const natW = img.naturalWidth || img.width || 1;
+            const natH = img.naturalHeight || img.height || 1;
+            const smallSize = 28;
+            const tmp = document.createElement('canvas');
+            tmp.width = smallSize;
+            tmp.height = smallSize;
+            const tctx = tmp.getContext('2d');
+            tctx.fillStyle = `rgb(${corner.r}, ${corner.g}, ${corner.b})`;
+            tctx.fillRect(0, 0, smallSize, smallSize);
+
+            const scaleCover = Math.max(smallSize / natW, smallSize / natH);
+            const dw = natW * scaleCover;
+            const dh = natH * scaleCover;
+            tctx.imageSmoothingEnabled = true;
+            tctx.imageSmoothingQuality = 'high';
+            tctx.drawImage(img, (smallSize - dw) / 2, (smallSize - dh) / 2, dw, dh);
+
+            ctx.globalAlpha = blurAlpha;
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(tmp, x, y, w, h);
+            tmp.width = 0;
+            tmp.height = 0;
+
+            if (darken > 0) {
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = `rgba(15, 23, 42, ${darken})`;
+                ctx.fillRect(x, y, w, h);
+            }
+            ctx.restore();
+        }
+
+        function _desenharImagemContain(ctx, img, x, y, w, h, pad) {
+            const p = pad || 0;
+            const availW = Math.max(1, w - p * 2);
+            const availH = Math.max(1, h - p * 2);
+            const natW = img.naturalWidth || img.width || 1;
+            const natH = img.naturalHeight || img.height || 1;
+            const scale = Math.min(availW / natW, availH / natH);
+            const dw = natW * scale;
+            const dh = natH * scale;
+            const dx = x + (w - dw) / 2;
+            const dy = y + (h - dh) / 2;
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, dx, dy, dw, dh);
+            ctx.restore();
+            return { dx, dy, dw, dh };
+        }
+
+        function _desenharLogoNoCanvas(ctx, logoImg, frame, pos) {
+            const S = IMG_STUDIO_SIZE;
+            const natW = logoImg.naturalWidth || logoImg.width || 1;
+            const natH = logoImg.naturalHeight || logoImg.height || 1;
+
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+
+            if (pos === 'center') {
+                const maxW = 300;
+                const maxH = 300;
+                const scale = Math.min(maxW / natW, maxH / natH);
+                const dw = natW * scale;
+                const dh = natH * scale;
+                const cy = frame === 'polaroid' ? 338 : S / 2;
+                ctx.globalAlpha = 0.42;
+                ctx.drawImage(logoImg, (S - dw) / 2, cy - dh / 2, dw, dh);
+                ctx.restore();
+                return;
+            }
+
+            if (pos === 'bottom-center' && frame === 'polaroid') {
+                // Encaixa centralizado na faixa branca inferior da Polaroid (y: 610..760)
+                const maxW = 240;
+                const maxH = 104;
+                const scale = Math.min(maxW / natW, maxH / natH);
+                const dw = natW * scale;
+                const dh = natH * scale;
+                ctx.globalAlpha = 0.94;
+                ctx.drawImage(logoImg, (S - dw) / 2, 685 - dh / 2, dw, dh);
+                ctx.restore();
+                return;
+            }
+
+            const maxW = pos === 'bottom-center' ? 210 : 172;
+            const maxH = pos === 'bottom-center' ? 96 : 108;
+            const scale = Math.min(maxW / natW, maxH / natH);
+            const dw = natW * scale;
+            const dh = natH * scale;
+
+            let marginX = 28;
+            let marginBottom = 26;
+            if (frame === 'preta') {
+                marginX = 70;
+                marginBottom = 68;
+            } else if (frame === 'curvo') {
+                marginX = 96;
+                marginBottom = 96;
+            } else if (frame === 'polaroid') {
+                marginX = 108;
+                marginBottom = 56;
+            }
+
+            let x = S - marginX - dw;
+            if (pos === 'bottom-left') x = marginX;
+            else if (pos === 'bottom-center') x = (S - dw) / 2;
+            const y = S - marginBottom - dh;
+
+            ctx.globalAlpha = 0.92;
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+            ctx.shadowBlur = 10;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 3;
+            ctx.drawImage(logoImg, x, y, dw, dh);
+            ctx.restore();
+        }
+
+        async function _comporMontagem800Blob(sourceBlob, activeProd, outputMime) {
+            const S = IMG_STUDIO_SIZE;
+            const frame = _imgStudioCfg.frame || 'curvo';
+            const useLogo = Boolean(_imgStudioCfg.useLogo && _imgStudioCfg.logoDataUrl);
+            const logoPos = _imgStudioCfg.logoPosition || 'bottom-right';
+            const mime = outputMime === 'image/png' ? 'image/png' : 'image/jpeg';
+
+            const img = await _carregarImageDeBlob(sourceBlob);
+            let logoImg = null;
+            if (useLogo) {
+                try {
+                    logoImg = await _carregarImageDeUrl(_imgStudioCfg.logoDataUrl);
+                } catch (e) {
+                    logoImg = null;
+                }
+            }
+
+            const corner = _detectarCorMediaBordas(img);
+            const canvas = document.createElement('canvas');
+            canvas.width = S;
+            canvas.height = S;
+            const ctx = canvas.getContext('2d');
+
+            if (frame === 'curvo') {
+                // 1. Fundo pixel-estendido destacando a montagem
+                _desenharFundoPixels(ctx, img, 0, 0, S, S, { corner, blurAlpha: 0.92, darken: 0.14 });
+
+                const cardSize = 644;
+                const cardX = (S - cardSize) / 2;
+                const cardY = (S - cardSize) / 2;
+                const radius = 38;
+
+                // Sombra inclinada sutil em um dos cantos atrás do card curvo
+                ctx.save();
+                ctx.translate(S / 2 + 16, S / 2 + 20);
+                ctx.rotate((2.6 * Math.PI) / 180);
+                ctx.shadowColor = 'rgba(15, 23, 42, 0.42)';
+                ctx.shadowBlur = 34;
+                ctx.shadowOffsetX = 12;
+                ctx.shadowOffsetY = 16;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+                _desenharRetanguloArredondado(ctx, -cardSize / 2, -cardSize / 2, cardSize, cardSize, radius);
+                ctx.fill();
+                ctx.restore();
+
+                // Quadrado centralizado com bordas curvas + preenchimento de pixels da própria imagem
+                ctx.save();
+                _desenharRetanguloArredondado(ctx, cardX, cardY, cardSize, cardSize, radius);
+                ctx.clip();
+                _desenharFundoPixels(ctx, img, cardX, cardY, cardSize, cardSize, { corner, blurAlpha: 0.65, darken: 0 });
+                _desenharImagemContain(ctx, img, cardX, cardY, cardSize, cardSize, 14);
+                ctx.restore();
+
+                // Filete sutil de destaque na borda curva
+                ctx.save();
+                _desenharRetanguloArredondado(ctx, cardX, cardY, cardSize, cardSize, radius);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                ctx.restore();
+            } else if (frame === 'preta') {
+                // 2. Borda grossa preta (54px) destacando o produto pixel-encaixado
+                ctx.fillStyle = '#111111';
+                ctx.fillRect(0, 0, S, S);
+
+                const border = 54;
+                const inner = S - border * 2;
+                ctx.save();
+                _desenharRetanguloArredondado(ctx, border, border, inner, inner, 10);
+                ctx.clip();
+                _desenharFundoPixels(ctx, img, border, border, inner, inner, { corner, blurAlpha: 0.78, darken: 0 });
+                _desenharImagemContain(ctx, img, border, border, inner, inner, 10);
+                ctx.restore();
+
+                ctx.save();
+                _desenharRetanguloArredondado(ctx, border, border, inner, inner, 10);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.restore();
+            } else if (frame === 'polaroid') {
+                // 3. Estilo foto Instagram / Polaroid sobre fundo pixel-estendido
+                _desenharFundoPixels(ctx, img, 0, 0, S, S, { corner, blurAlpha: 0.92, darken: 0.16 });
+
+                const pW = 644;
+                const pH = 728;
+                const pX = (S - pW) / 2;
+                const pY = (S - pH) / 2;
+
+                ctx.save();
+                ctx.shadowColor = 'rgba(15, 23, 42, 0.36)';
+                ctx.shadowBlur = 32;
+                ctx.shadowOffsetX = 0;
+                ctx.shadowOffsetY = 14;
+                const grad = ctx.createLinearGradient(pX, pY, pX, pY + pH);
+                grad.addColorStop(0, '#ffffff');
+                grad.addColorStop(1, '#f8fafc');
+                ctx.fillStyle = grad;
+                _desenharRetanguloArredondado(ctx, pX, pY, pW, pH, 12);
+                ctx.fill();
+                ctx.restore();
+
+                const winX = pX + 34;
+                const winY = pY + 34;
+                const winW = pW - 68;
+                const winH = 538;
+
+                ctx.save();
+                _desenharRetanguloArredondado(ctx, winX, winY, winW, winH, 6);
+                ctx.clip();
+                _desenharFundoPixels(ctx, img, winX, winY, winW, winH, { corner, blurAlpha: 0.72, darken: 0 });
+                _desenharImagemContain(ctx, img, winX, winY, winW, winH, 8);
+                ctx.restore();
+
+                ctx.save();
+                _desenharRetanguloArredondado(ctx, winX, winY, winW, winH, 6);
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.08)';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+                ctx.restore();
+
+                // Legenda discreta na faixa branca da Polaroid se não houver logo centralizada na base
+                const temLogoNaBase = Boolean(logoImg && logoPos === 'bottom-center');
+                const tituloLimpo = _limparQueryImagem(
+                    activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || '')
+                );
+                if (!temLogoNaBase && tituloLimpo) {
+                    ctx.save();
+                    ctx.fillStyle = '#334155';
+                    ctx.font = '600 24px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    const maxTxtW = pW - 110;
+                    let txt = tituloLimpo;
+                    while (txt.length > 6 && ctx.measureText(txt).width > maxTxtW) {
+                        txt = txt.slice(0, -2).trimEnd() + '…';
+                    }
+                    ctx.fillText(txt, S / 2, pY + pH - 76);
+                    ctx.restore();
+                }
+            } else {
+                // 4. Padrão 800×800 — preenchimento completo com os pixels da própria imagem (estilo WhaTracker)
+                _desenharFundoPixels(ctx, img, 0, 0, S, S, { corner, blurAlpha: 0.85, darken: 0 });
+                _desenharImagemContain(ctx, img, 0, 0, S, S, 16);
+            }
+
+            if (logoImg) {
+                _desenharLogoNoCanvas(ctx, logoImg, frame, logoPos);
+            }
+
+            return await new Promise((resolve, reject) => {
+                canvas.toBlob((outBlob) => {
+                    canvas.width = 0;
+                    canvas.height = 0;
+                    if (outBlob) resolve(outBlob);
+                    else reject(new Error('Não foi possível gerar a montagem 800×800.'));
+                }, mime, mime === 'image/jpeg' ? 0.93 : undefined);
+            });
+        }
+
+        function _chaveCacheStudio(item, activeProd, outputMime) {
+            const logo = _imgStudioCfg.useLogo ? (_imgStudioCfg.logoDataUrl || '') : '';
+            const logoSig = logo ? `${logo.length}:${logo.slice(-16)}` : 'nologo';
+            const prodTitle = _imgStudioCfg.frame === 'polaroid'
+                ? _limparQueryImagem(activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || ''))
+                : '';
+            return [
+                item.url || '',
+                _imgStudioCfg.frame || 'curvo',
+                _imgStudioCfg.useLogo ? '1' : '0',
+                _imgStudioCfg.logoPosition || 'bottom-right',
+                logoSig,
+                prodTitle,
+                outputMime,
+            ].join('|');
+        }
+
+        async function _obterBlobFinalParaAcao(item, activeProd, opts) {
+            const rawBlob = await _obterBlobImagem(item);
+            if (!_imgStudioCfg.enabled) {
+                return rawBlob;
+            }
+            const outputMime = (opts && opts.preferPng) ? 'image/png' : 'image/jpeg';
+            const cacheKey = _chaveCacheStudio(item, activeProd, outputMime);
+            if (_imgStudioBlobCache.has(cacheKey)) {
+                return _imgStudioBlobCache.get(cacheKey);
+            }
+            const composed = await _comporMontagem800Blob(rawBlob, activeProd, outputMime);
+            if (_imgStudioBlobCache.size >= 12) {
+                const oldestKey = _imgStudioBlobCache.keys().next().value;
+                _imgStudioBlobCache.delete(oldestKey);
+            }
+            _imgStudioBlobCache.set(cacheKey, composed);
+            return composed;
+        }
+
+        async function _atualizarPreviewStudioSelecionado() {
+            const idx = _imgModalState.selectedCandidateIndex;
+            const item = idx >= 0 ? _imgModalState.candidates[idx] : null;
+            const thumbEl = document.getElementById('imgModalSelThumb');
+            const metaEl = document.getElementById('imgModalSelMeta');
+            if (!item || !_imgStudioCfg.enabled) return;
+
+            const activeProd = _imgModalState.items[_imgModalState.activeTabIndex] || null;
+            const token = ++_imgStudioPreviewToken;
+            const frameLbl = IMG_STUDIO_FRAME_LABELS[_imgStudioCfg.frame] || 'Card Curvo';
+            const logoLbl = (_imgStudioCfg.useLogo && _imgStudioCfg.logoDataUrl) ? 'com logo' : 'sem logo';
+            if (metaEl) metaEl.textContent = `⏳ Gerando 800×800 (${frameLbl})...`;
+
+            try {
+                const composedBlob = await _obterBlobFinalParaAcao(item, activeProd, { preferPng: false });
+                if (token !== _imgStudioPreviewToken || !_imgStudioCfg.enabled) return;
+                if (_imgStudioPreviewUrl) {
+                    URL.revokeObjectURL(_imgStudioPreviewUrl);
+                }
+                _imgStudioPreviewUrl = URL.createObjectURL(composedBlob);
+                if (thumbEl) {
+                    thumbEl.src = _imgStudioPreviewUrl;
+                    thumbEl.classList.add('studio-preview-thumb');
+                }
+                if (metaEl) metaEl.textContent = `800×800 · ${frameLbl} · ${logoLbl} · Toque na foto p/ ampliar`;
+            } catch (e) {
+                if (token !== _imgStudioPreviewToken) return;
+                if (metaEl) metaEl.textContent = `800×800 (${frameLbl}) pronto ao salvar/compartilhar`;
+            }
+        }
+
+        function _fecharPreviewAmpliadoStudio() {
+            const lb = document.getElementById('imgStudioLightbox');
+            if (lb) lb.remove();
+        }
+
+        async function _abrirPreviewAmpliadoStudio() {
+            const idx = _imgModalState.selectedCandidateIndex;
+            const item = idx >= 0 ? _imgModalState.candidates[idx] : null;
+            if (!item) return;
+
+            const thumbEl = document.getElementById('imgModalSelThumb');
+            const src = (_imgStudioCfg.enabled && _imgStudioPreviewUrl)
+                ? _imgStudioPreviewUrl
+                : (thumbEl?.currentSrc || thumbEl?.src || item.url);
+            if (!src) return;
+
+            _fecharPreviewAmpliadoStudio();
+            const lb = document.createElement('div');
+            lb.id = 'imgStudioLightbox';
+            lb.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,0.82);backdrop-filter:blur(4px);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;gap:12px;';
+            lb.onclick = () => _fecharPreviewAmpliadoStudio();
+
+            const badgeTxt = _imgStudioCfg.enabled
+                ? `Montagem 800×800 · ${IMG_STUDIO_FRAME_LABELS[_imgStudioCfg.frame] || 'Card Curvo'}`
+                : 'Prévia da imagem selecionada';
+
+            lb.innerHTML =
+                `<div style="color:#fff;font-size:0.86rem;font-weight:700;text-align:center;">${_escHtml(badgeTxt)}</div>` +
+                `<img src="${_escHtml(src)}" alt="Prévia ampliada" style="max-width:min(92vw,520px);max-height:74vh;border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,0.45);background:#fff;object-fit:contain;" onclick="event.stopPropagation()">` +
+                `<button type="button" style="background:#fff;color:#0f172a;border:none;border-radius:999px;padding:9px 20px;font-weight:700;font-size:0.84rem;cursor:pointer;" onclick="_fecharPreviewAmpliadoStudio()">✕ Fechar prévia</button>`;
+            document.body.appendChild(lb);
         }
 
         function _obterLegendaShareModal(activeProd) {
@@ -4651,9 +5504,10 @@ Capa silicone R$ 50,00
 
             const activeProd = _imgModalState.items[_imgModalState.activeTabIndex];
             const nomeProduto = activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || 'produto');
+            const isStudio = Boolean(_imgStudioCfg.enabled);
             const btnCopy = document.getElementById('imgModalBtnCopy');
             if (btnCopy) btnCopy.disabled = true;
-            _setImgModalStatus('', '⏳ Preparando imagem para copiar...');
+            _setImgModalStatus('', isStudio ? '⏳ Gerando montagem 800×800 para copiar...' : '⏳ Preparando imagem para copiar...');
 
             try {
                 const canClipboardImage = !!(
@@ -4663,7 +5517,9 @@ Capa silicone R$ 50,00
                 );
 
                 if (canClipboardImage) {
-                    const pngPromise = _obterBlobImagem(item).then(_converterBlobParaPng);
+                    const pngPromise = isStudio
+                        ? _obterBlobFinalParaAcao(item, activeProd, { preferPng: true })
+                        : _obterBlobImagem(item).then(_converterBlobParaPng);
                     let copied = false;
                     try {
                         await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngPromise })]);
@@ -4678,16 +5534,16 @@ Capa silicone R$ 50,00
                         }
                     }
                     if (copied) {
-                        _setImgModalStatus('ok', '✅ Imagem copiada! Agora é só colar no WhatsApp.');
-                        showToast('✅ Imagem copiada!');
-                        enviarLog('copiou_imagem_produto');
+                        _setImgModalStatus('ok', isStudio ? '✅ Montagem 800×800 copiada! Agora é só colar no WhatsApp.' : '✅ Imagem copiada! Agora é só colar no WhatsApp.');
+                        showToast(isStudio ? '✅ Montagem copiada!' : '✅ Imagem copiada!');
+                        enviarLog(isStudio ? 'copiou_montagem_produto' : 'copiou_imagem_produto');
                         return;
                     }
                 }
 
                 // Fallback elegante para navegadores mobile sem suporte a ClipboardItem de imagem
-                const blob = await _obterBlobImagem(item);
-                const file = _criarArquivoImagem(blob, nomeProduto);
+                const blob = await _obterBlobFinalParaAcao(item, activeProd, { preferPng: false });
+                const file = _criarArquivoImagem(blob, nomeProduto, isStudio ? '800x800' : '');
                 const legenda = _obterLegendaShareModal(activeProd);
                 _imgModalState.lastShareFile = file;
                 _imgModalState.lastShareText = legenda;
@@ -4725,13 +5581,14 @@ Capa silicone R$ 50,00
 
             const activeProd = _imgModalState.items[_imgModalState.activeTabIndex];
             const nomeProduto = activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || 'produto');
+            const isStudio = Boolean(_imgStudioCfg.enabled);
             const btnSave = document.getElementById('imgModalBtnSave');
             if (btnSave) btnSave.disabled = true;
-            _setImgModalStatus('', '⏳ Baixando imagem...');
+            _setImgModalStatus('', isStudio ? '⏳ Gerando montagem 800×800 para salvar...' : '⏳ Baixando imagem...');
 
             try {
-                const blob = await _obterBlobImagem(item);
-                const filename = _apelidoArquivoImagem(nomeProduto, blob.type);
+                const blob = await _obterBlobFinalParaAcao(item, activeProd, { preferPng: false });
+                const filename = _apelidoArquivoImagem(isStudio ? `${nomeProduto} 800x800` : nomeProduto, blob.type);
                 const objUrl = URL.createObjectURL(blob);
                 _imgDownloadUrls.push(objUrl);
 
@@ -4749,8 +5606,8 @@ Capa silicone R$ 50,00
                 }, 60000);
 
                 _setImgModalStatus('ok', `✅ Download iniciado (${_escHtml(filename)})!`);
-                showToast('✅ Imagem salva!');
-                enviarLog('baixou_imagem_produto');
+                showToast(isStudio ? '✅ Montagem salva!' : '✅ Imagem salva!');
+                enviarLog(isStudio ? 'baixou_montagem_produto' : 'baixou_imagem_produto');
             } catch (err) {
                 _setImgModalStatus('err', `❌ ${_escHtml(err.message || 'Erro ao baixar imagem.')}`);
             } finally {
@@ -4764,13 +5621,14 @@ Capa silicone R$ 50,00
             const activeProd = _imgModalState.items[_imgModalState.activeTabIndex];
             const nomeProduto = activeProd ? activeProd.produto : (document.getElementById('imgModalQuery')?.value || 'produto');
             const legenda = _obterLegendaShareModal(activeProd);
+            const isStudio = Boolean(_imgStudioCfg.enabled);
             const btnShare = document.getElementById('imgModalBtnShare');
             if (btnShare) btnShare.disabled = true;
-            _setImgModalStatus('', '⏳ Preparando foto e legenda para compartilhar...');
+            _setImgModalStatus('', isStudio ? '⏳ Gerando montagem 800×800 e legenda para compartilhar...' : '⏳ Preparando foto e legenda para compartilhar...');
 
             try {
-                const blob = await _obterBlobImagem(item);
-                const file = _criarArquivoImagem(blob, nomeProduto);
+                const blob = await _obterBlobFinalParaAcao(item, activeProd, { preferPng: false });
+                const file = _criarArquivoImagem(blob, nomeProduto, isStudio ? '800x800' : '');
                 _imgModalState.lastShareFile = file;
                 _imgModalState.lastShareText = legenda;
                 if (navigator.canShare && !navigator.canShare({ files: [file] })) {
@@ -4779,7 +5637,7 @@ Capa silicone R$ 50,00
                 }
                 const info = await _compartilharArquivoPronto(file, nomeProduto, legenda);
                 _setImgModalStatus('ok', _mensagemSucessoShare(info));
-                enviarLog('compartilhou_imagem_produto');
+                enviarLog(isStudio ? 'compartilhou_montagem_produto' : 'compartilhou_imagem_produto');
             } catch (err) {
                 if (err?.name === 'AbortError') {
                     _setImgModalStatus('', 'Compartilhamento cancelado.');
@@ -4804,8 +5662,12 @@ Capa silicone R$ 50,00
                 });
             }
             document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && overlay && overlay.classList.contains('show')) {
-                    fecharModalImagens();
+                if (e.key === 'Escape') {
+                    if (document.getElementById('imgStudioLightbox')) {
+                        _fecharPreviewAmpliadoStudio();
+                    } else if (overlay && overlay.classList.contains('show')) {
+                        fecharModalImagens();
+                    }
                 }
             });
         })();

@@ -467,6 +467,27 @@ export function filterAndSortOlxImages(images) {
   return [...br, ...others];
 }
 
+/**
+ * Ordena resultados do modo Hands-on (fotos reais) priorizando fotos reais de reviews/comunidades
+ * à frente de thumbnails do YouTube (`ytimg.com`), preservando a ordem relativa dentro de cada grupo.
+ * @param {Array<object>} images
+ * @returns {Array<object>}
+ */
+export function sortHandsOnImages(images) {
+  const list = Array.isArray(images) ? images : [];
+  const primary = [];
+  const ytThumbs = [];
+  for (const img of list) {
+    const host = extractHostname(img?.url || img?.domain);
+    if (host.endsWith("ytimg.com") || host.endsWith("youtube.com")) {
+      ytThumbs.push(img);
+    } else {
+      primary.push(img);
+    }
+  }
+  return [...primary, ...ytThumbs];
+}
+
 async function queryApiPontePreview({ baseUrl, accessToken, queryText, includeBase64, deadlineMs }) {
   const upstreamRes = await fetch(`${baseUrl}/preview`, {
     method: "POST",
@@ -620,7 +641,9 @@ export default async function handler(req, res) {
         : 12000;
 
     const includeBase64 = body.includeBase64 === true;
-    const onlyOlx = body.onlyOlx === true || String(body.source || "").trim().toLowerCase() === "olx";
+    const rawSource = String(body.source || "").trim().toLowerCase();
+    const onlyOlx = body.onlyOlx === true || rawSource === "olx";
+    const isHandsOn = !onlyOlx && (body.handsOn === true || rawSource === "real" || rawSource === "handson" || rawSource === "hands-on");
 
     const mapUpstreamFailure = (upstream) => {
       if (upstream.status === 401 || upstream.status === 403) {
@@ -690,7 +713,74 @@ export default async function handler(req, res) {
         error:
           images.length > 0
             ? null
-            : "Nenhuma foto real encontrada na OLX para este produto. Tente simplificar o termo ou desmarcar o filtro OLX.",
+            : "Nenhuma foto real encontrada na OLX para este produto. Tente simplificar o termo ou troque para Hands-on / Geral.",
+      });
+    }
+
+    if (isHandsOn) {
+      const handsOnQuery = /\bhands\s*-?\s*on\b/i.test(cleanQuery)
+        ? cleanQuery
+        : `${cleanQuery} hands on`;
+
+      const primaryUpstream = await queryApiPontePreview({
+        baseUrl,
+        accessToken,
+        queryText: handsOnQuery,
+        includeBase64,
+        deadlineMs,
+      });
+
+      if (!primaryUpstream.ok || !primaryUpstream.data || typeof primaryUpstream.data !== "object") {
+        return mapUpstreamFailure(primaryUpstream);
+      }
+
+      let finalData = primaryUpstream.data;
+      let images = sortHandsOnImages(deduplicateCandidateImages(finalData));
+
+      // Fallback automático caso 'hands on' sofra timeout ou retorne vazio para o modelo específico
+      if (images.length === 0) {
+        const cleanedNoStorage = cleanQuery
+          .replace(/\b\d+\s*(?:gb|tb)\b/gi, " ")
+          .replace(/\([^)]*\)/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        const fallbackQuery =
+          cleanedNoStorage.length >= 3 && cleanedNoStorage.toLowerCase() !== cleanQuery.toLowerCase()
+            ? `${cleanedNoStorage} hands on`
+            : `${cleanQuery} foto real`;
+
+        const fbUpstream = await queryApiPontePreview({
+          baseUrl,
+          accessToken,
+          queryText: fallbackQuery,
+          includeBase64,
+          deadlineMs,
+        });
+        if (fbUpstream.ok && fbUpstream.data && typeof fbUpstream.data === "object") {
+          const fbImages = sortHandsOnImages(deduplicateCandidateImages(fbUpstream.data));
+          if (fbImages.length > 0) {
+            finalData = fbUpstream.data;
+            images = fbImages;
+          }
+        }
+      }
+
+      return res.status(200).json({
+        ok: images.length > 0,
+        source: "real",
+        query: cleanQuery,
+        title: finalData.title || null,
+        imageUrl: images[0]?.url || null,
+        imageBase64: images[0]?.base64 || null,
+        mimeType: images[0]?.mimeType || null,
+        totalFound: images.length,
+        images,
+        provider: finalData.provider || "api-ponte",
+        latencyMs: finalData.latencyMs ?? null,
+        error:
+          images.length > 0
+            ? null
+            : "Nenhuma foto hands-on encontrada agora. Tente simplificar o nome ou usar OLX / Geral.",
       });
     }
 
