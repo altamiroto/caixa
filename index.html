@@ -1244,7 +1244,7 @@ Capa silicone R$ 50,00
         <div id="sheetsToggleWrap" style="display:none;"></div>
         <!-- ANTIGRAVITY_NOTE: Update version hash here manually on every change -->
         <div class="footer" id="versaoFooter" style="text-align: center; margin-top: 20px; font-size: 0.75rem; color: var(--text-secondary);">
-            Versão Atual: 261127a
+            Versão Atual: 261127b
         </div>
     </div>
 
@@ -4304,6 +4304,29 @@ Capa silicone R$ 50,00
             return new Blob([arr], { type: mimeType || 'image/jpeg' });
         }
 
+        async function _fetchBlobDiretoCors(rawUrl, timeoutMs = 7000) {
+            if (!rawUrl) return null;
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                const resp = await fetch(rawUrl, {
+                    mode: 'cors',
+                    referrerPolicy: 'no-referrer',
+                    signal: controller.signal,
+                });
+                if (!resp.ok) return null;
+                const blob = await resp.blob();
+                if (!blob || blob.size === 0 || !String(blob.type || '').startsWith('image/')) {
+                    return null;
+                }
+                return blob;
+            } catch (e) {
+                return null;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
         async function _obterBlobImagem(item) {
             if (!item) throw new Error('Nenhuma imagem selecionada.');
             if (_imgBlobCache.has(item.url)) {
@@ -4314,32 +4337,70 @@ Capa silicone R$ 50,00
                 _imgBlobCache.set(item.url, b);
                 return b;
             }
-            const proxyEndpoint = _buildProxyUrl(item.url, item.fallbackUrl);
-            const resp = await fetch(proxyEndpoint);
-            if (!resp.ok) {
-                const errJson = await resp.json().catch(() => null);
-                throw new Error(errJson?.error || `Erro HTTP ${resp.status} ao carregar imagem`);
+
+            // 1. Tenta fetch direto com CORS (funciona em CDNs abertas como Wikimedia mesmo acima de 4 MB)
+            const directBlob = await _fetchBlobDiretoCors(item.url);
+            if (directBlob) {
+                _imgBlobCache.set(item.url, directBlob);
+                return directBlob;
             }
-            const blob = await resp.blob();
-            if (!blob || blob.size === 0 || !String(blob.type || '').startsWith('image/')) {
-                throw new Error('Arquivo retornado não é uma imagem válida.');
+
+            // 2. Fallback via proxy Vercel (contorna bloqueio CORS de lojas)
+            let lastProxyError = '';
+            try {
+                const proxyEndpoint = _buildProxyUrl(item.url, item.fallbackUrl);
+                const resp = await fetch(proxyEndpoint);
+                if (resp.ok) {
+                    const blob = await resp.blob();
+                    if (blob && blob.size > 0 && String(blob.type || '').startsWith('image/')) {
+                        _imgBlobCache.set(item.url, blob);
+                        return blob;
+                    }
+                    lastProxyError = 'Arquivo retornado não é uma imagem válida.';
+                } else {
+                    const errJson = await resp.json().catch(() => null);
+                    lastProxyError = errJson?.error || `Erro HTTP ${resp.status}`;
+                }
+            } catch (err) {
+                lastProxyError = err?.message || 'Falha de rede no proxy';
             }
-            _imgBlobCache.set(item.url, blob);
-            return blob;
+
+            // 3. Se houver thumbnail de fallback, tenta fetch direto CORS nela
+            if (item.fallbackUrl && item.fallbackUrl !== item.url) {
+                const fallbackBlob = await _fetchBlobDiretoCors(item.fallbackUrl);
+                if (fallbackBlob) {
+                    _imgBlobCache.set(item.url, fallbackBlob);
+                    return fallbackBlob;
+                }
+            }
+
+            throw new Error(
+                lastProxyError
+                    ? `Não foi possível carregar a imagem (${lastProxyError}). Tente outra opção da lista.`
+                    : 'Não foi possível carregar a imagem selecionada. Tente outra opção da lista.'
+            );
         }
 
         function _converterBlobParaPng(blob) {
-            if (blob.type === 'image/png') return Promise.resolve(blob);
             return new Promise((resolve, reject) => {
                 const objUrl = URL.createObjectURL(blob);
                 const img = new Image();
                 img.onload = () => {
+                    const w = img.naturalWidth || img.width || 500;
+                    const h = img.naturalHeight || img.height || 500;
+                    if (blob.type === 'image/png' && Math.max(w, h) <= 1600) {
+                        URL.revokeObjectURL(objUrl);
+                        resolve(blob);
+                        return;
+                    }
+                    const maxDim = 1600;
+                    const scale = Math.min(1, maxDim / Math.max(w, h));
                     const canvas = document.createElement('canvas');
-                    canvas.width = img.naturalWidth || img.width || 500;
-                    canvas.height = img.naturalHeight || img.height || 500;
+                    canvas.width = Math.max(1, Math.round(w * scale));
+                    canvas.height = Math.max(1, Math.round(h * scale));
                     try {
                         const ctx = canvas.getContext('2d');
-                        ctx.drawImage(img, 0, 0);
+                        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
                         canvas.toBlob((pngBlob) => {
                             canvas.width = 0;
                             canvas.height = 0;

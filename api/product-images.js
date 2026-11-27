@@ -6,6 +6,36 @@ const MAX_REDIRECTS = 3;
 const IMAGE_PROXY_TIMEOUT_MS = 9000;
 const CHROME_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const APP_UA = "CalculadoraCaixa/1.0 (https://calculadoracaixa.netlify.app)";
+
+function selectProxyUserAgent(hostname, forceAppUa = false) {
+  const host = String(hostname || "").toLowerCase();
+  if (
+    forceAppUa ||
+    host === "wikimedia.org" ||
+    host.endsWith(".wikimedia.org") ||
+    host === "wikipedia.org" ||
+    host.endsWith(".wikipedia.org")
+  ) {
+    return APP_UA;
+  }
+  return CHROME_UA;
+}
+
+function buildWikimediaHdThumbUrl(urlStr) {
+  try {
+    const u = new URL(String(urlStr || "").trim());
+    if (u.hostname.toLowerCase() !== "thumb.wikimedia.org") return "";
+    const match = u.pathname.match(/\/(\d+)px-/);
+    if (!match) return "";
+    const px = Number.parseInt(match[1], 10);
+    if (!Number.isFinite(px) || px >= 1200) return "";
+    u.pathname = u.pathname.replace(/\/\d+px-/, "/1200px-");
+    return u.toString();
+  } catch {
+    return "";
+  }
+}
 
 const MIME_TO_EXT = {
   "image/jpeg": "jpg",
@@ -30,11 +60,7 @@ export function normalizeApiBaseUrl(rawUrl) {
 function parseRequestBody(rawBody) {
   if (!rawBody) return {};
   if (typeof rawBody === "string") {
-    try {
-      return JSON.parse(rawBody);
-    } catch {
-      return {};
-    }
+    return JSON.parse(rawBody);
   }
   return typeof rawBody === "object" ? rawBody : {};
 }
@@ -218,7 +244,7 @@ async function readResponseBufferWithLimit(response, maxBytes) {
   return Buffer.concat(chunks, total);
 }
 
-async function fetchPublicImageBinary(rawUrl, { includeReferer = false } = {}) {
+async function fetchPublicImageBinary(rawUrl, { includeReferer = false, forceAppUa = false } = {}) {
   let currentUrl = String(rawUrl || "").trim();
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -228,7 +254,7 @@ async function fetchPublicImageBinary(rawUrl, { includeReferer = false } = {}) {
     }
 
     const headers = {
-      "User-Agent": CHROME_UA,
+      "User-Agent": selectProxyUserAgent(check.url.hostname, forceAppUa),
       Accept: "image/webp,image/png,image/jpeg,image/*;q=0.8",
       "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
     };
@@ -274,10 +300,13 @@ async function fetchPublicImageBinary(rawUrl, { includeReferer = false } = {}) {
 
 async function fetchImageWithRetry(rawUrl) {
   try {
-    return await fetchPublicImageBinary(rawUrl, { includeReferer: false });
+    return await fetchPublicImageBinary(rawUrl, { includeReferer: false, forceAppUa: false });
   } catch (err) {
     if (err?.httpStatus === 403) {
-      return await fetchPublicImageBinary(rawUrl, { includeReferer: true });
+      return await fetchPublicImageBinary(rawUrl, { includeReferer: true, forceAppUa: false });
+    }
+    if (err?.httpStatus === 429) {
+      return await fetchPublicImageBinary(rawUrl, { includeReferer: false, forceAppUa: true });
     }
     throw err;
   }
@@ -434,15 +463,22 @@ export default async function handler(req, res) {
     }
 
     try {
-      let result;
-      try {
-        result = await fetchImageWithRetry(proxyUrl);
-      } catch (primaryErr) {
-        if (fallbackUrl && fallbackUrl !== proxyUrl) {
-          result = await fetchImageWithRetry(fallbackUrl);
-        } else {
-          throw primaryErr;
+      const hdThumbFallback = fallbackUrl ? buildWikimediaHdThumbUrl(fallbackUrl) : "";
+      const candidates = [...new Set([proxyUrl, hdThumbFallback, fallbackUrl].filter(Boolean))];
+      let result = null;
+      let lastErr = null;
+
+      for (const candidateUrl of candidates) {
+        try {
+          result = await fetchImageWithRetry(candidateUrl);
+          break;
+        } catch (err) {
+          lastErr = err;
         }
+      }
+
+      if (!result) {
+        throw lastErr || new Error("Não foi possível obter a imagem externa.");
       }
 
       res.setHeader("Content-Type", result.mimeType);
@@ -472,8 +508,14 @@ export default async function handler(req, res) {
     return res.status(500).json({ ok: false, error: "APIPONTVPSORC_ACESS não configurada no servidor." });
   }
 
+  let body;
   try {
-    const body = parseRequestBody(req.body);
+    body = parseRequestBody(req.body);
+  } catch {
+    return res.status(400).json({ ok: false, error: "Corpo JSON inválido." });
+  }
+
+  try {
     const cleanQuery = String(body.query || body.productName || "")
       .replace(/\s+/g, " ")
       .trim()
