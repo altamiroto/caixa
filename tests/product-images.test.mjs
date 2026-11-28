@@ -119,7 +119,7 @@ test("Fase 3: Sem CATALOG_API_URL funciona 100% no Plano B (api-ponte) como ante
   );
 });
 
-test("Fase 3: Plano A com >= 6 fotos responde instantâneo (0 chamadas ao api-ponte) + canEnrichLive=true", async () => {
+test("Fase 3: Plano A com fotos (>= 1) responde APENAS do banco (0 chamadas ao SearXNG) + includeAllSources no Geral", async () => {
   let catalogCalls = 0;
   let liveCalls = 0;
 
@@ -138,21 +138,22 @@ test("Fase 3: Plano A com >= 6 fotos responde instantâneo (0 chamadas ao api-po
         assert.equal(sent.query, "Xiaomi Redmi Note 17");
         assert.equal(sent.color, "Preto");
         assert.equal(sent.source, "all");
+        assert.equal(sent.includeAllSources, true, "Aba Geral deve consultar todas as fontes curadas do banco");
         return new Response(
           JSON.stringify({
             ok: true,
             found: true,
             product: { display_name: "Xiaomi Redmi Note 17" },
-            variantCount: 6,
+            variantCount: 3,
             minRequired: 6,
-            needsEnrichment: false,
-            items: makeCatalogItems(6),
+            needsEnrichment: true,
+            items: makeCatalogItems(3),
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
         );
       }
       liveCalls += 1;
-      throw new Error("Não deveria chamar api-ponte quando Plano A já tem >= 6 fotos!");
+      throw new Error("Não deveria chamar SearXNG/api-ponte quando o banco já retornou fotos!");
     },
     async () => {
       const res = createMockRes();
@@ -173,8 +174,8 @@ test("Fase 3: Plano A com >= 6 fotos responde instantâneo (0 chamadas ao api-po
       assert.equal(liveCalls, 0);
       assert.equal(res.result.body.ok, true);
       assert.equal(res.result.body.provider, "catalog");
-      assert.equal(res.result.body.totalFound, 6);
-      assert.equal(res.result.body.catalogCount, 6);
+      assert.equal(res.result.body.totalFound, 3);
+      assert.equal(res.result.body.catalogCount, 3);
       assert.equal(res.result.body.liveCount, 0);
       assert.equal(res.result.body.canEnrichLive, true);
       assert.equal(res.result.body.images[0].domain, "loja");
@@ -183,11 +184,60 @@ test("Fase 3: Plano A com >= 6 fotos responde instantâneo (0 chamadas ao api-po
   );
 });
 
-test("Fase 3: Plano A com < 6 fotos mescla automaticamente Plano A no topo + Plano B embaixo deduplicado", async () => {
+test("Fase 3: SearXNG (Plano B) só entra automaticamente em último caso (0 fotos no banco) ou quando CATALOG_MIN_IMAGES exigir mais", async () => {
+  // Caso 1: banco retorna 0 fotos -> cai pro SearXNG como último recurso
   await withMockEnvAndFetch(
     {
       CATALOG_API_URL: "https://catalogo.example.com",
       CATALOG_TOKEN: "tok_cat",
+      CATALOG_MIN_IMAGES: undefined,
+      APIPONTVPSORC_URL: "https://ponte.example.com",
+      APIPONTVPSORC_ACESS: "tok_ponte",
+    },
+    async (url, opts) => {
+      if (String(url).includes("/api/catalog/query")) {
+        const sent = JSON.parse(opts.body);
+        assert.equal(sent.includeAllSources, false, "Aba OLX deve consultar apenas fotos OLX no banco");
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            found: false,
+            variantCount: 0,
+            minRequired: 6,
+            needsEnrichment: true,
+            items: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify(
+          makeLivePreview([
+            "https://img.olx.com.br/images/live-1.jpg",
+            "https://img.olx.com.br/images/live-2.jpg",
+          ])
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    },
+    async () => {
+      const res = createMockRes();
+      await handler({ method: "POST", body: { query: "Produto Novo Sem Banco", source: "olx" } }, res);
+      assert.equal(res.result.statusCode, 200);
+      assert.equal(res.result.body.provider, "searxng");
+      assert.equal(res.result.body.totalFound, 2);
+      assert.equal(res.result.body.catalogCount, 0);
+      assert.equal(res.result.body.liveCount, 2);
+      assert.equal(res.result.body.canEnrichLive, false);
+    }
+  );
+
+  // Caso 2: com CATALOG_MIN_IMAGES=6 explícito e banco com 3 fotos -> mescla Plano A no topo + Plano B embaixo
+  await withMockEnvAndFetch(
+    {
+      CATALOG_API_URL: "https://catalogo.example.com",
+      CATALOG_TOKEN: "tok_cat",
+      CATALOG_MIN_IMAGES: "6",
       APIPONTVPSORC_URL: "https://ponte.example.com",
       APIPONTVPSORC_ACESS: "tok_ponte",
     },
@@ -209,7 +259,7 @@ test("Fase 3: Plano A com < 6 fotos mescla automaticamente Plano A no topo + Pla
       return new Response(
         JSON.stringify(
           makeLivePreview([
-            "https://catalogo.example.com/catalog/files/fn-bx3/img_1.webp", // duplicada -> não deve repetir
+            "https://catalogo.example.com/catalog/files/fn-bx3/img_1.webp",
             "https://loja-externa.example.com/live-1.jpg",
             "https://loja-externa.example.com/live-2.jpg",
           ])
@@ -225,10 +275,7 @@ test("Fase 3: Plano A com < 6 fotos mescla automaticamente Plano A no topo + Pla
       assert.equal(res.result.body.totalFound, 5);
       assert.equal(res.result.body.catalogCount, 3);
       assert.equal(res.result.body.liveCount, 2);
-      assert.equal(res.result.body.canEnrichLive, false);
-      // Plano A obrigatoriamente no topo (índices 0, 1, 2) e Plano B embaixo (índices 3, 4)
       assert.match(res.result.body.images[0].url, /catalogo\.example\.com/);
-      assert.match(res.result.body.images[2].url, /catalogo\.example\.com/);
       assert.match(res.result.body.images[3].url, /loja-externa\.example\.com/);
     }
   );

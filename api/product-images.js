@@ -709,6 +709,7 @@ export async function queryCatalogPlanA({
   query,
   color = "",
   source = "all",
+  includeAllSources = false,
   limit = 20,
   timeoutMs = CATALOG_QUERY_TIMEOUT_MS,
 }) {
@@ -745,6 +746,7 @@ export async function queryCatalogPlanA({
         source,
         mediaType: "image",
         includeOwn: true,
+        includeAllSources: Boolean(includeAllSources),
         limit,
       }),
       signal: AbortSignal.timeout(timeoutMs),
@@ -1078,26 +1080,22 @@ export default async function handler(req, res) {
           query: catalogQuery,
           color,
           source: sourceMode,
+          includeAllSources: sourceMode === "all",
           limit: 20,
         })
       : { ok: false, items: [], variantCount: 0, minRequired: 6, needsEnrichment: true, productTitle: null, latencyMs: 0 };
 
     const catalogImages = Array.isArray(catalogRes.items) ? catalogRes.items : [];
     const envMinImages = Number.parseInt(process.env.CATALOG_MIN_IMAGES || "", 10);
-    const minRequired =
-      Number.isFinite(envMinImages) && envMinImages >= 1
-        ? envMinImages
-        : (catalogRes.minRequired || 6);
+    // Por padrão, se o banco de dados já tiver qualquer foto (>= 1), exibe SOMENTE o banco de dados
+    // (evitando misturar resultados ruins do SearXNG automaticamente). SearXNG entra só em último caso (0 fotos no banco)
+    // ou quando o usuário clicar manualmente em "+ Buscar mais ao vivo" (forceLive=true).
+    const minRequired = Number.isFinite(envMinImages) && envMinImages >= 1 ? envMinImages : 1;
 
-    const effectiveVariantCount = color ? catalogRes.variantCount : catalogImages.length;
-    const satisfiedByCatalog =
-      catalogRes.ok &&
-      catalogImages.length >= minRequired &&
-      effectiveVariantCount >= minRequired &&
-      !catalogRes.needsEnrichment;
+    const satisfiedByCatalog = catalogRes.ok && catalogImages.length >= minRequired;
 
-    // Se o Plano A já possui fotos suficientes para esta variação (ex.: >= 6) e o usuário não pediu busca ao vivo,
-    // devolve instantaneamente do banco + sinaliza canEnrichLive para o botão "+ Buscar mais ao vivo".
+    // Se o Plano A já possui fotos suficientes e o usuário não pediu busca ao vivo,
+    // devolve instantaneamente APENAS do banco + sinaliza canEnrichLive para o botão "+ Buscar mais ao vivo".
     if (!forceLive && satisfiedByCatalog) {
       return res.status(200).json({
         ok: true,
