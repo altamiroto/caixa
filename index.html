@@ -904,6 +904,15 @@
         }
         .img-modal-tile-domain { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .img-modal-tile-dims { flex-shrink: 0; font-weight: 600; }
+        .img-modal-enrich-wrap { display: flex; justify-content: center; padding: 12px 0 4px; }
+        .img-modal-enrich-btn {
+            padding: 8px 16px; border-radius: 999px;
+            border: 1.5px dashed var(--secondary-color); background: rgba(33, 150, 243, 0.08);
+            color: var(--secondary-color); font-size: 0.8rem; font-weight: 700;
+            cursor: pointer; transition: all 0.15s;
+        }
+        .img-modal-enrich-btn:hover:not(:disabled) { background: rgba(33, 150, 243, 0.16); }
+        .img-modal-enrich-btn:disabled { opacity: 0.6; cursor: wait; }
         .img-modal-empty {
             text-align: center; padding: 30px 16px; color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6;
         }
@@ -4620,7 +4629,7 @@ Capa silicone R$ 50,00
             }
         }
 
-        function _renderizarGaleriaModal(images) {
+        function _renderizarGaleriaModal(images, canEnrichLive = false, preserveIdx = 0) {
             const bodyEl = document.getElementById('imgModalBody');
             if (!bodyEl) return;
 
@@ -4631,6 +4640,10 @@ Capa silicone R$ 50,00
                 _atualizarBarraSelecionada();
                 return;
             }
+
+            const enrichHtml = canEnrichLive
+                ? `<div class="img-modal-enrich-wrap"><button type="button" class="img-modal-enrich-btn" id="imgModalEnrichLiveBtn" onclick="buscarImagensModal(true, true)">+ Buscar mais ao vivo</button></div>`
+                : '';
 
             bodyEl.innerHTML = '<div class="img-modal-grid">' + images.map((img, idx) => {
                 const src = img.base64
@@ -4643,9 +4656,10 @@ Capa silicone R$ 50,00
                     `<div class="img-modal-thumb-wrap"><img src="${src}" alt="Imagem ${idx + 1}" loading="lazy" referrerpolicy="no-referrer" data-stage="0" onerror="_onImgTileError(this, ${idx})"></div>` +
                     `<div class="img-modal-tile-meta"><span class="img-modal-tile-domain">${domain || 'imagem'}</span>${dims ? `<span class="img-modal-tile-dims">${dims}</span>` : ''}</div>` +
                     `</div>`;
-            }).join('') + '</div>';
+            }).join('') + '</div>' + enrichHtml;
 
-            _selecionarCandidataImagem(0);
+            const targetIdx = preserveIdx >= 0 && preserveIdx < images.length ? preserveIdx : 0;
+            _selecionarCandidataImagem(targetIdx);
         }
 
         function _selecionarCandidataImagem(idx) {
@@ -4788,7 +4802,7 @@ Capa silicone R$ 50,00
             }
         }
 
-        async function buscarImagensModal(forceRefresh) {
+        async function buscarImagensModal(forceRefresh, forceLive = false) {
             const queryEl = document.getElementById('imgModalQuery');
             const bodyEl = document.getElementById('imgModalBody');
             const btnSearch = document.getElementById('imgModalSearchBtn');
@@ -4812,33 +4826,55 @@ Capa silicone R$ 50,00
                 return `✅ ${qtd} imagem(ns) encontrada(s). Toque para selecionar.`;
             };
 
-            if (!forceRefresh && _imgSearchCache.has(cacheKey)) {
+            if (!forceRefresh && !forceLive && _imgSearchCache.has(cacheKey)) {
                 const cached = _imgSearchCache.get(cacheKey);
-                _imgModalState.candidates = cached.map(c => ({ ...c, _broken: false }));
-                _renderizarGaleriaModal(_imgModalState.candidates);
+                const cachedImgs = Array.isArray(cached) ? cached : (cached.images || []);
+                const cachedCanEnrich = Array.isArray(cached) ? false : Boolean(cached.canEnrichLive);
+                _imgModalState.candidates = cachedImgs.map(c => ({ ...c, _broken: false }));
+                _imgModalState.canEnrichLive = cachedCanEnrich;
+                _renderizarGaleriaModal(_imgModalState.candidates, cachedCanEnrich);
                 _setImgModalStatus('ok', statusEncontradas(_imgModalState.candidates.length));
                 return;
             }
 
             const token = ++_imgModalState.searchToken;
+            const keepCurrentGallery = forceLive && _imgModalState.candidates.length > 0;
+            const prevSelectedIdx = _imgModalState.selectedCandidateIndex;
             if (btnSearch) btnSearch.disabled = true;
-            _imgModalState.candidates = [];
-            _imgModalState.selectedCandidateIndex = -1;
-            _atualizarBarraSelecionada();
-            const loadingText = onlyOlx
-                ? 'Buscando fotos reais na OLX...'
-                : handsOn
-                    ? 'Buscando fotos reais (hands-on)...'
-                    : 'Buscando imagens do produto...';
-            _setImgModalStatus('', `⏳ ${loadingText}`);
-            if (bodyEl) {
-                bodyEl.innerHTML = `<div class="img-modal-empty"><div class="spinner" style="margin-bottom:12px;"></div>${loadingText}</div>`;
+
+            const loadingText = forceLive
+                ? 'Buscando mais imagens ao vivo...'
+                : onlyOlx
+                    ? 'Buscando fotos reais na OLX...'
+                    : handsOn
+                        ? 'Buscando fotos reais (hands-on)...'
+                        : 'Buscando imagens do produto...';
+
+            if (keepCurrentGallery) {
+                const enrichBtn = document.getElementById('imgModalEnrichLiveBtn');
+                if (enrichBtn) {
+                    enrichBtn.disabled = true;
+                    enrichBtn.textContent = '⏳ Buscando mais ao vivo...';
+                }
+                _setImgModalStatus('', `⏳ ${loadingText}`);
+            } else {
+                _imgModalState.candidates = [];
+                _imgModalState.selectedCandidateIndex = -1;
+                _imgModalState.canEnrichLive = false;
+                _atualizarBarraSelecionada();
+                _setImgModalStatus('', `⏳ ${loadingText}`);
+                if (bodyEl) {
+                    bodyEl.innerHTML = `<div class="img-modal-empty"><div class="spinner" style="margin-bottom:12px;"></div>${loadingText}</div>`;
+                }
             }
 
             try {
                 const baseModel = _imgModalState.selectedColor === '__manual__'
                     ? ''
                     : (_imgModalState.aiBaseModel || '');
+                const activeColor = (_imgModalState.selectedColor && _imgModalState.selectedColor !== '__manual__')
+                    ? _imgModalState.selectedColor
+                    : '';
                 const resp = await fetch(API_PRODUCT_IMAGES_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -4846,6 +4882,8 @@ Capa silicone R$ 50,00
                         productName: q,
                         query: q,
                         baseModel,
+                        color: activeColor,
+                        forceLive: Boolean(forceLive),
                         includeBase64: false,
                         source: src,
                         onlyOlx,
@@ -4860,11 +4898,13 @@ Capa silicone R$ 50,00
                 }
 
                 const imgs = Array.isArray(data.images) ? data.images : [];
+                const canEnrichLive = Boolean(data.canEnrichLive);
                 if (imgs.length > 0) {
-                    _imgSearchCache.set(cacheKey, imgs);
+                    _imgSearchCache.set(cacheKey, { images: imgs, canEnrichLive });
                 }
                 _imgModalState.candidates = imgs.map(c => ({ ...c, _broken: false }));
-                _renderizarGaleriaModal(_imgModalState.candidates);
+                _imgModalState.canEnrichLive = canEnrichLive;
+                _renderizarGaleriaModal(_imgModalState.candidates, canEnrichLive, keepCurrentGallery ? prevSelectedIdx : 0);
                 if (imgs.length > 0) {
                     _setImgModalStatus('ok', statusEncontradas(imgs.length));
                 } else {
@@ -4873,11 +4913,20 @@ Capa silicone R$ 50,00
                 enviarLog(onlyOlx ? 'buscou_imagens_olx' : (handsOn ? 'buscou_imagens_handson' : 'buscou_imagens_produto'));
             } catch (err) {
                 if (token !== _imgModalState.searchToken) return;
-                const googleTermo = _montarTermoGoogleModal(q, src);
-                if (bodyEl) {
-                    bodyEl.innerHTML = `<div class="img-modal-empty">❌ ${_escHtml(err.message || 'Falha ao buscar imagens.')}<br><br><a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(googleTermo)}" target="_blank" rel="noopener noreferrer">Abrir no Google Imagens ↗</a></div>`;
+                if (keepCurrentGallery) {
+                    const enrichBtn = document.getElementById('imgModalEnrichLiveBtn');
+                    if (enrichBtn) {
+                        enrichBtn.disabled = false;
+                        enrichBtn.textContent = '+ Buscar mais ao vivo';
+                    }
+                    _setImgModalStatus('warn', `⚠️ ${_escHtml(err.message || 'Não foi possível buscar mais opções agora.')}`);
+                } else {
+                    const googleTermo = _montarTermoGoogleModal(q, src);
+                    if (bodyEl) {
+                        bodyEl.innerHTML = `<div class="img-modal-empty">❌ ${_escHtml(err.message || 'Falha ao buscar imagens.')}<br><br><a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(googleTermo)}" target="_blank" rel="noopener noreferrer">Abrir no Google Imagens ↗</a></div>`;
+                    }
+                    _setImgModalStatus('err', `❌ ${_escHtml(err.message || 'Erro ao buscar imagens.')}`);
                 }
-                _setImgModalStatus('err', `❌ ${_escHtml(err.message || 'Erro ao buscar imagens.')}`);
             } finally {
                 if (btnSearch) btnSearch.disabled = false;
             }

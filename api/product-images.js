@@ -697,6 +697,145 @@ function mergeUniqueImages(listA, listB, limit = 20) {
   return out;
 }
 
+const CATALOG_QUERY_TIMEOUT_MS = 4500;
+
+/**
+ * Consulta o Plano A (servidor catalogo-imagens na VPS) para a variação (modelo + cor + modo).
+ * Falhas ou timeouts nunca derrubam a busca — degradam silenciosamente para o Plano B.
+ */
+export async function queryCatalogPlanA({
+  catalogUrl,
+  catalogToken = "",
+  query,
+  color = "",
+  source = "all",
+  limit = 20,
+  timeoutMs = CATALOG_QUERY_TIMEOUT_MS,
+}) {
+  const startedAt = Date.now();
+  if (!catalogUrl || !query) {
+    return {
+      ok: false,
+      configured: Boolean(catalogUrl),
+      found: false,
+      items: [],
+      variantCount: 0,
+      minRequired: 6,
+      needsEnrichment: true,
+      productTitle: null,
+      latencyMs: 0,
+    };
+  }
+
+  const headers = {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  };
+  if (catalogToken) {
+    headers.Authorization = `Bearer ${catalogToken}`;
+  }
+
+  try {
+    const resp = await fetch(`${catalogUrl}/api/catalog/query`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        query,
+        color,
+        source,
+        mediaType: "image",
+        includeOwn: true,
+        limit,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    const latencyMs = Date.now() - startedAt;
+    if (!resp.ok) {
+      return {
+        ok: false,
+        configured: true,
+        found: false,
+        items: [],
+        variantCount: 0,
+        minRequired: 6,
+        needsEnrichment: true,
+        productTitle: null,
+        latencyMs,
+        status: resp.status,
+      };
+    }
+
+    const data = await resp.json().catch(() => null);
+    if (!data || data.ok === false || !Array.isArray(data.items)) {
+      return {
+        ok: false,
+        configured: true,
+        found: false,
+        items: [],
+        variantCount: 0,
+        minRequired: 6,
+        needsEnrichment: true,
+        productTitle: null,
+        latencyMs,
+      };
+    }
+
+    const mapped = [];
+    const seen = new Set();
+    for (const item of data.items) {
+      const url = typeof item?.url === "string" ? item.url.trim() : "";
+      if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
+      if (String(item?.mediaType || "image").toLowerCase() === "video") continue;
+      seen.add(url);
+      mapped.push({
+        url,
+        fallbackUrl: null,
+        width: Number.isFinite(Number(item?.width)) && Number(item.width) > 0 ? Number(item.width) : null,
+        height: Number.isFinite(Number(item?.height)) && Number(item.height) > 0 ? Number(item.height) : null,
+        role: item?.isPrimary ? "primary" : item?.originType === "own_store" ? "own" : "catalog",
+        domain: item?.originType === "own_store" ? "loja" : "catálogo",
+        base64: null,
+        mimeType: item?.mimeType || "image/webp",
+      });
+    }
+
+    const minRequired = Number.isFinite(Number(data.minRequired)) && Number(data.minRequired) > 0
+      ? Number(data.minRequired)
+      : 6;
+    const variantCount = Number.isFinite(Number(data.variantCount))
+      ? Number(data.variantCount)
+      : mapped.length;
+
+    return {
+      ok: true,
+      configured: true,
+      found: Boolean(data.found),
+      items: mapped,
+      variantCount,
+      minRequired,
+      needsEnrichment: typeof data.needsEnrichment === "boolean"
+        ? data.needsEnrichment
+        : variantCount < minRequired,
+      productTitle: data.product?.display_name || null,
+      latencyMs,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      configured: true,
+      found: false,
+      items: [],
+      variantCount: 0,
+      minRequired: 6,
+      needsEnrichment: true,
+      productTitle: null,
+      latencyMs: Date.now() - startedAt,
+      error: err?.message || "Falha ao consultar catálogo",
+    };
+  }
+}
+
 async function queryApiPontePreview({ baseUrl, accessToken, queryText, includeBase64, deadlineMs }) {
   const upstreamRes = await fetch(`${baseUrl}/preview`, {
     method: "POST",
@@ -738,16 +877,55 @@ export default async function handler(req, res) {
 
   const baseUrl = normalizeApiBaseUrl(process.env.APIPONTVPSORC_URL);
   const accessToken = String(process.env.APIPONTVPSORC_ACESS || "").trim();
+  const catalogUrl = normalizeApiBaseUrl(process.env.CATALOG_API_URL);
+  const catalogToken = String(process.env.CATALOG_TOKEN || "").trim();
 
   if (req.method === "GET") {
     const q = req.query || {};
 
     if (q.health === "1") {
+      let catalogHealth = {
+        configured: Boolean(catalogUrl),
+        ok: false,
+        upstreamStatus: catalogUrl ? "unknown" : "not_configured",
+      };
+      if (catalogUrl) {
+        try {
+          const catHeaders = catalogToken ? { Authorization: `Bearer ${catalogToken}` } : {};
+          const catRes = await fetch(`${catalogUrl}/health`, {
+            method: "GET",
+            headers: catHeaders,
+            signal: AbortSignal.timeout(4000),
+          });
+          const catData = await catRes.json().catch(() => ({}));
+          catalogHealth = {
+            configured: true,
+            ok: catRes.ok && catData?.ok === true,
+            upstreamStatus: catData?.ok ? "ok" : `http_${catRes.status}`,
+          };
+        } catch {
+          catalogHealth = {
+            configured: true,
+            ok: false,
+            upstreamStatus: "unreachable",
+          };
+        }
+      }
+
       if (!baseUrl) {
+        if (catalogUrl) {
+          return res.status(catalogHealth.ok ? 200 : 502).json({
+            ok: catalogHealth.ok,
+            configured: { url: false, token: Boolean(accessToken), catalog: true },
+            upstreamStatus: "not_configured",
+            catalog: catalogHealth,
+          });
+        }
         return res.status(500).json({
           ok: false,
-          configured: { url: false, token: Boolean(accessToken) },
+          configured: { url: false, token: Boolean(accessToken), catalog: false },
           error: "APIPONTVPSORC_URL não configurada no servidor.",
+          catalog: catalogHealth,
         });
       }
       try {
@@ -756,16 +934,19 @@ export default async function handler(req, res) {
           signal: AbortSignal.timeout(4000),
         });
         const healthData = await healthRes.json().catch(() => ({}));
+        const liveOk = healthRes.ok && healthData?.status === "ok";
         return res.status(200).json({
-          ok: healthRes.ok && healthData?.status === "ok",
-          configured: { url: Boolean(baseUrl), token: Boolean(accessToken) },
+          ok: liveOk || catalogHealth.ok,
+          configured: { url: Boolean(baseUrl), token: Boolean(accessToken), catalog: Boolean(catalogUrl) },
           upstreamStatus: healthData?.status || (healthRes.ok ? "ok" : `http_${healthRes.status}`),
+          catalog: catalogHealth,
         });
       } catch {
-        return res.status(502).json({
-          ok: false,
-          configured: { url: Boolean(baseUrl), token: Boolean(accessToken) },
+        return res.status(catalogHealth.ok ? 200 : 502).json({
+          ok: catalogHealth.ok,
+          configured: { url: Boolean(baseUrl), token: Boolean(accessToken), catalog: Boolean(catalogUrl) },
           upstreamStatus: "unreachable",
+          catalog: catalogHealth,
         });
       }
     }
@@ -843,10 +1024,11 @@ export default async function handler(req, res) {
     });
   }
 
-  if (!baseUrl) {
-    return res.status(500).json({ ok: false, error: "APIPONTVPSORC_URL não configurada no servidor." });
-  }
-  if (!accessToken) {
+  const hasLiveConfig = Boolean(baseUrl && accessToken);
+  if (!hasLiveConfig && !catalogUrl) {
+    if (!baseUrl) {
+      return res.status(500).json({ ok: false, error: "APIPONTVPSORC_URL não configurada no servidor." });
+    }
     return res.status(500).json({ ok: false, error: "APIPONTVPSORC_ACESS não configurada no servidor." });
   }
 
@@ -868,6 +1050,13 @@ export default async function handler(req, res) {
       .trim()
       .slice(0, 140);
 
+    const color = String(body.color || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 40);
+
+    const forceLive = body.forceLive === true;
+
     const rawDeadline = Number(body.deadlineMs);
     const deadlineMs =
       Number.isFinite(rawDeadline) && rawDeadline >= 3000
@@ -878,8 +1067,101 @@ export default async function handler(req, res) {
     const rawSource = String(body.source || "").trim().toLowerCase();
     const onlyOlx = body.onlyOlx === true || rawSource === "olx";
     const isHandsOn = !onlyOlx && (body.handsOn === true || rawSource === "real" || rawSource === "handson" || rawSource === "hands-on");
+    const sourceMode = onlyOlx ? "olx" : isHandsOn ? "real" : "all";
 
-    const mapUpstreamFailure = (upstream) => {
+    // ── Plano A: consulta instantânea ao catálogo próprio (catalogo-imagens) ──
+    const catalogQuery = baseModel.length >= 2 && color ? baseModel : cleanQuery;
+    const catalogRes = catalogUrl
+      ? await queryCatalogPlanA({
+          catalogUrl,
+          catalogToken,
+          query: catalogQuery,
+          color,
+          source: sourceMode,
+          limit: 20,
+        })
+      : { ok: false, items: [], variantCount: 0, minRequired: 6, needsEnrichment: true, productTitle: null, latencyMs: 0 };
+
+    const catalogImages = Array.isArray(catalogRes.items) ? catalogRes.items : [];
+    const envMinImages = Number.parseInt(process.env.CATALOG_MIN_IMAGES || "", 10);
+    const minRequired =
+      Number.isFinite(envMinImages) && envMinImages >= 1
+        ? envMinImages
+        : (catalogRes.minRequired || 6);
+
+    const effectiveVariantCount = color ? catalogRes.variantCount : catalogImages.length;
+    const satisfiedByCatalog =
+      catalogRes.ok &&
+      catalogImages.length >= minRequired &&
+      effectiveVariantCount >= minRequired &&
+      !catalogRes.needsEnrichment;
+
+    // Se o Plano A já possui fotos suficientes para esta variação (ex.: >= 6) e o usuário não pediu busca ao vivo,
+    // devolve instantaneamente do banco + sinaliza canEnrichLive para o botão "+ Buscar mais ao vivo".
+    if (!forceLive && satisfiedByCatalog) {
+      return res.status(200).json({
+        ok: true,
+        source: sourceMode,
+        query: cleanQuery,
+        title: catalogRes.productTitle || cleanQuery,
+        imageUrl: catalogImages[0]?.url || null,
+        imageBase64: null,
+        mimeType: catalogImages[0]?.mimeType || null,
+        totalFound: catalogImages.length,
+        images: catalogImages,
+        provider: "catalog",
+        catalogCount: catalogImages.length,
+        liveCount: 0,
+        canEnrichLive: hasLiveConfig,
+        minRequired,
+        latencyMs: catalogRes.latencyMs,
+        error: null,
+      });
+    }
+
+    // Se o Plano B (api-ponte) não estiver configurado, entrega o que o Plano A encontrou (ou erro se vazio)
+    if (!hasLiveConfig) {
+      return res.status(200).json({
+        ok: catalogImages.length > 0,
+        source: sourceMode,
+        query: cleanQuery,
+        title: catalogRes.productTitle || null,
+        imageUrl: catalogImages[0]?.url || null,
+        imageBase64: null,
+        mimeType: catalogImages[0]?.mimeType || null,
+        totalFound: catalogImages.length,
+        images: catalogImages,
+        provider: "catalog",
+        catalogCount: catalogImages.length,
+        liveCount: 0,
+        canEnrichLive: false,
+        minRequired,
+        latencyMs: catalogRes.latencyMs,
+        error: catalogImages.length > 0 ? null : "Nenhuma imagem encontrada para este produto.",
+      });
+    }
+
+    const respondWithCatalogFallbackOrFailure = (upstream) => {
+      if (catalogImages.length > 0) {
+        return res.status(200).json({
+          ok: true,
+          source: sourceMode,
+          query: cleanQuery,
+          title: catalogRes.productTitle || cleanQuery,
+          imageUrl: catalogImages[0]?.url || null,
+          imageBase64: null,
+          mimeType: catalogImages[0]?.mimeType || null,
+          totalFound: catalogImages.length,
+          images: catalogImages,
+          provider: "catalog",
+          catalogCount: catalogImages.length,
+          liveCount: 0,
+          canEnrichLive: true,
+          minRequired,
+          latencyMs: catalogRes.latencyMs,
+          error: null,
+        });
+      }
       if (upstream.status === 401 || upstream.status === 403) {
         return res.status(502).json({
           ok: false,
@@ -898,198 +1180,202 @@ export default async function handler(req, res) {
       });
     };
 
-    if (onlyOlx) {
-      const olxBrQuery = /\bolx\b/i.test(cleanQuery) ? cleanQuery : `olx.com.br ${cleanQuery}`;
-      const primaryUpstream = await queryApiPontePreview({
-        baseUrl,
-        accessToken,
-        queryText: olxBrQuery,
-        includeBase64,
-        deadlineMs,
+    const mergeLimit = catalogImages.length > 0 ? Math.min(30, Math.max(20, catalogImages.length + 12)) : 20;
+
+    const respondMerged = ({ liveImages, finalData, emptyError }) => {
+      const merged = mergeUniqueImages(catalogImages, liveImages, mergeLimit);
+      const liveAdded = Math.max(0, merged.length - catalogImages.length);
+      return res.status(200).json({
+        ok: merged.length > 0,
+        source: sourceMode,
+        query: cleanQuery,
+        title: catalogRes.productTitle || finalData?.title || null,
+        imageUrl: merged[0]?.url || null,
+        imageBase64: merged[0]?.base64 || null,
+        mimeType: merged[0]?.mimeType || null,
+        totalFound: merged.length,
+        images: merged,
+        provider: catalogImages.length > 0
+          ? (liveAdded > 0 ? "catalog+api-ponte" : "catalog")
+          : (finalData?.provider || "api-ponte"),
+        catalogCount: catalogImages.length,
+        liveCount: liveAdded,
+        canEnrichLive: false,
+        minRequired,
+        latencyMs: finalData?.latencyMs ?? catalogRes.latencyMs ?? null,
+        error: merged.length > 0 ? null : emptyError,
       });
+    };
 
-      if (!primaryUpstream.ok || !primaryUpstream.data || typeof primaryUpstream.data !== "object") {
-        return mapUpstreamFailure(primaryUpstream);
-      }
-
-      let finalData = primaryUpstream.data;
-      let images = filterAndSortOlxImages(deduplicateCandidateImages(finalData));
-
-      // Fallback 1: se a busca com cor específica trouxer menos de 3 fotos na OLX, complementa com o modelo base da IA
-      const fallbackModel = baseModel.length >= 2 ? baseModel : cleanQuery;
-      if (images.length < 3 && fallbackModel.toLowerCase() !== cleanQuery.toLowerCase()) {
-        const fbCore = await queryApiPontePreview({
+    // ── Plano B: busca ao vivo (api-ponte) mesclada abaixo do Plano A ──
+    try {
+      if (onlyOlx) {
+        const olxBrQuery = /\bolx\b/i.test(cleanQuery) ? cleanQuery : `olx.com.br ${cleanQuery}`;
+        const primaryUpstream = await queryApiPontePreview({
           baseUrl,
           accessToken,
-          queryText: /\bolx\b/i.test(fallbackModel) ? fallbackModel : `olx.com.br ${fallbackModel}`,
+          queryText: olxBrQuery,
           includeBase64,
           deadlineMs,
         });
-        if (fbCore.ok && fbCore.data && typeof fbCore.data === "object") {
-          const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbCore.data));
-          if (fbImages.length > 0) {
-            if (images.length === 0) finalData = fbCore.data;
-            images = filterAndSortOlxImages(mergeUniqueImages(images, fbImages));
-          }
-        }
-      }
 
-      // Fallback 2: na OLX Brasil muitos anúncios de "Xiaomi Redmi ..." usam só "Xiaomi ..." ou "Redmi ..."
-      if (images.length < 3 && /^(?:xiaomi\s+redmi|redmi)\s+/i.test(fallbackModel)) {
-        const aliases = [];
-        if (/^xiaomi\s+redmi\s+/i.test(fallbackModel)) {
-          aliases.push(fallbackModel.replace(/^xiaomi\s+redmi\s+/i, "Xiaomi "));
-          aliases.push(fallbackModel.replace(/^xiaomi\s+/i, ""));
-        } else {
-          aliases.push(fallbackModel.replace(/^redmi\s+/i, "Xiaomi "));
+        if (!primaryUpstream.ok || !primaryUpstream.data || typeof primaryUpstream.data !== "object") {
+          return respondWithCatalogFallbackOrFailure(primaryUpstream);
         }
-        for (const alias of aliases) {
-          if (images.length >= 3) break;
-          const fbAlias = await queryApiPontePreview({
+
+        let finalData = primaryUpstream.data;
+        let images = filterAndSortOlxImages(deduplicateCandidateImages(finalData));
+
+        // Fallback 1: se a busca com cor específica trouxer menos de 3 fotos na OLX, complementa com o modelo base da IA
+        const fallbackModel = baseModel.length >= 2 ? baseModel : cleanQuery;
+        if (images.length < 3 && fallbackModel.toLowerCase() !== cleanQuery.toLowerCase()) {
+          const fbCore = await queryApiPontePreview({
             baseUrl,
             accessToken,
-            queryText: `olx.com.br ${alias}`,
+            queryText: /\bolx\b/i.test(fallbackModel) ? fallbackModel : `olx.com.br ${fallbackModel}`,
             includeBase64,
             deadlineMs,
           });
-          if (fbAlias.ok && fbAlias.data && typeof fbAlias.data === "object") {
-            const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbAlias.data));
+          if (fbCore.ok && fbCore.data && typeof fbCore.data === "object") {
+            const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbCore.data));
             if (fbImages.length > 0) {
-              if (images.length === 0) finalData = fbAlias.data;
+              if (images.length === 0) finalData = fbCore.data;
               images = filterAndSortOlxImages(mergeUniqueImages(images, fbImages));
             }
           }
         }
+
+        // Fallback 2: na OLX Brasil muitos anúncios de "Xiaomi Redmi ..." usam só "Xiaomi ..." ou "Redmi ..."
+        if (images.length < 3 && /^(?:xiaomi\s+redmi|redmi)\s+/i.test(fallbackModel)) {
+          const aliases = [];
+          if (/^xiaomi\s+redmi\s+/i.test(fallbackModel)) {
+            aliases.push(fallbackModel.replace(/^xiaomi\s+redmi\s+/i, "Xiaomi "));
+            aliases.push(fallbackModel.replace(/^xiaomi\s+/i, ""));
+          } else {
+            aliases.push(fallbackModel.replace(/^redmi\s+/i, "Xiaomi "));
+          }
+          for (const alias of aliases) {
+            if (images.length >= 3) break;
+            const fbAlias = await queryApiPontePreview({
+              baseUrl,
+              accessToken,
+              queryText: `olx.com.br ${alias}`,
+              includeBase64,
+              deadlineMs,
+            });
+            if (fbAlias.ok && fbAlias.data && typeof fbAlias.data === "object") {
+              const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbAlias.data));
+              if (fbImages.length > 0) {
+                if (images.length === 0) finalData = fbAlias.data;
+                images = filterAndSortOlxImages(mergeUniqueImages(images, fbImages));
+              }
+            }
+          }
+        }
+
+        // Fallback 3: tenta prefixo amplo "olx <modelo>"
+        if (images.length === 0) {
+          const fbBroad = await queryApiPontePreview({
+            baseUrl,
+            accessToken,
+            queryText: `olx ${fallbackModel}`,
+            includeBase64,
+            deadlineMs,
+          });
+          if (fbBroad.ok && fbBroad.data && typeof fbBroad.data === "object") {
+            const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbBroad.data));
+            if (fbImages.length > 0) {
+              finalData = fbBroad.data;
+              images = fbImages;
+            }
+          }
+        }
+
+        return respondMerged({
+          liveImages: images,
+          finalData,
+          emptyError:
+            "Nenhuma foto real encontrada na OLX para este produto. Tente ajustar o termo acima ou troque para Hands-on / Geral.",
+        });
       }
 
-      // Fallback 3: tenta prefixo amplo "olx <modelo>"
-      if (images.length === 0) {
-        const fbBroad = await queryApiPontePreview({
+      if (isHandsOn) {
+        const handsOnQuery = /\bhands\s*-?\s*on\b/i.test(cleanQuery)
+          ? cleanQuery
+          : `${cleanQuery} hands on`;
+
+        const primaryUpstream = await queryApiPontePreview({
           baseUrl,
           accessToken,
-          queryText: `olx ${fallbackModel}`,
+          queryText: handsOnQuery,
           includeBase64,
           deadlineMs,
         });
-        if (fbBroad.ok && fbBroad.data && typeof fbBroad.data === "object") {
-          const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbBroad.data));
-          if (fbImages.length > 0) {
-            finalData = fbBroad.data;
-            images = fbImages;
+
+        if (!primaryUpstream.ok || !primaryUpstream.data || typeof primaryUpstream.data !== "object") {
+          return respondWithCatalogFallbackOrFailure(primaryUpstream);
+        }
+
+        let finalData = primaryUpstream.data;
+        let images = sortHandsOnImages(deduplicateCandidateImages(finalData));
+
+        // Se vier vazio ou com poucas fotos reais fora de catálogo/YouTube, complementa com "<modelo> review"
+        const realTierCount = images.filter((img) => {
+          const host = extractHostname(img?.url || img?.domain);
+          return !host.endsWith("ytimg.com") && !host.endsWith("youtube.com") && !isEcommerceStockHost(host);
+        }).length;
+
+        if (images.length === 0 || realTierCount < 2) {
+          const reviewBase = baseModel.length >= 2 ? baseModel : cleanQuery;
+          const fbUpstream = await queryApiPontePreview({
+            baseUrl,
+            accessToken,
+            queryText: `${reviewBase} review`,
+            includeBase64,
+            deadlineMs,
+          });
+          if (fbUpstream.ok && fbUpstream.data && typeof fbUpstream.data === "object") {
+            const fbImages = deduplicateCandidateImages(fbUpstream.data);
+            if (fbImages.length > 0) {
+              if (images.length === 0) finalData = fbUpstream.data;
+              images = sortHandsOnImages(mergeUniqueImages(images, fbImages));
+            }
           }
         }
+
+        return respondMerged({
+          liveImages: images,
+          finalData,
+          emptyError:
+            "Nenhuma foto hands-on encontrada agora. Tente editar o termo acima ou usar OLX / Geral.",
+        });
       }
 
-      return res.status(200).json({
-        ok: images.length > 0,
-        source: "olx",
-        query: cleanQuery,
-        title: finalData.title || null,
-        imageUrl: images[0]?.url || null,
-        imageBase64: images[0]?.base64 || null,
-        mimeType: images[0]?.mimeType || null,
-        totalFound: images.length,
-        images,
-        provider: finalData.provider || "api-ponte",
-        latencyMs: finalData.latencyMs ?? null,
-        error:
-          images.length > 0
-            ? null
-            : "Nenhuma foto real encontrada na OLX para este produto. Tente ajustar o termo acima ou troque para Hands-on / Geral.",
-      });
-    }
-
-    if (isHandsOn) {
-      const handsOnQuery = /\bhands\s*-?\s*on\b/i.test(cleanQuery)
-        ? cleanQuery
-        : `${cleanQuery} hands on`;
-
-      const primaryUpstream = await queryApiPontePreview({
+      const upstream = await queryApiPontePreview({
         baseUrl,
         accessToken,
-        queryText: handsOnQuery,
+        queryText: cleanQuery,
         includeBase64,
         deadlineMs,
       });
 
-      if (!primaryUpstream.ok || !primaryUpstream.data || typeof primaryUpstream.data !== "object") {
-        return mapUpstreamFailure(primaryUpstream);
+      if (!upstream.ok || !upstream.data || typeof upstream.data !== "object") {
+        return respondWithCatalogFallbackOrFailure(upstream);
       }
 
-      let finalData = primaryUpstream.data;
-      let images = sortHandsOnImages(deduplicateCandidateImages(finalData));
-
-      // Se vier vazio ou com poucas fotos reais fora de catálogo/YouTube, complementa com "<modelo> review"
-      const realTierCount = images.filter((img) => {
-        const host = extractHostname(img?.url || img?.domain);
-        return !host.endsWith("ytimg.com") && !host.endsWith("youtube.com") && !isEcommerceStockHost(host);
-      }).length;
-
-      if (images.length === 0 || realTierCount < 2) {
-        const reviewBase = baseModel.length >= 2 ? baseModel : cleanQuery;
-        const fbUpstream = await queryApiPontePreview({
-          baseUrl,
-          accessToken,
-          queryText: `${reviewBase} review`,
-          includeBase64,
-          deadlineMs,
-        });
-        if (fbUpstream.ok && fbUpstream.data && typeof fbUpstream.data === "object") {
-          const fbImages = deduplicateCandidateImages(fbUpstream.data);
-          if (fbImages.length > 0) {
-            if (images.length === 0) finalData = fbUpstream.data;
-            images = sortHandsOnImages(mergeUniqueImages(images, fbImages));
-          }
-        }
-      }
-
-      return res.status(200).json({
-        ok: images.length > 0,
-        source: "real",
-        query: cleanQuery,
-        title: finalData.title || null,
-        imageUrl: images[0]?.url || null,
-        imageBase64: images[0]?.base64 || null,
-        mimeType: images[0]?.mimeType || null,
-        totalFound: images.length,
-        images,
-        provider: finalData.provider || "api-ponte",
-        latencyMs: finalData.latencyMs ?? null,
-        error:
-          images.length > 0
-            ? null
-            : "Nenhuma foto hands-on encontrada agora. Tente editar o termo acima ou usar OLX / Geral.",
+      const data = upstream.data;
+      const images = deduplicateCandidateImages(data);
+      return respondMerged({
+        liveImages: images,
+        finalData: data,
+        emptyError: data.error || "Nenhuma imagem encontrada para este produto.",
       });
+    } catch (liveErr) {
+      if (catalogImages.length > 0) {
+        return respondWithCatalogFallbackOrFailure({ status: 502, data: { error: liveErr?.message } });
+      }
+      throw liveErr;
     }
-
-    const upstream = await queryApiPontePreview({
-      baseUrl,
-      accessToken,
-      queryText: cleanQuery,
-      includeBase64,
-      deadlineMs,
-    });
-
-    if (!upstream.ok || !upstream.data || typeof upstream.data !== "object") {
-      return mapUpstreamFailure(upstream);
-    }
-
-    const data = upstream.data;
-    const images = deduplicateCandidateImages(data);
-    return res.status(200).json({
-      ok: images.length > 0,
-      source: "all",
-      query: cleanQuery,
-      title: data.title || null,
-      imageUrl: data.imageUrl || images[0]?.url || null,
-      imageBase64: data.imageBase64 || null,
-      mimeType: data.mimeType || null,
-      totalFound: images.length,
-      images,
-      provider: data.provider || "api-ponte",
-      latencyMs: data.latencyMs ?? null,
-      error: images.length > 0 ? null : data.error || "Nenhuma imagem encontrada para este produto.",
-    });
   } catch (err) {
     const isTimeout = err?.name === "TimeoutError" || err?.name === "AbortError";
     return res.status(isTimeout ? 504 : 500).json({

@@ -39,6 +39,7 @@
         aiBaseModel: '',
         aiColors: [],
         selectedColor: '',
+        canEnrichLive: false,
         lastShareFile: null,
         lastShareText: '',
     };
@@ -282,6 +283,15 @@
                 }
                 .pim-tile-domain { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
                 .pim-tile-dims { flex-shrink: 0; font-weight: 600; }
+                .pim-enrich-wrap { display: flex; justify-content: center; padding: 12px 0 4px; }
+                .pim-enrich-btn {
+                    padding: 8px 16px !important; border-radius: 999px !important;
+                    border: 1.5px dashed var(--pim-blue) !important; background: rgba(37, 99, 235, 0.06) !important;
+                    color: var(--pim-blue) !important; font-size: 0.8rem !important; font-weight: 700;
+                    cursor: pointer; width: auto !important; margin: 0 !important; transition: all 0.15s;
+                }
+                .pim-enrich-btn:hover:not(:disabled) { background: rgba(37, 99, 235, 0.14) !important; }
+                .pim-enrich-btn:disabled { opacity: 0.6; cursor: wait; }
                 .pim-empty { text-align: center; padding: 28px 14px; color: var(--pim-muted); font-size: 0.88rem; line-height: 1.55; }
                 .pim-spinner {
                     border: 3px solid #e2e8f0; border-top: 3px solid var(--pim-blue); border-radius: 50%;
@@ -820,7 +830,7 @@
         }
     }
 
-    function _renderGallery(images) {
+    function _renderGallery(images, canEnrichLive = false, preserveIdx = 0) {
         const bodyEl = _el('pimBody');
         if (!bodyEl) return;
 
@@ -833,6 +843,10 @@
             return;
         }
 
+        const enrichHtml = canEnrichLive
+            ? `<div class="pim-enrich-wrap"><button type="button" class="pim-enrich-btn" id="pimEnrichLiveBtn">+ Buscar mais ao vivo</button></div>`
+            : '';
+
         bodyEl.innerHTML = '<div class="pim-grid">' + images.map((img, idx) => {
             const src = img.base64
                 ? `data:${_escHtml(img.mimeType || 'image/jpeg')};base64,${img.base64}`
@@ -844,7 +858,7 @@
                 `<div class="pim-thumb-wrap"><img src="${src}" alt="Imagem ${idx + 1}" loading="lazy" referrerpolicy="no-referrer" data-stage="0"></div>` +
                 `<div class="pim-tile-meta"><span class="pim-tile-domain">${domain || 'imagem'}</span>${dims ? `<span class="pim-tile-dims">${dims}</span>` : ''}</div>` +
                 `</div>`;
-        }).join('') + '</div>';
+        }).join('') + '</div>' + enrichHtml;
 
         bodyEl.querySelectorAll('.pim-tile').forEach((tile) => {
             const idx = Number(tile.dataset.imgIdx);
@@ -853,7 +867,13 @@
             if (img) img.addEventListener('error', () => _onTileError(img, idx));
         });
 
-        selectCandidate(0);
+        const enrichBtn = _el('pimEnrichLiveBtn');
+        if (enrichBtn) {
+            enrichBtn.addEventListener('click', () => search(true, true));
+        }
+
+        const targetIdx = preserveIdx >= 0 && preserveIdx < images.length ? preserveIdx : 0;
+        selectCandidate(targetIdx);
     }
 
     function selectCandidate(idx) {
@@ -942,7 +962,7 @@
         }
     }
 
-    async function search(forceRefresh) {
+    async function search(forceRefresh, forceLive = false) {
         const queryEl = _el('pimQuery');
         const bodyEl = _el('pimBody');
         const btnSearch = _el('pimSearchBtn');
@@ -966,32 +986,51 @@
             return `✅ ${qtd} imagem(ns) encontrada(s). Toque para selecionar.`;
         };
 
-        if (!forceRefresh && _searchCache.has(cacheKey)) {
+        if (!forceRefresh && !forceLive && _searchCache.has(cacheKey)) {
             const cached = _searchCache.get(cacheKey);
-            _state.candidates = cached.map((c) => ({ ...c, _broken: false }));
-            _renderGallery(_state.candidates);
+            const cachedImgs = Array.isArray(cached) ? cached : (cached.images || []);
+            const cachedCanEnrich = Array.isArray(cached) ? false : Boolean(cached.canEnrichLive);
+            _state.candidates = cachedImgs.map((c) => ({ ...c, _broken: false }));
+            _state.canEnrichLive = cachedCanEnrich;
+            _renderGallery(_state.candidates, cachedCanEnrich);
             _setStatus('ok', okMsg(_state.candidates.length));
             return;
         }
 
         const token = ++_state.searchToken;
+        const keepCurrentGallery = forceLive && _state.candidates.length > 0;
+        const prevSelectedIdx = _state.selectedCandidateIndex;
         if (btnSearch) btnSearch.disabled = true;
-        _state.candidates = [];
-        _state.selectedCandidateIndex = -1;
-        _updateSelectedBar();
 
-        const loadingText = onlyOlx
-            ? 'Buscando fotos reais na OLX...'
-            : handsOn
-                ? 'Buscando fotos reais (hands-on)...'
-                : 'Buscando imagens do produto...';
-        _setStatus('', `⏳ ${loadingText}`);
-        if (bodyEl) {
-            bodyEl.innerHTML = `<div class="pim-empty"><div class="pim-spinner"></div>${loadingText}</div>`;
+        const loadingText = forceLive
+            ? 'Buscando mais imagens ao vivo...'
+            : onlyOlx
+                ? 'Buscando fotos reais na OLX...'
+                : handsOn
+                    ? 'Buscando fotos reais (hands-on)...'
+                    : 'Buscando imagens do produto...';
+
+        if (keepCurrentGallery) {
+            const enrichBtn = _el('pimEnrichLiveBtn');
+            if (enrichBtn) {
+                enrichBtn.disabled = true;
+                enrichBtn.textContent = '⏳ Buscando mais ao vivo...';
+            }
+            _setStatus('', `⏳ ${loadingText}`);
+        } else {
+            _state.candidates = [];
+            _state.selectedCandidateIndex = -1;
+            _state.canEnrichLive = false;
+            _updateSelectedBar();
+            _setStatus('', `⏳ ${loadingText}`);
+            if (bodyEl) {
+                bodyEl.innerHTML = `<div class="pim-empty"><div class="pim-spinner"></div>${loadingText}</div>`;
+            }
         }
 
         try {
             const baseModel = _state.selectedColor === '__manual__' ? '' : (_state.aiBaseModel || '');
+            const activeColor = (_state.selectedColor && _state.selectedColor !== '__manual__') ? _state.selectedColor : '';
             const resp = await fetch(API_PRODUCT_IMAGES_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -999,6 +1038,8 @@
                     productName: q,
                     query: q,
                     baseModel,
+                    color: activeColor,
+                    forceLive: Boolean(forceLive),
                     includeBase64: false,
                     source: src,
                     onlyOlx,
@@ -1013,9 +1054,11 @@
             }
 
             const imgs = Array.isArray(data.images) ? data.images : [];
-            if (imgs.length > 0) _searchCache.set(cacheKey, imgs);
+            const canEnrichLive = Boolean(data.canEnrichLive);
+            if (imgs.length > 0) _searchCache.set(cacheKey, { images: imgs, canEnrichLive });
             _state.candidates = imgs.map((c) => ({ ...c, _broken: false }));
-            _renderGallery(_state.candidates);
+            _state.canEnrichLive = canEnrichLive;
+            _renderGallery(_state.candidates, canEnrichLive, keepCurrentGallery ? prevSelectedIdx : 0);
             if (imgs.length > 0) {
                 _setStatus('ok', okMsg(imgs.length));
             } else {
@@ -1023,11 +1066,20 @@
             }
         } catch (err) {
             if (token !== _state.searchToken) return;
-            const term = _buildGoogleTerm(q, src);
-            if (bodyEl) {
-                bodyEl.innerHTML = `<div class="pim-empty">❌ ${_escHtml(err.message || 'Falha ao buscar imagens.')}<br><br><a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(term)}" target="_blank" rel="noopener noreferrer">Abrir no Google Imagens ↗</a></div>`;
+            if (keepCurrentGallery) {
+                const enrichBtn = _el('pimEnrichLiveBtn');
+                if (enrichBtn) {
+                    enrichBtn.disabled = false;
+                    enrichBtn.textContent = '+ Buscar mais ao vivo';
+                }
+                _setStatus('warn', `⚠️ ${_escHtml(err.message || 'Não foi possível buscar mais opções agora.')}`);
+            } else {
+                const term = _buildGoogleTerm(q, src);
+                if (bodyEl) {
+                    bodyEl.innerHTML = `<div class="pim-empty">❌ ${_escHtml(err.message || 'Falha ao buscar imagens.')}<br><br><a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(term)}" target="_blank" rel="noopener noreferrer">Abrir no Google Imagens ↗</a></div>`;
+                }
+                _setStatus('err', `❌ ${_escHtml(err.message || 'Erro ao buscar imagens.')}`);
             }
-            _setStatus('err', `❌ ${_escHtml(err.message || 'Erro ao buscar imagens.')}`);
         } finally {
             if (btnSearch) btnSearch.disabled = false;
         }

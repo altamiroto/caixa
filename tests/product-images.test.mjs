@@ -1,0 +1,383 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+import handler from "../api/product-images.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CAIXA_ROOT = path.resolve(__dirname, "..");
+
+function createMockRes() {
+  const headers = {};
+  let statusCode = 200;
+  let body = null;
+  let ended = false;
+  return {
+    setHeader(k, v) {
+      headers[String(k).toLowerCase()] = v;
+    },
+    status(code) {
+      statusCode = code;
+      return this;
+    },
+    json(payload) {
+      body = payload;
+      ended = true;
+      return this;
+    },
+    send(payload) {
+      body = payload;
+      ended = true;
+      return this;
+    },
+    end() {
+      ended = true;
+      return this;
+    },
+    get result() {
+      return { statusCode, headers, body, ended };
+    },
+  };
+}
+
+function makeCatalogItems(count, prefix = "https://catalog.example.com/catalog/files/prod") {
+  return Array.from({ length: count }, (_, i) => ({
+    id: i + 1,
+    url: `${prefix}/img_${i + 1}.webp`,
+    width: 1000,
+    height: 1000,
+    mimeType: "image/webp",
+    mediaType: "image",
+    isPrimary: i === 0,
+    originType: i === 0 ? "own_store" : "google_browser",
+  }));
+}
+
+function makeLivePreview(urls) {
+  return {
+    title: "Resultado ao vivo",
+    provider: "searxng",
+    latencyMs: 420,
+    images: urls.map((url) => ({
+      url,
+      width: 800,
+      height: 800,
+      role: "searxng-image",
+      type: "image/jpeg",
+    })),
+  };
+}
+
+async function withMockEnvAndFetch(envPatch, fetchImpl, fn) {
+  const origEnv = { ...process.env };
+  const origFetch = globalThis.fetch;
+  try {
+    for (const [k, v] of Object.entries(envPatch)) {
+      if (v === undefined || v === null) delete process.env[k];
+      else process.env[k] = String(v);
+    }
+    globalThis.fetch = fetchImpl;
+    return await fn();
+  } finally {
+    globalThis.fetch = origFetch;
+    for (const k of Object.keys(envPatch)) {
+      if (Object.prototype.hasOwnProperty.call(origEnv, k)) process.env[k] = origEnv[k];
+      else delete process.env[k];
+    }
+  }
+}
+
+test("Fase 3: Sem CATALOG_API_URL funciona 100% no Plano B (api-ponte) como antes", async () => {
+  let liveCalls = 0;
+  await withMockEnvAndFetch(
+    {
+      CATALOG_API_URL: undefined,
+      CATALOG_TOKEN: undefined,
+      APIPONTVPSORC_URL: "https://ponte.example.com",
+      APIPONTVPSORC_ACESS: "tok_ponte",
+    },
+    async (url) => {
+      assert.equal(String(url), "https://ponte.example.com/preview");
+      liveCalls += 1;
+      return new Response(
+        JSON.stringify(makeLivePreview(["https://cdn.example.com/live1.jpg", "https://cdn.example.com/live2.jpg"])),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    },
+    async () => {
+      const res = createMockRes();
+      await handler({ method: "POST", body: { query: "Xiaomi Redmi Note 17", source: "all" } }, res);
+      assert.equal(res.result.statusCode, 200);
+      assert.equal(liveCalls, 1);
+      assert.equal(res.result.body.ok, true);
+      assert.equal(res.result.body.totalFound, 2);
+      assert.equal(res.result.body.canEnrichLive, false);
+      assert.equal(res.result.body.provider, "searxng");
+    }
+  );
+});
+
+test("Fase 3: Plano A com >= 6 fotos responde instantâneo (0 chamadas ao api-ponte) + canEnrichLive=true", async () => {
+  let catalogCalls = 0;
+  let liveCalls = 0;
+
+  await withMockEnvAndFetch(
+    {
+      CATALOG_API_URL: "https://catalogo.example.com",
+      CATALOG_TOKEN: "tok_cat_seguro",
+      APIPONTVPSORC_URL: "https://ponte.example.com",
+      APIPONTVPSORC_ACESS: "tok_ponte",
+    },
+    async (url, opts) => {
+      if (String(url).startsWith("https://catalogo.example.com/api/catalog/query")) {
+        catalogCalls += 1;
+        assert.equal(opts.headers.Authorization, "Bearer tok_cat_seguro");
+        const sent = JSON.parse(opts.body);
+        assert.equal(sent.query, "Xiaomi Redmi Note 17");
+        assert.equal(sent.color, "Preto");
+        assert.equal(sent.source, "all");
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            found: true,
+            product: { display_name: "Xiaomi Redmi Note 17" },
+            variantCount: 6,
+            minRequired: 6,
+            needsEnrichment: false,
+            items: makeCatalogItems(6),
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      liveCalls += 1;
+      throw new Error("Não deveria chamar api-ponte quando Plano A já tem >= 6 fotos!");
+    },
+    async () => {
+      const res = createMockRes();
+      await handler(
+        {
+          method: "POST",
+          body: {
+            query: "Xiaomi Redmi Note 17 Preto",
+            baseModel: "Xiaomi Redmi Note 17",
+            color: "Preto",
+            source: "all",
+          },
+        },
+        res
+      );
+      assert.equal(res.result.statusCode, 200);
+      assert.equal(catalogCalls, 1);
+      assert.equal(liveCalls, 0);
+      assert.equal(res.result.body.ok, true);
+      assert.equal(res.result.body.provider, "catalog");
+      assert.equal(res.result.body.totalFound, 6);
+      assert.equal(res.result.body.catalogCount, 6);
+      assert.equal(res.result.body.liveCount, 0);
+      assert.equal(res.result.body.canEnrichLive, true);
+      assert.equal(res.result.body.images[0].domain, "loja");
+      assert.equal(res.result.body.images[1].domain, "catálogo");
+    }
+  );
+});
+
+test("Fase 3: Plano A com < 6 fotos mescla automaticamente Plano A no topo + Plano B embaixo deduplicado", async () => {
+  await withMockEnvAndFetch(
+    {
+      CATALOG_API_URL: "https://catalogo.example.com",
+      CATALOG_TOKEN: "tok_cat",
+      APIPONTVPSORC_URL: "https://ponte.example.com",
+      APIPONTVPSORC_ACESS: "tok_ponte",
+    },
+    async (url) => {
+      if (String(url).includes("/api/catalog/query")) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            found: true,
+            product: { display_name: "Fone Agold FN-BX3" },
+            variantCount: 3,
+            minRequired: 6,
+            needsEnrichment: true,
+            items: makeCatalogItems(3, "https://catalogo.example.com/catalog/files/fn-bx3"),
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify(
+          makeLivePreview([
+            "https://catalogo.example.com/catalog/files/fn-bx3/img_1.webp", // duplicada -> não deve repetir
+            "https://loja-externa.example.com/live-1.jpg",
+            "https://loja-externa.example.com/live-2.jpg",
+          ])
+        ),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    },
+    async () => {
+      const res = createMockRes();
+      await handler({ method: "POST", body: { query: "Fone Agold FN-BX3", source: "all" } }, res);
+      assert.equal(res.result.statusCode, 200);
+      assert.equal(res.result.body.provider, "catalog+api-ponte");
+      assert.equal(res.result.body.totalFound, 5);
+      assert.equal(res.result.body.catalogCount, 3);
+      assert.equal(res.result.body.liveCount, 2);
+      assert.equal(res.result.body.canEnrichLive, false);
+      // Plano A obrigatoriamente no topo (índices 0, 1, 2) e Plano B embaixo (índices 3, 4)
+      assert.match(res.result.body.images[0].url, /catalogo\.example\.com/);
+      assert.match(res.result.body.images[2].url, /catalogo\.example\.com/);
+      assert.match(res.result.body.images[3].url, /loja-externa\.example\.com/);
+    }
+  );
+});
+
+test("Fase 3: Botão '+ Buscar mais ao vivo' (forceLive=true) enriquece abaixo mesmo quando Plano A tem >= 6 fotos", async () => {
+  let liveCalls = 0;
+  await withMockEnvAndFetch(
+    {
+      CATALOG_API_URL: "https://catalogo.example.com",
+      CATALOG_TOKEN: "tok_cat",
+      APIPONTVPSORC_URL: "https://ponte.example.com",
+      APIPONTVPSORC_ACESS: "tok_ponte",
+    },
+    async (url) => {
+      if (String(url).includes("/api/catalog/query")) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            found: true,
+            variantCount: 6,
+            minRequired: 6,
+            needsEnrichment: false,
+            items: makeCatalogItems(6),
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      liveCalls += 1;
+      return new Response(
+        JSON.stringify(makeLivePreview(["https://live.example.com/extra1.jpg", "https://live.example.com/extra2.jpg"])),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    },
+    async () => {
+      const res = createMockRes();
+      await handler(
+        { method: "POST", body: { query: "Samsung Tab S10 Lite", source: "all", forceLive: true } },
+        res
+      );
+      assert.equal(res.result.statusCode, 200);
+      assert.equal(liveCalls, 1);
+      assert.equal(res.result.body.totalFound, 8);
+      assert.equal(res.result.body.catalogCount, 6);
+      assert.equal(res.result.body.liveCount, 2);
+      assert.equal(res.result.body.canEnrichLive, false);
+      assert.equal(res.result.body.images[6].url, "https://live.example.com/extra1.jpg");
+    }
+  );
+});
+
+test("Fase 3: Resiliência bidirecional — falha do Plano A cai pro Plano B e falha do Plano B preserva Plano A", async () => {
+  // Cenário A: Plano A indisponível -> Plano B responde normalmente
+  await withMockEnvAndFetch(
+    {
+      CATALOG_API_URL: "https://catalogo-off.example.com",
+      CATALOG_TOKEN: "tok_cat",
+      APIPONTVPSORC_URL: "https://ponte.example.com",
+      APIPONTVPSORC_ACESS: "tok_ponte",
+    },
+    async (url) => {
+      if (String(url).includes("catalogo-off")) throw new Error("ECONNREFUSED");
+      return new Response(
+        JSON.stringify(makeLivePreview(["https://live.example.com/ok1.jpg"])),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    },
+    async () => {
+      const res = createMockRes();
+      await handler({ method: "POST", body: { query: "iPhone 17", source: "all" } }, res);
+      assert.equal(res.result.statusCode, 200);
+      assert.equal(res.result.body.ok, true);
+      assert.equal(res.result.body.images[0].url, "https://live.example.com/ok1.jpg");
+    }
+  );
+
+  // Cenário B: Plano B retorna 503 mas Plano A tinha 3 fotos -> entrega HTTP 200 com as 3 do Plano A!
+  await withMockEnvAndFetch(
+    {
+      CATALOG_API_URL: "https://catalogo.example.com",
+      CATALOG_TOKEN: "tok_cat",
+      APIPONTVPSORC_URL: "https://ponte-off.example.com",
+      APIPONTVPSORC_ACESS: "tok_ponte",
+    },
+    async (url) => {
+      if (String(url).includes("/api/catalog/query")) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            found: true,
+            variantCount: 3,
+            minRequired: 6,
+            needsEnrichment: true,
+            items: makeCatalogItems(3),
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({ error: "Busy" }), { status: 503 });
+    },
+    async () => {
+      const res = createMockRes();
+      await handler({ method: "POST", body: { query: "iPhone 17", source: "all" } }, res);
+      assert.equal(res.result.statusCode, 200);
+      assert.equal(res.result.body.ok, true);
+      assert.equal(res.result.body.totalFound, 3);
+      assert.equal(res.result.body.provider, "catalog");
+    }
+  );
+});
+
+test("Fase 3: GET ?health=1 reporta catálogo + api-ponte e sintaxe JS dos modais (shared + index.html) é válida", async () => {
+  await withMockEnvAndFetch(
+    {
+      CATALOG_API_URL: "https://catalogo.example.com",
+      CATALOG_TOKEN: "tok_cat",
+      APIPONTVPSORC_URL: "https://ponte.example.com",
+      APIPONTVPSORC_ACESS: "tok_ponte",
+    },
+    async (url) => {
+      if (String(url).includes("catalogo.example.com/health")) {
+        return new Response(JSON.stringify({ ok: true, service: "catalogo-imagens" }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ status: "ok" }), { status: 200 });
+    },
+    async () => {
+      const res = createMockRes();
+      await handler({ method: "GET", query: { health: "1" } }, res);
+      assert.equal(res.result.statusCode, 200);
+      assert.equal(res.result.body.ok, true);
+      assert.equal(res.result.body.catalog.configured, true);
+      assert.equal(res.result.body.catalog.ok, true);
+    }
+  );
+
+  // Valida sintaxe JS de shared/product-image-modal.js
+  const modalJs = await fs.readFile(path.join(CAIXA_ROOT, "shared", "product-image-modal.js"), "utf8");
+  assert.doesNotThrow(() => new vm.Script(modalJs, { filename: "shared/product-image-modal.js" }));
+  assert.match(modalJs, /pimEnrichLiveBtn/);
+  assert.match(modalJs, /forceLive/);
+
+  // Valida sintaxe JS de todos os blocos <script> inline de index.html
+  const indexHtml = await fs.readFile(path.join(CAIXA_ROOT, "index.html"), "utf8");
+  const scripts = [...indexHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scripts.length > 0, "index.html deve conter scripts inline");
+  for (let i = 0; i < scripts.length; i++) {
+    const code = scripts[i][1];
+    assert.doesNotThrow(() => new vm.Script(code, { filename: `index.html#script-${i + 1}` }));
+  }
+  assert.match(indexHtml, /imgModalEnrichLiveBtn/);
+  assert.match(indexHtml, /forceLive/);
+});
