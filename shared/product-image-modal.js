@@ -121,6 +121,20 @@
         return ok;
     }
 
+
+    const _ICON = {
+        search: '<svg class="pim-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+        external: '<svg class="pim-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>',
+        grid: '<svg class="pim-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
+        tag: '<svg class="pim-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg>',
+        hand: '<svg class="pim-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11.5v-7a1.5 1.5 0 0 1 3 0v7"/><path d="M14 11.5V6a1.5 1.5 0 0 1 3 0v7.5"/><path d="M8 13.5 6.4 11.9a1.6 1.6 0 0 0-2.3 2.2L8 19c1.2 1.3 2.6 2 4.5 2h1A5.5 5.5 0 0 0 19 15.5V9"/></svg>',
+        frame: '<svg class="pim-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><rect x="7.5" y="7.5" width="9" height="9" rx="1.5"/></svg>',
+        copy: '<svg class="pim-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
+        save: '<svg class="pim-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>',
+        share: '<svg class="pim-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg>',
+        close: '<svg class="pim-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    };
+
     function _el(id) {
         return document.getElementById(id);
     }
@@ -133,6 +147,13 @@
     }
 
     function _injectAssets() {
+        if (!_el('pim-fonts')) {
+            const link = document.createElement('link');
+            link.id = 'pim-fonts';
+            link.rel = 'stylesheet';
+            link.href = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap';
+            document.head.appendChild(link);
+        }
         if (!_el('pim-styles')) {
             const style = document.createElement('style');
             style.id = 'pim-styles';
@@ -424,6 +445,98 @@
                     .pim-modal { overflow-y: auto; -webkit-overflow-scrolling: touch; }
                     .pim-body { flex: 0 0 auto; min-height: 110px; max-height: 46dvh; }
                 }
+                /* ── Tema moderno (camada final: só aparência, sem mudar comportamento) ── */
+                .pim-overlay {
+                    --pim-bg: #ffffff; --pim-bg-alt: #F4F6F9; --pim-text: #141A22; --pim-muted: #5A6474;
+                    --pim-border: #DDE2EA; --pim-green: #1F8A4C; --pim-blue: #0E7C86; --pim-orange: #B4651A; --pim-red: #C8372D;
+                    --pim-gel-soft: #E3F3F4; --pim-gel-ink: #0A5F67;
+                    background: rgba(20, 26, 34, 0.55);
+                    font-family: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+                }
+                .pim-ico { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+                .pim-modal { background: var(--pim-bg); border: 1px solid var(--pim-border); border-radius: 20px; box-shadow: 0 30px 80px -24px rgba(20,26,34,0.55); }
+                .pim-header { padding: 16px 18px 12px; border-bottom: none; }
+                .pim-title { font-family: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif; font-size: 1.12rem; font-weight: 700; letter-spacing: -0.015em; }
+                .pim-subtitle { font-size: 0.8rem; margin-top: 3px; }
+                .pim-close { background: transparent; border: 1px solid var(--pim-border); border-radius: 10px; color: var(--pim-muted); }
+                .pim-close:hover { border-color: var(--pim-text); color: var(--pim-text); background: var(--pim-bg-alt); }
+                .pim-search { padding: 4px 18px 12px; border-bottom: none; gap: 8px; }
+                .pim-search input {
+                    border: 1px solid var(--pim-border) !important; border-radius: 12px !important; background: var(--pim-bg-alt) !important;
+                    padding: 10px 14px !important; transition: border-color .15s, box-shadow .15s, background .15s;
+                }
+                .pim-search input:focus { border-color: var(--pim-blue) !important; background: #fff !important; box-shadow: 0 0 0 3px rgba(14,124,134,0.16); }
+                .pim-search-btn {
+                    background: var(--pim-text) !important; border-radius: 12px !important; padding: 10px 16px !important;
+                    display: inline-flex; align-items: center; gap: 6px;
+                }
+                .pim-search-btn:hover { background: #2A323D !important; }
+                .pim-google-link {
+                    display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--pim-border);
+                    border-radius: 12px; padding: 9px 12px; color: var(--pim-text);
+                }
+                .pim-google-link:hover { border-color: var(--pim-text); color: var(--pim-text); background: var(--pim-bg-alt); }
+                .pim-filter-row { padding: 0 18px 10px; border-bottom: none; gap: 6px; }
+                .pim-src-btn {
+                    border: 1px solid var(--pim-border) !important; background: #fff !important; color: var(--pim-muted) !important;
+                    padding: 6px 12px !important; font-weight: 600;
+                }
+                .pim-src-btn:hover { color: var(--pim-text) !important; border-color: #B9C2CF !important; }
+                .pim-src-btn.ativo, .pim-src-btn.ativo-olx, .pim-src-btn.ativo-real {
+                    background: var(--pim-text) !important; border-color: var(--pim-text) !important; color: #fff !important;
+                }
+                .pim-filter-hint { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-size: 0.68rem; letter-spacing: 0.02em; }
+                .pim-color-row { padding: 0 18px 12px; border-bottom: 1px solid var(--pim-border); background: var(--pim-bg); gap: 6px; }
+                .pim-color-lbl { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-weight: 500; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; margin-right: 2px; }
+                .pim-color-btn { border: 1px solid var(--pim-border) !important; background: #fff !important; color: var(--pim-text) !important; padding: 4px 11px !important; }
+                .pim-color-btn.ativo { background: var(--pim-gel-soft) !important; border-color: var(--pim-blue) !important; color: var(--pim-gel-ink) !important; }
+                .pim-color-count { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; opacity: 0.7; }
+                .pim-body { background: var(--pim-bg-alt); padding: 14px 16px; }
+                .pim-grid { gap: 12px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+                .pim-tile {
+                    border: 1px solid var(--pim-border); border-radius: 14px; background: #fff;
+                    box-shadow: 0 1px 2px rgba(20,26,34,0.05);
+                }
+                .pim-tile:hover { border-color: #B9C2CF; box-shadow: 0 10px 24px -14px rgba(20,26,34,0.35); }
+                .pim-tile.selected { border-color: var(--pim-blue); box-shadow: 0 0 0 3px rgba(14,124,134,0.22); }
+                .pim-thumb-wrap { height: 132px; margin: 6px 6px 0; width: auto; border-radius: 10px; background: #fff; }
+                .pim-tile-check { background: var(--pim-blue); top: 9px; right: 9px; }
+                .pim-tile-meta { border-top: none; padding: 6px 10px 8px; font-size: 0.68rem; }
+                .pim-tile-dims { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-weight: 500; }
+                .pim-enrich-btn { border: 1px dashed var(--pim-blue) !important; background: #fff !important; color: var(--pim-gel-ink) !important; }
+                .pim-enrich-btn:hover:not(:disabled) { background: var(--pim-gel-soft) !important; }
+                .pim-spinner { border-color: var(--pim-border); border-top-color: var(--pim-blue); }
+                .pim-footer { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); gap: 9px; }
+                .pim-studio-box { border: 1px solid var(--pim-border); border-radius: 12px; background: #fff; }
+                .pim-studio-toggle { font-weight: 600; }
+                .pim-studio-toggle input[type="checkbox"], .pim-caption-opt input[type="checkbox"] { accent-color: var(--pim-blue); }
+                .pim-studio-toggle .pim-ico { color: var(--pim-muted); }
+                .pim-studio-badge { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-weight: 500; }
+                .pim-studio-drawer-btn { border: 1px solid var(--pim-border) !important; background: #fff !important; color: var(--pim-text) !important; }
+                .pim-studio-frame-btn { border: 1px solid var(--pim-border) !important; color: var(--pim-text) !important; }
+                .pim-studio-frame-btn.ativo { background: var(--pim-gel-soft) !important; border-color: var(--pim-blue) !important; color: var(--pim-gel-ink) !important; }
+                .pim-sel-preview img { border: 1px solid var(--pim-border); border-radius: 10px; }
+                .pim-btn { border-radius: 12px !important; font-weight: 600; transition: background .15s, box-shadow .15s, transform .08s; }
+                .pim-btn:not(:disabled):active { transform: translateY(1px); }
+                .pim-btn-copy { background: var(--pim-blue) !important; }
+                .pim-btn-copy:not(:disabled):hover { background: var(--pim-gel-ink) !important; }
+                .pim-btn-save { background: #fff !important; color: var(--pim-text) !important; border: 1px solid var(--pim-border) !important; }
+                .pim-btn-save:not(:disabled):hover { border-color: var(--pim-text) !important; }
+                .pim-btn-share { background: var(--pim-text) !important; }
+                .pim-btn-share:not(:disabled):hover { background: #2A323D !important; }
+                .pim-caption-opt { font-weight: 500; }
+                .pim-status.warn { color: #9A5B12; }
+                .pim-overlay :focus-visible { outline: 2px solid var(--pim-blue); outline-offset: 2px; }
+                @media (max-width: 600px) {
+                    .pim-header { padding: 12px 12px 8px; }
+                    .pim-search, .pim-filter-row, .pim-color-row { padding-left: 12px; padding-right: 12px; }
+                    .pim-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+                    .pim-thumb-wrap { height: 104px; }
+                }
+                @media (prefers-reduced-motion: reduce) {
+                    .pim-modal { animation: none; }
+                    .pim-overlay * { transition: none !important; }
+                }
             `;
             document.head.appendChild(style);
         }
@@ -439,21 +552,21 @@
                 <div class="pim-modal" id="pimModal">
                     <div class="pim-header">
                         <div class="pim-title-wrap">
-                            <div class="pim-title" id="pimTitle">🖼️ Imagens do Produto</div>
+                            <div class="pim-title" id="pimTitle">Fotos do produto</div>
                             <div class="pim-subtitle" id="pimSubtitle">Busca inteligente com IA</div>
                         </div>
-                        <button type="button" class="pim-close" id="pimCloseBtn" title="Fechar (Esc)" aria-label="Fechar">✕</button>
+                        <button type="button" class="pim-close" id="pimCloseBtn" title="Fechar (Esc)" aria-label="Fechar">${_ICON.close}</button>
                     </div>
                     <div class="pim-tabs" id="pimTabs"></div>
                     <div class="pim-search">
                         <input type="text" id="pimQuery" placeholder="Digite o nome do produto para buscar...">
-                        <button type="button" class="pim-search-btn" id="pimSearchBtn" title="Buscar imagens" aria-label="Buscar imagens">🔎<span class="pim-search-txt"> Buscar</span></button>
-                        <a class="pim-google-link" id="pimGoogleLink" href="https://www.google.com/search?tbm=isch" target="_blank" rel="noopener noreferrer" title="Abrir pesquisa no Google Imagens">🔍 Google</a>
+                        <button type="button" class="pim-search-btn" id="pimSearchBtn" title="Buscar imagens" aria-label="Buscar imagens">${_ICON.search}<span class="pim-search-txt">Buscar</span></button>
+                        <a class="pim-google-link" id="pimGoogleLink" href="https://www.google.com/search?tbm=isch" target="_blank" rel="noopener noreferrer" title="Abrir pesquisa no Google Imagens">Google ${_ICON.external}</a>
                     </div>
                     <div class="pim-filter-row" id="pimFilterRow">
-                        <button type="button" class="pim-src-btn ativo" data-src="all" title="Busca geral de imagens">🌐 Geral</button>
-                        <button type="button" class="pim-src-btn" data-src="olx" title="Fotos reais de anúncios na OLX">📷 OLX (Reais)</button>
-                        <button type="button" class="pim-src-btn" data-src="real" title="Fotos reais do produto na mão (hands-on)">✋ Hands-on</button>
+                        <button type="button" class="pim-src-btn ativo" data-src="all" title="Busca geral de imagens">${_ICON.grid} Geral</button>
+                        <button type="button" class="pim-src-btn" data-src="olx" title="Fotos reais de anúncios na OLX">${_ICON.tag} OLX</button>
+                        <button type="button" class="pim-src-btn" data-src="real" title="Fotos reais do produto na mão (hands-on)">${_ICON.hand} Na mão</button>
                         <span class="pim-filter-hint" id="pimFilterHint">Todas as fontes</span>
                     </div>
                     <div class="pim-color-row" id="pimColorRow"></div>
@@ -465,19 +578,19 @@
                             <div class="pim-studio-top">
                                 <label class="pim-studio-toggle" title="Encaixa a imagem em 800×800 completando o fundo com os pixels da foto">
                                     <input type="checkbox" id="pimStudioEnabled">
-                                    <span>🎨 Montagem<span class="pim-studio-size-txt"> 800×800</span></span>
+                                    ${_ICON.frame}<span>Montagem<span class="pim-studio-size-txt"> 800×800</span></span>
                                 </label>
                                 <div class="pim-studio-top-right">
                                     <span class="pim-studio-badge" id="pimStudioBadge">Opcional</span>
-                                    <button type="button" class="pim-studio-drawer-btn" id="pimStudioDrawerBtn" style="display:none;">⚙️ Ajustar ▾</button>
+                                    <button type="button" class="pim-studio-drawer-btn" id="pimStudioDrawerBtn" style="display:none;">Ajustar ▾</button>
                                 </div>
                             </div>
                             <div class="pim-studio-panel" id="pimStudioPanel">
                                 <div class="pim-studio-frames" id="pimStudioFrames">
-                                    <button type="button" class="pim-studio-frame-btn ativo" data-frame="curvo" title="Quadrado centralizado com bordas curvas e leve sombra inclinada">✨ Curvo</button>
-                                    <button type="button" class="pim-studio-frame-btn" data-frame="preta" title="Borda grossa preta destacando o produto">⬛ Preta</button>
-                                    <button type="button" class="pim-studio-frame-btn" data-frame="polaroid" title="Estilo foto Instagram parecendo Polaroid">📸 Polaroid</button>
-                                    <button type="button" class="pim-studio-frame-btn" data-frame="padrao" title="Preenchimento 800×800 completado com os pixels da foto">🎯 Padrão</button>
+                                    <button type="button" class="pim-studio-frame-btn ativo" data-frame="curvo" title="Quadrado centralizado com bordas curvas e leve sombra inclinada">Curvo</button>
+                                    <button type="button" class="pim-studio-frame-btn" data-frame="preta" title="Borda grossa preta destacando o produto">Preta</button>
+                                    <button type="button" class="pim-studio-frame-btn" data-frame="polaroid" title="Estilo foto Instagram parecendo Polaroid">Polaroid</button>
+                                    <button type="button" class="pim-studio-frame-btn" data-frame="padrao" title="Preenchimento 800×800 completado com os pixels da foto">Padrão</button>
                                 </div>
                             </div>
                         </div>
@@ -490,14 +603,14 @@
                                 </div>
                             </div>
                             <div class="pim-actions">
-                                <button type="button" class="pim-btn pim-btn-copy" id="pimBtnCopy" disabled>📋 Copiar</button>
-                                <button type="button" class="pim-btn pim-btn-save" id="pimBtnSave" disabled>💾 Salvar</button>
-                                <button type="button" class="pim-btn pim-btn-share" id="pimBtnShare" style="display:none;" disabled>📤 Compartilhar</button>
+                                <button type="button" class="pim-btn pim-btn-copy" id="pimBtnCopy" disabled>${_ICON.copy} Copiar</button>
+                                <button type="button" class="pim-btn pim-btn-save" id="pimBtnSave" disabled>${_ICON.save} Salvar</button>
+                                <button type="button" class="pim-btn pim-btn-share" id="pimBtnShare" style="display:none;" disabled>${_ICON.share} Compartilhar</button>
                             </div>
                         </div>
                         <label class="pim-caption-opt" id="pimCaptionWrap" style="display:none;">
                             <input type="checkbox" id="pimIncludeCaption" checked>
-                            <span>📝 Enviar com texto do produto na legenda</span>
+                            <span>Enviar com o nome do produto na legenda</span>
                         </label>
                         <div class="pim-status" id="pimStatus"></div>
                     </div>
@@ -645,7 +758,7 @@
         }
         const sel = _state.selectedColor;
         row.innerHTML = [
-            `<span class="pim-color-lbl">🎨 Cor:</span>`,
+            `<span class="pim-color-lbl">Cor</span>`,
             `<button type="button" class="pim-color-btn${sel === '' ? ' ativo' : ''}" data-color="">Todas</button>`,
             ...colors.map((c) => {
                 const active = sel === c ? ' ativo' : '';
@@ -943,7 +1056,7 @@
         if (panel) panel.classList.toggle('open', enabled && _drawerOpen);
         if (drawerBtn) {
             drawerBtn.style.display = enabled ? 'inline-flex' : 'none';
-            drawerBtn.textContent = _drawerOpen ? 'Ocultar ▴' : '⚙️ Ajustar ▾';
+            drawerBtn.textContent = _drawerOpen ? 'Ocultar ▴' : 'Ajustar ▾';
         }
         if (badge) {
             badge.textContent = enabled ? (FRAME_LABELS[_studioCfg.frame] || 'Curvo') : 'Opcional';

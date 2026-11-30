@@ -77,6 +77,11 @@ export default async function handler(req, res) {
     }
 
     const dados = await resposta.json();
+    // Categorias quase nunca mudam: a CDN da Vercel guarda por 5 min e serve a cópia anterior
+    // enquanto atualiza (evita esperar a função "fria" e a API da loja a cada abertura da página).
+    if (rota === 'grupos_produtos') {
+      res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=86400');
+    }
     return res.status(200).json(dados);
   } catch (error) {
     return res.status(500).json({

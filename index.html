@@ -1010,7 +1010,63 @@
             .img-modal { overflow-y: auto; -webkit-overflow-scrolling: touch; }
             .img-modal-body { flex: 0 0 auto; min-height: 110px; max-height: 46dvh; }
         }
+        /* ── Modal de fotos: tema moderno (claro e escuro), só aparência ── */
+        .img-modal-overlay {
+            --im-bg: #ffffff; --im-alt: #F4F6F9; --im-ink: #141A22; --im-muted: #5A6474; --im-line: #DDE2EA;
+            --im-gel: #0E7C86; --im-gel-soft: #E3F3F4; --im-gel-ink: #0A5F67; --im-btn-ink: #141A22; --im-btn-ink-txt: #ffffff;
+            background: rgba(20, 26, 34, 0.55);
+            font-family: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+        }
+        [data-theme="dark"] .img-modal-overlay {
+            --im-bg: #1B2028; --im-alt: #141820; --im-ink: #EEF1F5; --im-muted: #A3ACB9; --im-line: #2F3743;
+            --im-gel: #3FB5BE; --im-gel-soft: rgba(63,181,190,0.14); --im-gel-ink: #7FD6DC; --im-btn-ink: #EEF1F5; --im-btn-ink-txt: #141A22;
+            background: rgba(0, 0, 0, 0.62);
+        }
+        .im-ico { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+        .img-modal { background: var(--im-bg); color: var(--im-ink); border: 1px solid var(--im-line); border-radius: 20px; box-shadow: 0 30px 80px -24px rgba(0,0,0,0.55); }
+        .img-modal-header { background: var(--im-bg); border-bottom: none; padding: 16px 18px 12px; }
+        .img-modal-title { font-family: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif; font-size: 1.12rem; font-weight: 700; letter-spacing: -0.015em; color: var(--im-ink); }
+        .img-modal-subtitle { color: var(--im-muted); }
+        .img-modal-close { background: transparent; border: 1px solid var(--im-line); color: var(--im-muted); border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; }
+        .img-modal-close:hover { border-color: var(--im-ink); color: var(--im-ink); }
+        .img-modal-tabs { background: var(--im-bg); border-bottom: 1px solid var(--im-line); }
+        .img-modal-tab { background: var(--im-bg); border: 1px solid var(--im-line); color: var(--im-muted); }
+        .img-modal-tab.active { background: var(--im-btn-ink); border-color: var(--im-btn-ink); color: var(--im-btn-ink-txt); }
+        .img-modal-search { background: var(--im-bg); border-bottom: none; padding: 4px 18px 12px; gap: 8px; }
+        .img-modal-search input { border: 1px solid var(--im-line) !important; border-radius: 12px !important; background: var(--im-alt) !important; color: var(--im-ink) !important; }
+        .img-modal-search input:focus { border-color: var(--im-gel) !important; box-shadow: 0 0 0 3px rgba(14,124,134,0.18); }
+        .img-modal-search-btn { background: var(--im-btn-ink) !important; color: var(--im-btn-ink-txt) !important; border-radius: 12px !important; display: inline-flex; align-items: center; gap: 6px; }
+        .img-modal-google-link { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--im-line); border-radius: 12px; color: var(--im-ink); background: var(--im-bg); }
+        .img-modal-google-link:hover { border-color: var(--im-ink); color: var(--im-ink); }
+        .img-modal-filter-row { background: var(--im-bg); border-bottom: none; padding: 0 18px 10px; }
+        .img-modal-src-btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--im-line) !important; background: var(--im-bg) !important; color: var(--im-muted) !important; }
+        .img-modal-src-btn.ativo, .img-modal-src-btn.ativo-olx, .img-modal-src-btn.ativo-real { background: var(--im-btn-ink) !important; border-color: var(--im-btn-ink) !important; color: var(--im-btn-ink-txt) !important; }
+        .img-modal-filter-hint { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-size: 0.68rem; color: var(--im-muted); }
+        .img-modal-color-row { background: var(--im-bg); border-bottom: 1px solid var(--im-line); padding: 0 18px 12px; }
+        .img-modal-color-lbl { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-weight: 500; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--im-muted); }
+        .img-modal-color-btn { border: 1px solid var(--im-line); background: var(--im-bg); color: var(--im-ink); }
+        .img-modal-color-btn.ativo { background: var(--im-gel-soft); border-color: var(--im-gel); color: var(--im-gel-ink); }
+        .img-modal-body { background: var(--im-alt); }
+        .img-modal-tile { border: 1px solid var(--im-line); border-radius: 14px; background: var(--im-bg); }
+        .img-modal-tile:hover { border-color: var(--im-muted); }
+        .img-modal-tile.selected { border-color: var(--im-gel); box-shadow: 0 0 0 3px rgba(14,124,134,0.24); }
+        .img-modal-thumb-wrap { margin: 6px 6px 0; width: auto; border-radius: 10px; background: #fff; }
+        .img-modal-tile-check { background: var(--im-gel); }
+        .img-modal-tile-meta { border-top: none; color: var(--im-muted); }
+        .img-modal-tile-dims { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-weight: 500; }
+        .img-modal-enrich-btn { border: 1px dashed var(--im-gel) !important; background: var(--im-bg) !important; color: var(--im-gel-ink) !important; }
+        .img-modal-footer { background: var(--im-bg); border-top: 1px solid var(--im-line); }
+        .img-studio-box { background: var(--im-bg); border: 1px solid var(--im-line); border-radius: 12px; }
+        .img-studio-toggle-chip { display: inline-flex; align-items: center; gap: 7px; color: var(--im-ink); }
+        .img-studio-badge { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-weight: 500; }
+        .img-studio-frame-btn.ativo, .img-studio-pos-btn.ativo { background: var(--im-gel-soft); border-color: var(--im-gel); color: var(--im-gel-ink); }
+        .img-modal-btn { border-radius: 12px; font-weight: 600; }
+        .img-modal-btn-copy { background: var(--im-gel); color: #fff; }
+        .img-modal-btn-save { background: var(--im-bg); color: var(--im-ink); border: 1px solid var(--im-line); }
+        .img-modal-btn-share { background: var(--im-btn-ink); color: var(--im-btn-ink-txt); }
+        .img-modal-overlay :focus-visible { outline: 2px solid var(--im-gel); outline-offset: 2px; }
     </style>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
 </head>
 <body>
     <div class="auth-wall" id="authWall" style="display:none;">
@@ -1531,23 +1587,23 @@ Capa silicone R$ 50,00
         <div class="img-modal" onclick="event.stopPropagation()">
             <div class="img-modal-header">
                 <div class="img-modal-title-wrap">
-                    <div class="img-modal-title" id="imgModalTitle">🖼️ Imagens do Produto</div>
+                    <div class="img-modal-title" id="imgModalTitle">Fotos do produto</div>
                     <div class="img-modal-subtitle" id="imgModalSubtitle">Busca rápida via SearXNG</div>
                 </div>
-                <button type="button" class="img-modal-close" onclick="fecharModalImagens()" title="Fechar (Esc)" aria-label="Fechar">✕</button>
+                <button type="button" class="img-modal-close" onclick="fecharModalImagens()" title="Fechar (Esc)" aria-label="Fechar"><svg class="im-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             </div>
             <div class="img-modal-tabs" id="imgModalTabs"></div>
             <div class="img-modal-search">
                 <input type="text" id="imgModalQuery" placeholder="Digite o nome do produto para buscar..."
                     oninput="_onManualQueryInputModal()"
                     onkeydown="if(event.key==='Enter'){event.preventDefault();buscarImagensModal(true);}">
-                <button type="button" class="img-modal-search-btn" id="imgModalSearchBtn" onclick="buscarImagensModal(true)" title="Buscar imagens" aria-label="Buscar imagens">🔎<span class="img-search-txt"> Buscar</span></button>
-                <a class="img-modal-google-link" id="imgModalGoogleLink" href="https://www.google.com/search?tbm=isch" target="_blank" rel="noopener noreferrer" title="Abrir pesquisa no Google Imagens">🔍 Google</a>
+                <button type="button" class="img-modal-search-btn" id="imgModalSearchBtn" onclick="buscarImagensModal(true)" title="Buscar imagens" aria-label="Buscar imagens"><svg class="im-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="img-search-txt">Buscar</span></button>
+                <a class="img-modal-google-link" id="imgModalGoogleLink" href="https://www.google.com/search?tbm=isch" target="_blank" rel="noopener noreferrer" title="Abrir pesquisa no Google Imagens">Google <svg class="im-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a>
             </div>
             <div class="img-modal-filter-row" id="imgModalFilterRow">
-                <button type="button" class="img-modal-src-btn ativo" data-src="all" onclick="_selecionarFonteModal('all')" title="Busca geral de imagens">🌐 Geral</button>
-                <button type="button" class="img-modal-src-btn" data-src="olx" onclick="_selecionarFonteModal('olx')" title="Fotos reais de anúncios na OLX">📷 OLX (Reais)</button>
-                <button type="button" class="img-modal-src-btn" data-src="real" onclick="_selecionarFonteModal('real')" title="Fotos reais do produto na mão (hands-on)">✋ Hands-on</button>
+                <button type="button" class="img-modal-src-btn ativo" data-src="all" onclick="_selecionarFonteModal('all')" title="Busca geral de imagens"><svg class="im-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg> Geral</button>
+                <button type="button" class="img-modal-src-btn" data-src="olx" onclick="_selecionarFonteModal('olx')" title="Fotos reais de anúncios na OLX"><svg class="im-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg> OLX</button>
+                <button type="button" class="img-modal-src-btn" data-src="real" onclick="_selecionarFonteModal('real')" title="Fotos reais do produto na mão (hands-on)"><svg class="im-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11.5v-7a1.5 1.5 0 0 1 3 0v7"/><path d="M14 11.5V6a1.5 1.5 0 0 1 3 0v7.5"/><path d="M8 13.5 6.4 11.9a1.6 1.6 0 0 0-2.3 2.2L8 19c1.2 1.3 2.6 2 4.5 2h1A5.5 5.5 0 0 0 19 15.5V9"/></svg> Na mão</button>
                 <span class="img-modal-filter-hint" id="imgModalFilterHint">Todas as fontes</span>
             </div>
             <div class="img-modal-color-row" id="imgModalColorRow"></div>
@@ -1559,7 +1615,7 @@ Capa silicone R$ 50,00
                     <div class="img-studio-top">
                         <label class="img-studio-toggle-chip" title="Encaixa a imagem em 800×800 completando o fundo com os pixels da foto + borda e logo opcionais">
                             <input type="checkbox" id="imgStudioEnabled" onchange="_onToggleImgStudio()">
-                            <span>🎨 Montagem<span class="img-studio-size-txt"> 800×800</span></span>
+                            <svg class="im-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><rect x="7.5" y="7.5" width="9" height="9" rx="1.5"/></svg><span>Montagem<span class="img-studio-size-txt"> 800×800</span></span>
                         </label>
                         <div class="img-studio-top-right">
                             <span class="img-studio-badge" id="imgStudioBadge">Opcional</span>
@@ -1601,14 +1657,14 @@ Capa silicone R$ 50,00
                         </div>
                     </div>
                     <div class="img-modal-actions">
-                        <button type="button" class="img-modal-btn img-modal-btn-copy" id="imgModalBtnCopy" onclick="copiarImagemModal()" disabled>📋 Copiar</button>
-                        <button type="button" class="img-modal-btn img-modal-btn-save" id="imgModalBtnSave" onclick="salvarImagemModal()" disabled>💾 Salvar</button>
-                        <button type="button" class="img-modal-btn img-modal-btn-share" id="imgModalBtnShare" onclick="compartilharImagemModal()" style="display:none;" disabled>📤 Compartilhar</button>
+                        <button type="button" class="img-modal-btn img-modal-btn-copy" id="imgModalBtnCopy" onclick="copiarImagemModal()" disabled><svg class="im-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg> Copiar</button>
+                        <button type="button" class="img-modal-btn img-modal-btn-save" id="imgModalBtnSave" onclick="salvarImagemModal()" disabled><svg class="im-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg> Salvar</button>
+                        <button type="button" class="img-modal-btn img-modal-btn-share" id="imgModalBtnShare" onclick="compartilharImagemModal()" style="display:none;" disabled><svg class="im-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg> Compartilhar</button>
                     </div>
                 </div>
                 <label class="img-modal-caption-opt" id="imgModalCaptionWrap" style="display:none;">
                     <input type="checkbox" id="imgModalIncludeCaption" checked>
-                    <span>📝 Enviar com texto calculado na legenda</span>
+                    <span>Enviar com o texto calculado na legenda</span>
                 </label>
                 <div class="img-modal-status" id="imgModalStatus"></div>
             </div>
@@ -4255,7 +4311,7 @@ Capa silicone R$ 50,00
             }
             const sel = _imgModalState.selectedColor;
             const chips = [
-                `<span class="img-modal-color-lbl">🎨 Cor:</span>`,
+                `<span class="img-modal-color-lbl">Cor</span>`,
                 `<button type="button" class="img-modal-color-btn${sel === '' ? ' ativo' : ''}" data-color="" onclick="_selecionarCorModal('')">Todas</button>`,
                 ...colors.map((c) => {
                     const isAtivo = sel === c;

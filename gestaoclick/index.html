@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Estoque - JETA</title>
   <link
-    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap"
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"
     rel="stylesheet" />
   <style>
     :root {
@@ -1585,13 +1585,144 @@
     }
     .ia-btn-mover { background: #3498db; flex: 1; padding: 12px; border: none; border-radius: 10px; color: #fff; font-weight: 700; cursor: pointer; display: none; align-items: center; justify-content: center; gap: 8px; transition: all 0.2s; }
     .ia-btn-mover:hover { background: #2980b9; transform: translateY(-1px); }
+
+    /* ══════════ Tema moderno (camada final — só aparência) ══════════
+       tinta #141A22 · papel #FFFFFF · fundo #EEF1F5 · linha #DDE2EA · grafite #5A6474
+       gel #0E7C86 (ação) · verde #1F8A4C (com estoque) · coral #C8372D (sem estoque) */
+    :root {
+      --primary-color: #141A22; --secondary-color: #2A323D; --accent-color: #0E7C86;
+      --danger-color: #C8372D; --success-color: #1F8A4C;
+      --bg-primary: #EEF1F5; --bg-secondary: #FFFFFF; --text-primary: #141A22; --text-secondary: #5A6474;
+      --border-color: #DDE2EA; --border-strong: #B9C2CF; --text-muted: #8A93A1;
+      --gel: #0E7C86; --gel-soft: #E3F3F4; --gel-ink: #0A5F67;
+      --shadow: 0 1px 2px rgba(20,26,34,0.05), 0 1px 1px rgba(20,26,34,0.03);
+      --shadow-hover: 0 12px 28px -16px rgba(20,26,34,0.3);
+      --shadow-float: 0 18px 40px -14px rgba(20,26,34,0.45);
+      --font-display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+      --font-body: "Instrument Sans", "DM Sans", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "DM Mono", ui-monospace, Consolas, monospace;
+    }
+    body { font-family: var(--font-body); background: var(--bg-primary); -webkit-font-smoothing: antialiased; }
+    input[type="text"], textarea, select, button { font-family: var(--font-body); }
+
+    header {
+      height: 64px; justify-content: flex-start; padding: 0 max(16px, calc((100% - 900px) / 2 + 16px));
+      background: rgba(255,255,255,0.88); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px);
+      box-shadow: none; border-bottom: 1px solid var(--border-color);
+    }
+    header h1 {
+      display: flex; align-items: baseline; gap: 10px;
+      font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; letter-spacing: -0.03em;
+      background: none; -webkit-text-fill-color: currentColor; color: var(--text-primary);
+    }
+    header h1 .loja {
+      font-family: var(--font-mono); font-weight: 700; font-size: 0.68rem; letter-spacing: 0.14em;
+      color: var(--gel-ink); background: var(--gel-soft); border: 1px solid #A9D8DC; border-radius: 6px; padding: 3px 7px;
+      transform: translateY(-2px);
+    }
+
+    .layout { gap: 16px; padding-top: 20px; }
+    .section-card { border: 1px solid var(--border-color); border-radius: 18px; box-shadow: var(--shadow); padding: 18px 20px; }
+    .section-card:hover { box-shadow: var(--shadow); }
+    .section-title {
+      font-family: var(--font-display); text-transform: none; letter-spacing: -0.01em; font-size: 1.08rem; font-weight: 700; margin-bottom: 14px;
+    }
+    .btn-lote-ia {
+      margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+      background: var(--gel-soft); color: var(--gel-ink); border: 1px solid #A9D8DC; border-radius: 10px;
+      padding: 7px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s;
+    }
+    .btn-lote-ia:hover { background: #CFEBEE; border-color: var(--gel); }
+    .ico { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    .input-icon { display: inline-flex; color: var(--text-muted); }
+    input[type="text"] { border: 1px solid var(--border-color); border-radius: 12px; background: #F7F9FB; padding: 12px 12px 12px 40px; font-size: 15px; }
+    input[type="text"]:focus { border-color: var(--gel); background: #fff; box-shadow: 0 0 0 3px rgba(14,124,134,0.16); }
+    .btn { border-radius: 12px; font-weight: 600; }
+    .btn-primary { background: var(--primary-color); }
+    .btn-primary:hover { background: var(--secondary-color); }
+
+    /* Categorias: pílulas em uma linha rolável */
+    #container-abas-grupos {
+      top: 64px; background: rgba(238,241,245,0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      border: none; padding: 8px 0; margin: -8px 0 0;
+    }
+    .tabs-container { gap: 6px; padding: 2px; }
+    .tab-item {
+      font-family: var(--font-body); font-size: 0.8rem; font-weight: 600; letter-spacing: 0; text-transform: none;
+      background: #fff; color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: 999px;
+      padding: 7px 14px; box-shadow: none; transition: background .15s, color .15s, border-color .15s;
+    }
+    .tab-item:hover { color: var(--text-primary); border-color: var(--border-strong); background: #fff; transform: none; }
+    .tab-item.active { background: var(--primary-color); color: #fff; border-color: var(--primary-color); box-shadow: none; }
+
+    /* Listas de produtos */
+    .secao-header { padding: 14px 18px; border-bottom: 1px solid var(--border-color); background: #fff; }
+    .secao-label { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 700; font-size: 1rem; text-transform: none; letter-spacing: -0.01em; color: var(--text-primary); }
+    .secao-label::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--success-color); box-shadow: 0 0 0 3px rgba(31,138,76,0.15); }
+    .secao-zero::before { background: var(--danger-color); box-shadow: 0 0 0 3px rgba(200,55,45,0.14); }
+    .secao-count { font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-secondary); background: #F3F5F8; border: 1px solid var(--border-color); border-radius: 999px; padding: 3px 9px; }
+    th { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); background: #FAFBFC; font-weight: 500; }
+    td { border-bottom-color: #EEF1F5; }
+    .tabela-produtos-base tbody tr.clicavel { transition: background .12s; }
+    .tabela-produtos-base tbody tr.clicavel:hover { background: #F7F9FB; }
+    .tabela-produtos-base tbody tr.clicavel .prod-nome { font-weight: 600; color: var(--text-primary); }
+    .tabela-produtos-base tbody tr.clicavel:hover .prod-nome { color: var(--gel-ink); }
+    .ult-mov { font-family: var(--font-mono); font-size: 0.66rem; color: var(--text-muted); }
+    .tabela-produtos-base td:nth-child(3), .tabela-produtos-base th:nth-child(3) { width: 1%; }
+
+    /* Assinatura: quantidade como etiqueta de prateleira */
+    .tag-estoque-ok, .tag-estoque-zero {
+      font-family: var(--font-mono); font-weight: 700; font-size: 0.8rem; min-width: 34px; justify-content: center;
+      display: inline-flex; padding: 3px 8px 3px 12px; border-radius: 4px 8px 8px 4px; position: relative;
+      background: #E7F4EC; color: #17663A; border: 1px solid #B8DEC6;
+    }
+    .tag-estoque-ok::before, .tag-estoque-zero::before {
+      content: ""; position: absolute; left: 4px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: currentColor; opacity: 0.55;
+    }
+    .tag-estoque-zero { background: #FBECEA; color: #A22D25; border-color: #F0C6C1; }
+
+    .acoes-linha { display: inline-flex; align-items: center; gap: 6px; }
+    .btn-fotos {
+      display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px;
+      background: #fff; color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: 9px;
+      font-size: 0.75rem; font-weight: 600; cursor: pointer; transition: color .15s, border-color .15s, background .15s;
+    }
+    .btn-fotos:hover { color: var(--gel-ink); border-color: var(--gel); background: var(--gel-soft); }
+    .btn-add { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--border-color); background: var(--primary-color); color: #fff; font-size: 17px; }
+    .btn-add:hover { background: var(--gel); border-color: var(--gel); color: #fff; transform: none; }
+    .btn-add:disabled { background: #F3F5F8; color: var(--text-muted); border-color: var(--border-color); }
+    .status-msg { color: var(--text-secondary); font-size: 0.9rem; }
+    .carregando-pulso { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border-color); border-top-color: var(--gel); animation: girar .8s linear infinite; vertical-align: -4px; margin-right: 8px; }
+    @keyframes girar { to { transform: rotate(360deg); } }
+
+    /* Carrinho */
+    .fab-pill { font-family: var(--font-body); font-weight: 600; background: var(--primary-color); border-radius: 999px; box-shadow: var(--shadow-float); display: inline-flex; align-items: center; gap: 8px; }
+    #carrinho-painel { border: 1px solid var(--border-color); border-radius: 18px; box-shadow: var(--shadow-float); }
+    .carrinho-header h2 { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.01em; }
+    #badge-float { font-family: var(--font-mono); background: var(--gel); }
+    #btn-copiar { background: var(--gel); }
+    #btn-copiar:hover { background: var(--gel-ink); }
+
+    :focus-visible { outline: 2px solid var(--gel); outline-offset: 2px; }
+    @media (max-width: 600px) {
+      header { height: 56px; }
+      #container-abas-grupos { top: 56px; }
+      header h1 { font-size: 1.2rem; }
+      .section-card { padding: 14px; border-radius: 16px; }
+      .btn-fotos { width: 30px; padding: 0; justify-content: center; }
+      .btn-fotos span { display: none; }
+      .tabs-container { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
   </style>
 </head>
 
 <body>
 
   <header>
-    <h1>📦 Estoque JETA</h1>
+    <h1>Estoque <span class="loja">JETA</span></h1>
   </header>
 
   <div class="layout">
@@ -1599,17 +1730,15 @@
     <!-- Container de Abas Dinâmicas por Grupo (Fixo no Topo) -->
     <div id="container-abas-grupos" style="margin-bottom: 5px;">
       <div id="tabs-grupos" class="tabs-container">
-        <div class="tab-item active" onclick="selecionarAbaGrupo('TODOS', null)">TODOS</div>
+        <div class="tab-item active" onclick="selecionarAbaGrupo('TODOS', null)">Todos</div>
       </div>
     </div>
 
     <div class="section-card">
-      <div class="section-title" style="display:flex;align-items:center;">🔍 Busca Rápida<button id="btn-abrir-ia-lote"
-          style="margin-left:auto;background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;border:none;border-radius:8px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer;">🤖
-          Busca em Lote por IA</button></div>
+      <div class="section-title" style="display:flex;align-items:center;">Buscar no estoque<button id="btn-abrir-ia-lote" class="btn-lote-ia"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg> Busca em lote (IA)</button></div>
       <div class="input-with-icon" style="margin-bottom: 10px;">
-        <span class="input-icon">🔎</span>
-        <input type="text" id="campo-busca" placeholder="Buscar produto pelo nome completo..." />
+        <span class="input-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+        <input type="text" id="campo-busca" placeholder="Nome do produto, ex.: Redmi Note 15 Pro 8/256" />
         <button class="btn btn-primary" id="btn-buscar">Procurar</button>
       </div>
 
@@ -1619,8 +1748,8 @@
           style="font-size: 11px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; margin-bottom: 6px; display: block;">Filtrar
           resultados obtidos:</label>
         <div class="input-with-icon">
-          <span class="input-icon">⚡</span>
-          <input type="text" id="campo-filtro" placeholder="Digite para filtrar instantaneamente..." />
+          <span class="input-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></span>
+          <input type="text" id="campo-filtro" placeholder="Filtrar estes resultados..." />
         </div>
       </div>
     </div>
@@ -1628,7 +1757,7 @@
 
     <div class="section-card" id="card-com-estoque" style="display:none; padding: 0; overflow: hidden;">
       <div class="secao-header">
-        <span class="secao-label secao-ok">✅ Com estoque</span>
+        <span class="secao-label secao-ok">Com estoque</span>
         <span class="secao-count" id="count-com-estoque"></span>
       </div>
       <div class="table-wrapper" style="border: none; border-radius: 0;">
@@ -1637,7 +1766,7 @@
             <tr>
               <th data-coluna="nome" data-ordem="asc" class="ordenado-asc">Nome do Produto</th>
               <th data-coluna="estoque" data-ordem="asc">Qtd.</th>
-              <th>Add</th>
+              <th></th>
             </tr>
           </thead>
           <tbody id="tbody-com-estoque">
@@ -1651,7 +1780,7 @@
 
     <div class="section-card" id="card-sem-estoque" style="display:none; padding: 0; overflow: hidden;">
       <div class="secao-header">
-        <span class="secao-label secao-zero">⚠️ Sem estoque / Negativos</span>
+        <span class="secao-label secao-zero">Sem estoque ou negativo</span>
         <span class="secao-count" id="count-sem-estoque"></span>
       </div>
       <div class="table-wrapper" style="border: none; border-radius: 0;">
@@ -1660,7 +1789,7 @@
             <tr>
               <th data-coluna="nome" data-ordem="asc">Nome do Produto</th>
               <th data-coluna="estoque" data-ordem="asc">Qtd.</th>
-              <th>Add</th>
+              <th></th>
             </tr>
           </thead>
           <tbody id="tbody-sem-estoque"></tbody>
@@ -1827,7 +1956,7 @@
       </div>
     </div>
     <button class="fab-pill" id="btn-toggle-carrinho">
-      🛒 Carrinho
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg> Carrinho
       <span id="badge-float"></span>
     </button>
   </div>
@@ -1877,7 +2006,19 @@
       url.searchParams.append("pagina", pag || 1);
       if ((nome || "").trim()) url.searchParams.append("nome", nome.trim());
       if (grupoId) url.searchParams.append("grupo_id", grupoId);
-      return await (await fetch(url.toString())).json();
+      // Nova tentativa curta em limite de requisições (429) ou instabilidade (5xx) da API da loja
+      let ultimo = null;
+      for (let t = 0; t < 3; t++) {
+        try {
+          const r = await fetch(url.toString());
+          if (r.status === 429 || r.status >= 500) throw new Error('HTTP ' + r.status);
+          return await r.json();
+        } catch (e) {
+          ultimo = e;
+          await new Promise(function (res) { setTimeout(res, 700 * (t + 1)); });
+        }
+      }
+      throw ultimo || new Error('Falha ao consultar produtos.');
     }
 
     async function carregarProdutos(nome, grupoId) {
@@ -1886,18 +2027,32 @@
       document.getElementById('card-sem-estoque').style.display = 'none';
       const ph = document.getElementById('card-placeholder');
       ph.style.display = 'block';
-      ph.querySelector('td').innerHTML = '<span style="font-size: 20px; display:block; margin-bottom: 10px;">⏳</span> Buscando produtos...';
+      ph.querySelector('td').innerHTML = '<span class="carregando-pulso"></span>Buscando produtos...';
       ph.querySelector('td').className = 'status-msg';
       document.getElementById('container-filtro').style.display = 'none';
       todosProdutos = [];
-      let pag = 1, tot = 1;
       try {
-        do {
-          const d = await buscarProdutos(nome, pag, grupoId);
-          if (d.code !== 200) throw new Error("Erro ao carregar produtos.");
-          todosProdutos = todosProdutos.concat(d.data.filter(function (p) { return p.nome; }));
-          tot = d.meta.total_paginas; pag++;
-        } while (pag <= tot);
+        const cacheFresco = _prodCache.length && (Date.now() - _prodCacheTs) < CACHE_TTL;
+        if (grupoId && !nome.trim() && cacheFresco) {
+          // Catálogo inteiro já está em memória (carregado em segundo plano): filtra na hora, sem ir à API
+          todosProdutos = _prodCache.filter(function (p) { return p.nome && String(p.grupo_id) === String(grupoId); });
+        } else {
+          const d1 = await buscarProdutos(nome, 1, grupoId);
+          if (d1.code !== 200) throw new Error("Erro ao carregar produtos.");
+          todosProdutos = d1.data.filter(function (p) { return p.nome; });
+          const tot = (d1.meta && d1.meta.total_paginas) || 1;
+          const restantes = [];
+          for (let p = 2; p <= tot; p++) restantes.push(p);
+          // Demais páginas em paralelo (3 de cada vez) em vez de uma por uma
+          while (restantes.length) {
+            const lote = restantes.splice(0, 3);
+            const respostas = await Promise.all(lote.map(function (p) { return buscarProdutos(nome, p, grupoId); }));
+            respostas.forEach(function (d) {
+              if (!d || d.code !== 200) throw new Error("Erro ao carregar produtos.");
+              todosProdutos = todosProdutos.concat(d.data.filter(function (p) { return p.nome; }));
+            });
+          }
+        }
         todosProdutos.sort(function (a, b) { return a.nome.localeCompare(b.nome); });
         renderizarTabela(todosProdutos);
         document.getElementById('container-filtro').style.display = 'block';
@@ -1934,9 +2089,14 @@
       tr.className = 'clicavel';
 
       tr.innerHTML =
-        '<td title="Toque para buscar imagens de ' + produto.nome.replace(/"/g, '&quot;') + '"><div class="prod-nome">' + produto.nome + ' <span style="opacity:0.55;font-size:0.85em;" aria-hidden="true">🖼️</span></div>' + ultMovHtml + '</td>' +
+        '<td title="Ver fotos de ' + produto.nome.replace(/"/g, '&quot;') + '"><div class="prod-nome">' + produto.nome + '</div>' + ultMovHtml + '</td>' +
         '<td><span class="' + ecls + '">' + produto.estoque + '</span></td>' +
-        '<td><button class="btn-add" data-id="' + id + '"' + (sem ? ' disabled' : '') + '>+</button></td>';
+        '<td><div class="acoes-linha">' +
+          '<button type="button" class="btn-fotos" title="Ver fotos do produto" aria-label="Ver fotos do produto">' +
+            '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m20.5 16-5-5-8 8"/></svg><span>Fotos</span>' +
+          '</button>' +
+          '<button class="btn-add" data-id="' + id + '"' + (sem ? ' disabled' : '') + ' aria-label="Adicionar ao carrinho">+</button>' +
+        '</div></td>';
 
       tr.addEventListener('click', function (e) {
         if (e.target.closest('.btn-add')) return;
@@ -2672,17 +2832,45 @@ Exemplo de saída:
       if (el2) el2.textContent = Object.keys(carregarAliases()).length;
     }
 
+    const GRUPOS_CACHE_KEY = 'gc_grupos_v1_' + lojaIdJeta;
+
     async function carregarGrupos() {
+      // Mostra na hora as categorias salvas da última visita (elas quase nunca mudam)
+      try {
+        const salvo = JSON.parse(localStorage.getItem(GRUPOS_CACHE_KEY) || 'null');
+        if (salvo && Array.isArray(salvo.data) && salvo.data.length && !_listaGrupos.length) {
+          _listaGrupos = salvo.data;
+          renderizarAbasGrupos();
+          popularSelectGruposIA();
+        }
+      } catch (e) { /* cache local inválido: segue para a API */ }
+
       const url = `${API_HOST}/api/proxy?rota=grupos_produtos&loja_id=${lojaIdJeta}`;
       try {
         const r = await fetch(url);
         const d = await r.json();
         if (d.code === 200 && d.data) {
+          const mudou = JSON.stringify(d.data) !== JSON.stringify(_listaGrupos);
           _listaGrupos = d.data;
-          renderizarAbasGrupos();
-          popularSelectGruposIA();
+          try { localStorage.setItem(GRUPOS_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: d.data })); } catch (e) {}
+          if (mudou) {
+            renderizarAbasGrupos();
+            popularSelectGruposIA();
+          }
         }
       } catch (e) { console.error("Erro ao carregar grupos:", e); }
+    }
+
+    // "APPLE NOVOS (IPHONES, IPADS, ETC)" -> "Apple novos (iPhones, iPads, etc)"
+    function formatarNomeGrupo(nome) {
+      const base = String(nome || '').toLowerCase().replace(/(\S)\(/g, '$1 (').replace(/\s+/g, ' ').trim();
+      const texto = base.charAt(0).toUpperCase() + base.slice(1);
+      return texto
+        .replace(/\biphones?\b/g, (m) => 'iPhone' + (m.endsWith('s') ? 's' : ''))
+        .replace(/\bipads?\b/g, (m) => 'iPad' + (m.endsWith('s') ? 's' : ''))
+        .replace(/\btvs\b/gi, 'TVs')
+        .replace(/\btv\b/gi, 'TV')
+        .replace(/\bsemi novos\b/g, 'seminovos');
     }
 
     function popularSelectGruposIA() {
@@ -2697,12 +2885,10 @@ Exemplo de saída:
       const tabs = document.getElementById('tabs-grupos');
 
       container.style.display = 'block';
-      let html = `<div class="tab-item ${_abaAtiva === 'TODOS' ? 'active' : ''}" onclick="selecionarAbaGrupo('TODOS', null)">TODOS</div>`;
+      let html = `<div class="tab-item ${_abaAtiva === 'TODOS' ? 'active' : ''}" onclick="selecionarAbaGrupo('TODOS', null)">Todos</div>`;
 
       _listaGrupos.forEach(g => {
-        html += `<div class="tab-item ${_abaAtiva === g.id ? 'active' : ''}" onclick="selecionarAbaGrupo(${g.id}, '${g.nome}')">
-                   ${g.nome.toUpperCase()}
-                 </div>`;
+        html += `<div class="tab-item ${String(_abaAtiva) === String(g.id) ? 'active' : ''}" title="${g.nome}" onclick="selecionarAbaGrupo(${g.id}, '${String(g.nome).replace(/'/g, "\\'")}')">${formatarNomeGrupo(g.nome)}</div>`;
       });
 
       tabs.innerHTML = html;
@@ -2849,7 +3035,25 @@ Exemplo de saída:
       return { estoque: estoqueTotal, prodId: vs[0].id };
     }
 
-    async function carregarCacheProdutos(onProgress) {
+    let _cacheEmAndamento = null;
+    const _ouvintesProgressoCache = new Set();
+
+    // Evita baixar o catálogo inteiro duas vezes em paralelo (ex.: carga de fundo + Busca em lote)
+    function carregarCacheProdutos(onProgress) {
+      if (_prodCache.length && (Date.now() - _prodCacheTs) < CACHE_TTL) return Promise.resolve(_prodCache);
+      if (onProgress) _ouvintesProgressoCache.add(onProgress);
+      if (!_cacheEmAndamento) {
+        _cacheEmAndamento = _carregarCacheProdutosReal(function (p, tot, qtd) {
+          _ouvintesProgressoCache.forEach(function (fn) { try { fn(p, tot, qtd); } catch (e) {} });
+        }).finally(function () {
+          _cacheEmAndamento = null;
+          _ouvintesProgressoCache.clear();
+        });
+      }
+      return _cacheEmAndamento;
+    }
+
+    async function _carregarCacheProdutosReal(onProgress) {
       if (_prodCache.length && (Date.now() - _prodCacheTs) < CACHE_TTL) return _prodCache;
       // Se não houver callback, tenta ler do IndexedDB (se implementado) ou apenas segue com fetch
 
