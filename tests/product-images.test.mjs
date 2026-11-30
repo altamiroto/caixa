@@ -428,3 +428,73 @@ test("Fase 3: GET ?health=1 reporta catálogo + api-ponte e sintaxe JS dos modai
   assert.match(indexHtml, /imgModalEnrichLiveBtn/);
   assert.match(indexHtml, /forceLive/);
 });
+
+test("Busca assertiva: optimizeQuery usa o nome do banco (0 IA) e une cores do estoque com as que têm foto", async () => {
+  let aiCalls = 0;
+  let catalogBody = null;
+  await withMockEnvAndFetch(
+    { CATALOG_API_URL: "https://catalog.example.com", CATALOG_TOKEN: "t", GROQ_API_KEY: "g", GEMINI_API_KEY: undefined },
+    async (url, init) => {
+      if (String(url).includes("/api/catalog/query")) {
+        catalogBody = JSON.parse(init.body);
+        return new Response(JSON.stringify({
+          ok: true, found: true, product: { id: 92, display_name: "Moto G17" },
+          match: { quality: "exato" }, colorMatch: "any",
+          availableColors: [{ color: "roxo", count: 20 }], items: makeCatalogItems(1), variantCount: 1, minRequired: 6,
+        }), { status: 200 });
+      }
+      if (String(url).includes("groq.com")) {
+        aiCalls += 1;
+        await new Promise((r) => setTimeout(r, 30));
+        return new Response(JSON.stringify({ choices: [{ message: { content: '{"searchQuery":"Celular Motorola Moto G17 Lançamento","colors":[]}' } }] }), { status: 200 });
+      }
+      throw new Error("fetch inesperado " + url);
+    },
+    async () => {
+      const res = createMockRes();
+      await handler({ method: "POST", query: {}, body: { action: "optimizeQuery", productName: "📱 Moto G17 4/128 Azul/Preto - 899" } }, res);
+      const { body } = res.result;
+      assert.equal(body.ok, true);
+      assert.equal(body.searchQuery, "Moto G17", "nome limpo do próprio banco, não o termo da IA");
+      assert.equal(body.provider, "catalog");
+      assert.deepEqual(body.colors, ["Azul", "Preto", "Roxo"], "cores do estoque + cor com foto no banco");
+      assert.equal(body.catalog.productId, 92);
+      assert.deepEqual(body.catalog.availableColors, [{ color: "Roxo", count: 20 }]);
+      assert.equal(catalogBody.query.includes("Moto G17"), true);
+    }
+  );
+  assert.ok(aiCalls <= 1);
+});
+
+test("Busca assertiva: busca envia nome bruto + productId ao banco e devolve metadados de cor", async () => {
+  let catalogBody = null;
+  await withMockEnvAndFetch(
+    { CATALOG_API_URL: "https://catalog.example.com", CATALOG_TOKEN: "t", APIPONTVPSORC_URL: "https://ponte.example.com", APIPONTVPSORC_ACESS: "x" },
+    async (url, init) => {
+      if (String(url).includes("/api/catalog/query")) {
+        catalogBody = JSON.parse(init.body);
+        return new Response(JSON.stringify({
+          ok: true, found: true, product: { id: 92, display_name: "Moto G17" }, match: { quality: "exato" },
+          colorMatch: "none", matchedColors: [], availableColors: [{ color: "roxo", count: 4 }],
+          items: makeCatalogItems(4), variantCount: 0, minRequired: 6,
+        }), { status: 200 });
+      }
+      throw new Error("não deveria chamar o SearXNG quando o banco tem fotos: " + url);
+    },
+    async () => {
+      const res = createMockRes();
+      await handler({
+        method: "POST", query: {},
+        body: { query: "Motorola Moto G17 Azul", baseModel: "Motorola Moto G17", color: "Azul", rawName: "Moto G17 4/128 Azul - 899", catalogProductId: 92 },
+      }, res);
+      const { body } = res.result;
+      assert.equal(body.ok, true);
+      assert.equal(body.images.length, 4);
+      assert.equal(body.catalog.colorMatch, "none");
+      assert.equal(body.catalog.requestedColor, "Azul");
+      assert.deepEqual(body.catalog.availableColors, [{ color: "roxo", count: 4 }]);
+      assert.equal(catalogBody.productId, 92);
+      assert.ok(catalogBody.queries.some((q) => q.includes("Moto G17 4/128")), "nome bruto vai junto para o banco");
+    }
+  );
+});

@@ -555,6 +555,65 @@ function sanitizeAiOptimizedResult(rawObj, fallbackQuery) {
   };
 }
 
+const COLOR_WORDS = {
+  preto: "Preto", preta: "Preto", black: "Preto",
+  branco: "Branco", branca: "Branco", white: "Branco",
+  azul: "Azul", blue: "Azul", verde: "Verde", green: "Verde",
+  roxo: "Roxo", roxa: "Roxo", purple: "Roxo", lilas: "Lilás", lavanda: "Lavanda", violeta: "Lilás",
+  rosa: "Rosa", pink: "Rosa", vermelho: "Vermelho", vermelha: "Vermelho", red: "Vermelho",
+  laranja: "Laranja", orange: "Laranja", amarelo: "Amarelo", amarela: "Amarelo", yellow: "Amarelo",
+  dourado: "Dourado", dourada: "Dourado", gold: "Dourado", prata: "Prata", silver: "Prata",
+  cinza: "Cinza", gray: "Cinza", grey: "Cinza", grafite: "Grafite", titanio: "Titânio", titanium: "Titânio",
+  bege: "Bege", creme: "Creme", estelar: "Estelar", starlight: "Estelar", "meia-noite": "Meia-noite",
+  midnight: "Meia-noite", marrom: "Marrom", vinho: "Vinho", menta: "Menta", coral: "Coral", deserto: "Deserto",
+};
+
+function _colorKey(str) {
+  return String(str || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/meia\s+noite/g, "meia-noite")
+    .trim();
+}
+
+/** "lilas" -> "Lilás", "titanio" -> "Titânio", "azul claro" -> "Azul Claro" */
+export function prettyColorName(raw) {
+  const key = _colorKey(raw);
+  if (!key) return "";
+  if (COLOR_WORDS[key]) return COLOR_WORDS[key];
+  return key
+    .split(/\s+/)
+    .map((w) => COLOR_WORDS[w] || (w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(" ");
+}
+
+/** Extrai cores citadas no nome bruto da lista (ex.: "Redmi 15c 4/256 - Preto/Azul - 1100" -> ["Preto","Azul"]). */
+export function extractColorsFromText(text) {
+  const out = [];
+  const tokens = _colorKey(text).replace(/[^a-z0-9-]+/g, " ").split(/\s+/);
+  for (const t of tokens) {
+    const c = COLOR_WORDS[t];
+    if (c && !out.includes(c)) out.push(c);
+  }
+  return out;
+}
+
+/** Une as cores do estoque (IA/nome) com as que têm foto no banco, sem duplicar equivalentes ("Preta" = "Preto"). */
+export function mergeColorLists(primary = [], extra = []) {
+  const out = [];
+  const seen = new Set();
+  for (const c of [...(primary || []), ...(extra || [])]) {
+    const pretty = prettyColorName(c);
+    const k = _colorKey(pretty);
+    if (!pretty || seen.has(k)) continue;
+    seen.add(k);
+    out.push(pretty);
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+
 /**
  * Fallback seguro (sem destruir modelo/5G/cor) usado apenas se a IA estiver indisponível.
  * @param {string} rawQuery
@@ -707,6 +766,8 @@ export async function queryCatalogPlanA({
   catalogUrl,
   catalogToken = "",
   query,
+  queries = [],
+  productId = null,
   color = "",
   source = "all",
   includeAllSources = false,
@@ -742,6 +803,8 @@ export async function queryCatalogPlanA({
       headers,
       body: JSON.stringify({
         query,
+        queries: (Array.isArray(queries) ? queries : []).filter((q) => q && q !== query).slice(0, 5),
+        productId: productId || undefined,
         color,
         source,
         mediaType: "image",
@@ -820,6 +883,11 @@ export async function queryCatalogPlanA({
         ? data.needsEnrichment
         : variantCount < minRequired,
       productTitle: data.product?.display_name || null,
+      productId: data.product?.id || null,
+      matchQuality: data.match?.quality || null,
+      colorMatch: data.colorMatch || "any",
+      matchedColors: Array.isArray(data.matchedColors) ? data.matchedColors : [],
+      availableColors: Array.isArray(data.availableColors) ? data.availableColors : [],
       latencyMs,
     };
   } catch (err) {
@@ -1015,14 +1083,60 @@ export default async function handler(req, res) {
     if (rawName.length < 2) {
       return res.status(400).json({ ok: false, error: "Informe o nome do produto para otimizar." });
     }
-    const optimized = await optimizeProductQueryWithAI(rawName);
+    // Banco primeiro (em paralelo com a IA): se o produto já existe no catálogo com nome limpo,
+    // usa o nome do próprio banco (0 tokens, sem "nome porco") e as cores que realmente têm foto.
+    const aiPromise = optimizeProductQueryWithAI(rawName).catch(() => ({
+      searchQuery: basicSafeQueryCleanup(rawName), colors: [], usedAi: false, provider: "fallback",
+    }));
+    const catalogLookup = catalogUrl
+      ? await queryCatalogPlanA({
+          catalogUrl,
+          catalogToken,
+          query: basicSafeQueryCleanup(rawName),
+          source: "all",
+          includeAllSources: true,
+          limit: 1,
+          timeoutMs: 3500,
+        }).catch(() => null)
+      : null;
+    const catalogHit = catalogLookup && catalogLookup.ok && catalogLookup.productId ? catalogLookup : null;
+
+    let optimized;
+    if (
+      catalogHit &&
+      catalogHit.matchQuality === "exato" &&
+      catalogHit.productTitle &&
+      catalogHit.productTitle.length <= 48
+    ) {
+      optimized = { searchQuery: catalogHit.productTitle, colors: extractColorsFromText(rawName), usedAi: false, provider: "catalog" };
+    } else {
+      optimized = await aiPromise;
+    }
+    // Sem IA (ou IA sem cores): as cores escritas no nome bruto da lista continuam valendo
+    if (!optimized.colors || optimized.colors.length === 0) {
+      optimized = { ...optimized, colors: extractColorsFromText(rawName) };
+    }
+
+    const catalogColors = (catalogHit?.availableColors || [])
+      .filter((c) => c && c.color)
+      .map((c) => ({ color: prettyColorName(c.color), count: Number(c.count || 0) }));
+
     return res.status(200).json({
       ok: true,
       rawProductName: rawName,
       searchQuery: optimized.searchQuery,
-      colors: optimized.colors,
+      colors: mergeColorLists(optimized.colors, catalogColors.map((c) => c.color)),
       usedAi: optimized.usedAi,
       provider: optimized.provider,
+      catalog: catalogHit
+        ? {
+            found: true,
+            productId: catalogHit.productId,
+            productName: catalogHit.productTitle,
+            matchQuality: catalogHit.matchQuality,
+            availableColors: catalogColors,
+          }
+        : { found: false, productId: null, availableColors: [] },
     });
   }
 
@@ -1073,11 +1187,20 @@ export default async function handler(req, res) {
 
     // ── Plano A: consulta instantânea ao catálogo próprio (catalogo-imagens) ──
     const catalogQuery = baseModel.length >= 2 && color ? baseModel : cleanQuery;
+    // Nome original da lista/estoque (antes da IA): o catálogo testa todas as formas e fica com a que casar melhor,
+    // então um termo "porco" da IA não zera mais a busca no banco.
+    const rawName = basicSafeQueryCleanup(String(body.rawName || "")).slice(0, 200);
+    const catalogProductId = Number.isInteger(Number(body.catalogProductId)) && Number(body.catalogProductId) > 0
+      ? Number(body.catalogProductId)
+      : null;
+    const catalogQueries = [...new Set([cleanQuery, baseModel, rawName].filter((q) => q && q.length >= 2))];
     const catalogRes = catalogUrl
       ? await queryCatalogPlanA({
           catalogUrl,
           catalogToken,
           query: catalogQuery,
+          queries: catalogQueries,
+          productId: catalogProductId,
           color,
           source: sourceMode,
           includeAllSources: sourceMode === "all",
@@ -1086,6 +1209,23 @@ export default async function handler(req, res) {
       : { ok: false, items: [], variantCount: 0, minRequired: 6, needsEnrichment: true, productTitle: null, latencyMs: 0 };
 
     const catalogImages = Array.isArray(catalogRes.items) ? catalogRes.items : [];
+
+    // Metadados do banco anexados a TODA resposta desta busca (o modal usa para os botões de cor e avisos)
+    const catalogMeta = catalogRes.ok && catalogRes.productId
+      ? {
+          found: true,
+          productId: catalogRes.productId,
+          productName: catalogRes.productTitle || null,
+          matchQuality: catalogRes.matchQuality || null,
+          colorMatch: catalogRes.colorMatch || "any",
+          requestedColor: color || "",
+          matchedColors: catalogRes.matchedColors || [],
+          availableColors: catalogRes.availableColors || [],
+        }
+      : { found: false, productId: null, availableColors: [] };
+    const sendJson = res.json.bind(res);
+    res.json = (payload) =>
+      sendJson(payload && typeof payload === "object" && !Array.isArray(payload) ? { ...payload, catalog: catalogMeta } : payload);
     const envMinImages = Number.parseInt(process.env.CATALOG_MIN_IMAGES || "", 10);
     // Por padrão, se o banco de dados já tiver qualquer foto (>= 1), exibe SOMENTE o banco de dados
     // (evitando misturar resultados ruins do SearXNG automaticamente). SearXNG entra só em último caso (0 fotos no banco)

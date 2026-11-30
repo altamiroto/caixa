@@ -782,6 +782,7 @@
         .img-modal-color-btn.ativo {
             border-color: var(--primary-color); background: rgba(76,175,80,0.16); color: var(--primary-color);
         }
+        .img-modal-color-count { font-size: 0.62rem; opacity: 0.75; margin-left: 2px; }
         .img-studio-box {
             border: 1.5px solid var(--border-color); border-radius: 11px;
             background: var(--bg-secondary); padding: 8px 10px;
@@ -4210,6 +4211,9 @@ Capa silicone R$ 50,00
             selectedColor: '',
             lastShareFile: null,
             lastShareText: '',
+            rawName: '',
+            catalogProductId: null,
+            catalogColors: [],
         };
 
         function _limparQueryImagem(nome) {
@@ -4234,6 +4238,9 @@ Capa silicone R$ 50,00
                 _imgModalState.selectedColor = '__manual__';
                 _renderizarCoresModal();
             }
+            // Digitou outro termo: deixa o banco re-identificar o produto pelo que foi digitado
+            _imgModalState.catalogProductId = null;
+            _imgModalState.rawName = '';
             _atualizarLinkGoogleModal();
         }
 
@@ -4252,11 +4259,45 @@ Capa silicone R$ 50,00
                 `<button type="button" class="img-modal-color-btn${sel === '' ? ' ativo' : ''}" data-color="" onclick="_selecionarCorModal('')">Todas</button>`,
                 ...colors.map((c) => {
                     const isAtivo = sel === c;
-                    return `<button type="button" class="img-modal-color-btn${isAtivo ? ' ativo' : ''}" data-color="${_escHtml(c)}" onclick="_selecionarCorModal(this.dataset.color)">${_escHtml(c)}</button>`;
+                    const noBanco = _contarFotosCorNoBanco(c);
+                    const marca = noBanco > 0 ? ` <span class="img-modal-color-count" title="${noBanco} foto(s) no banco">📷${noBanco}</span>` : '';
+                    return `<button type="button" class="img-modal-color-btn${isAtivo ? ' ativo' : ''}${noBanco > 0 ? ' no-banco' : ''}" data-color="${_escHtml(c)}" onclick="_selecionarCorModal(this.dataset.color)">${_escHtml(c)}${marca}</button>`;
                 }),
             ];
             row.innerHTML = chips.join('');
             row.classList.add('show');
+        }
+
+        function _chaveCor(c) {
+            return String(c || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+        }
+
+        function _contarFotosCorNoBanco(cor) {
+            const k = _chaveCor(cor);
+            if (!k) return 0;
+            const hit = (_imgModalState.catalogColors || []).find((c) => {
+                const ck = _chaveCor(c.color);
+                return ck === k || ck.split(' ')[0] === k.split(' ')[0];
+            });
+            return hit ? Number(hit.count || 0) : 0;
+        }
+
+        function _aplicarMetaCatalogoModal(meta) {
+            if (!meta || !meta.found) return;
+            _imgModalState.catalogProductId = meta.productId || _imgModalState.catalogProductId;
+            if (Array.isArray(meta.availableColors)) {
+                _imgModalState.catalogColors = meta.availableColors
+                    .filter((c) => c && c.color)
+                    .map((c) => ({ color: String(c.color), count: Number(c.count || 0) }));
+                // Garante botão para toda cor que tem foto no banco
+                const atuais = Array.isArray(_imgModalState.aiColors) ? _imgModalState.aiColors.slice() : [];
+                for (const c of _imgModalState.catalogColors) {
+                    const nome = c.color.charAt(0).toUpperCase() + c.color.slice(1);
+                    if (!atuais.some((a) => _chaveCor(a) === _chaveCor(nome))) atuais.push(nome);
+                }
+                _imgModalState.aiColors = atuais.slice(0, 8);
+            }
+            _renderizarCoresModal();
         }
 
         function _selecionarCorModal(cor) {
@@ -4294,6 +4335,7 @@ Capa silicone R$ 50,00
                         searchQuery: data.searchQuery.trim(),
                         colors: Array.isArray(data.colors) ? data.colors.filter(Boolean) : [],
                         usedAi: Boolean(data.usedAi),
+                        catalog: data.catalog && data.catalog.found ? data.catalog : null,
                     };
                     _imgAiQueryCache.set(cacheKey, result);
                     return result;
@@ -4341,6 +4383,9 @@ Capa silicone R$ 50,00
 
             _imgModalState.aiBaseModel = opt.searchQuery;
             _imgModalState.aiColors = opt.colors || [];
+            _imgModalState.rawName = safeClean;
+            _imgModalState.catalogProductId = opt.catalog ? opt.catalog.productId : null;
+            _imgModalState.catalogColors = opt.catalog && Array.isArray(opt.catalog.availableColors) ? opt.catalog.availableColors : [];
             // Se houver 1 única cor no produto, já inclui na busca; se houver múltiplas, mostra os botões de cor para escolher em 1 toque
             if (_imgModalState.aiColors.length === 1) {
                 _imgModalState.selectedColor = _imgModalState.aiColors[0];
@@ -4559,6 +4604,9 @@ Capa silicone R$ 50,00
                 selectedColor: '',
                 lastShareFile: null,
                 lastShareText: '',
+                rawName: '',
+                catalogProductId: null,
+                catalogColors: [],
             };
 
             _imgStudioDrawerOpen = false;
@@ -4883,6 +4931,8 @@ Capa silicone R$ 50,00
                         query: q,
                         baseModel,
                         color: activeColor,
+                        rawName: _imgModalState.rawName || '',
+                        catalogProductId: _imgModalState.catalogProductId || null,
                         forceLive: Boolean(forceLive),
                         includeBase64: false,
                         source: src,
@@ -4892,6 +4942,7 @@ Capa silicone R$ 50,00
                 });
                 const data = await resp.json().catch(() => ({}));
                 if (token !== _imgModalState.searchToken) return;
+                _aplicarMetaCatalogoModal(data.catalog);
 
                 if (!resp.ok) {
                     throw new Error(data.error || `Erro HTTP ${resp.status}`);
@@ -4905,7 +4956,11 @@ Capa silicone R$ 50,00
                 _imgModalState.candidates = imgs.map(c => ({ ...c, _broken: false }));
                 _imgModalState.canEnrichLive = canEnrichLive;
                 _renderizarGaleriaModal(_imgModalState.candidates, canEnrichLive, keepCurrentGallery ? prevSelectedIdx : 0);
-                if (imgs.length > 0) {
+                const cat = data.catalog || {};
+                if (imgs.length > 0 && cat.found && cat.colorMatch === 'none' && cat.requestedColor && data.provider === 'catalog') {
+                    const disponiveis = (cat.availableColors || []).map((c) => c.color).filter(Boolean).join(', ');
+                    _setImgModalStatus('warn', `🎨 Sem fotos na cor <strong>${_escHtml(cat.requestedColor)}</strong> no banco. Mostrando: ${_escHtml(disponiveis || 'outras cores')}. Use <strong>+ Buscar mais ao vivo</strong> para procurar ${_escHtml(cat.requestedColor)}.`);
+                } else if (imgs.length > 0) {
                     _setImgModalStatus('ok', statusEncontradas(imgs.length));
                 } else {
                     _setImgModalStatus('warn', data.error || 'Nenhuma imagem encontrada. Tente outro modo ou abra no Google.');

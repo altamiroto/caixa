@@ -42,6 +42,9 @@
         canEnrichLive: false,
         lastShareFile: null,
         lastShareText: '',
+        rawName: '',
+        catalogProductId: null,
+        catalogColors: [],
     };
 
     function _loadStudioCfg() {
@@ -253,6 +256,7 @@
                     font-size: 0.72rem !important; font-weight: 600; cursor: pointer; flex-shrink: 0; transition: all 0.15s;
                 }
                 .pim-color-btn.ativo { border-color: var(--pim-green) !important; background: rgba(22,163,74,0.14) !important; color: var(--pim-green) !important; }
+                .pim-color-count { font-size: 0.62rem; opacity: 0.75; margin-left: 2px; }
                 .pim-body {
                     flex: 1 1 auto; min-height: 120px; overflow-y: auto; -webkit-overflow-scrolling: touch;
                     overscroll-behavior: contain; padding: 12px 14px;
@@ -522,6 +526,9 @@
                 _state.selectedColor = '__manual__';
                 _renderColors();
             }
+            // Digitou outro termo: deixa o banco re-identificar o produto pelo que foi digitado
+            _state.catalogProductId = null;
+            _state.rawName = '';
             _updateGoogleLink();
         });
         queryEl.addEventListener('keydown', (e) => {
@@ -642,13 +649,46 @@
             `<button type="button" class="pim-color-btn${sel === '' ? ' ativo' : ''}" data-color="">Todas</button>`,
             ...colors.map((c) => {
                 const active = sel === c ? ' ativo' : '';
-                return `<button type="button" class="pim-color-btn${active}" data-color="${_escHtml(c)}">${_escHtml(c)}</button>`;
+                const noBanco = _countCatalogPhotos(c);
+                const badge = noBanco > 0 ? ` <span class="pim-color-count" title="${noBanco} foto(s) no banco">📷${noBanco}</span>` : '';
+                return `<button type="button" class="pim-color-btn${active}" data-color="${_escHtml(c)}">${_escHtml(c)}${badge}</button>`;
             }),
         ].join('');
         row.classList.add('show');
         row.querySelectorAll('.pim-color-btn').forEach((btn) => {
             btn.addEventListener('click', () => _selectColor(btn.dataset.color || ''));
         });
+    }
+
+    function _colorKey(c) {
+        return String(c || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    }
+
+    function _countCatalogPhotos(color) {
+        const k = _colorKey(color);
+        if (!k) return 0;
+        const hit = (_state.catalogColors || []).find((c) => {
+            const ck = _colorKey(c.color);
+            return ck === k || ck.split(' ')[0] === k.split(' ')[0];
+        });
+        return hit ? Number(hit.count || 0) : 0;
+    }
+
+    function _applyCatalogMeta(meta) {
+        if (!meta || !meta.found) return;
+        _state.catalogProductId = meta.productId || _state.catalogProductId;
+        if (Array.isArray(meta.availableColors)) {
+            _state.catalogColors = meta.availableColors
+                .filter((c) => c && c.color)
+                .map((c) => ({ color: String(c.color), count: Number(c.count || 0) }));
+            const current = Array.isArray(_state.aiColors) ? _state.aiColors.slice() : [];
+            for (const c of _state.catalogColors) {
+                const name = c.color.charAt(0).toUpperCase() + c.color.slice(1);
+                if (!current.some((a) => _colorKey(a) === _colorKey(name))) current.push(name);
+            }
+            _state.aiColors = current.slice(0, 8);
+        }
+        _renderColors();
     }
 
     function _selectColor(color) {
@@ -682,6 +722,7 @@
                     searchQuery: data.searchQuery.trim(),
                     colors: Array.isArray(data.colors) ? data.colors.filter(Boolean) : [],
                     usedAi: Boolean(data.usedAi),
+                    catalog: data.catalog && data.catalog.found ? data.catalog : null,
                 };
                 _aiQueryCache.set(cacheKey, out);
                 return out;
@@ -727,6 +768,9 @@
 
         _state.aiBaseModel = opt.searchQuery;
         _state.aiColors = opt.colors || [];
+        _state.rawName = safeClean;
+        _state.catalogProductId = opt.catalog ? opt.catalog.productId : null;
+        _state.catalogColors = opt.catalog && Array.isArray(opt.catalog.availableColors) ? opt.catalog.availableColors : [];
         if (_state.aiColors.length === 1) {
             _state.selectedColor = _state.aiColors[0];
             if (queryEl) queryEl.value = `${opt.searchQuery} ${_state.aiColors[0]}`;
@@ -1039,6 +1083,8 @@
                     query: q,
                     baseModel,
                     color: activeColor,
+                    rawName: _state.rawName || '',
+                    catalogProductId: _state.catalogProductId || null,
                     forceLive: Boolean(forceLive),
                     includeBase64: false,
                     source: src,
@@ -1048,6 +1094,7 @@
             });
             const data = await resp.json().catch(() => ({}));
             if (token !== _state.searchToken) return;
+            _applyCatalogMeta(data.catalog);
 
             if (!resp.ok) {
                 throw new Error(data.error || `Erro HTTP ${resp.status}`);
@@ -1059,7 +1106,11 @@
             _state.candidates = imgs.map((c) => ({ ...c, _broken: false }));
             _state.canEnrichLive = canEnrichLive;
             _renderGallery(_state.candidates, canEnrichLive, keepCurrentGallery ? prevSelectedIdx : 0);
-            if (imgs.length > 0) {
+            const cat = data.catalog || {};
+            if (imgs.length > 0 && cat.found && cat.colorMatch === 'none' && cat.requestedColor && data.provider === 'catalog') {
+                const avail = (cat.availableColors || []).map((c) => c.color).filter(Boolean).join(', ');
+                _setStatus('warn', `🎨 Sem fotos na cor <strong>${_escHtml(cat.requestedColor)}</strong> no banco. Mostrando: ${_escHtml(avail || 'outras cores')}. Use <strong>+ Buscar mais ao vivo</strong> para procurar ${_escHtml(cat.requestedColor)}.`);
+            } else if (imgs.length > 0) {
                 _setStatus('ok', okMsg(imgs.length));
             } else {
                 _setStatus('warn', data.error || 'Nenhuma imagem encontrada. Tente editar o termo ou abrir no Google.');
@@ -1756,6 +1807,9 @@
             selectedColor: '',
             lastShareFile: null,
             lastShareText: '',
+            rawName: '',
+            catalogProductId: null,
+            catalogColors: [],
         };
 
         _drawerOpen = false;
