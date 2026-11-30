@@ -720,6 +720,8 @@
             color: var(--secondary-color);
         }
         .img-modal-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .img-modal-tab.img-modal-tab-queue,
+        .img-modal-tab.img-modal-tab-queue:hover { background: #0E7C86 !important; border-color: #0E7C86 !important; color: #fff !important; font-weight: 700; max-width: none !important; }
         .img-modal-tab-price { font-size: 0.7rem; opacity: 0.8; flex-shrink: 0; }
         .img-modal-search {
             display: flex; gap: 8px; padding: 12px 16px;
@@ -1431,6 +1433,7 @@ Capa silicone R$ 50,00
             <div class="button-row">
                 <button type="button" class="btn btn-primary" onclick="copiarTexto()">📋 Copiar Texto</button>
                 <button type="button" class="btn btn-secondary" onclick="abrirModalImagens()">🖼️ Buscar Imagens</button>
+                <button type="button" class="btn btn-secondary" onclick="abrirFilaEnvioFotos()" title="Busca a foto de cada produto marcado e envia um por vez, com o texto calculado de cada um">📤 Enviar fotos</button>
                 <button type="button" class="btn btn-outline" onclick="limparCampos()">🗑️ Limpar Tudo</button>
             </div>
             <div id="mensagemCopiado" class="copy-message">✅ Texto copiado para área de transferência!</div>
@@ -4580,7 +4583,12 @@ Capa silicone R$ 50,00
                 tabsEl.innerHTML = '';
                 return;
             }
-            tabsEl.innerHTML = items.map((item, idx) => {
+            const filaBtn = window.ShareQueue
+                ? `<button type="button" class="img-modal-tab img-modal-tab-queue" onclick="_abrirFilaDoModal()" title="Busca a foto de cada produto e envia um por vez, com o texto calculado de cada um">` +
+                  `<svg class="im-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg>` +
+                  `<span class="img-modal-tab-name">Enviar os ${items.length} em sequência</span></button>`
+                : '';
+            tabsEl.innerHTML = filaBtn + items.map((item, idx) => {
                 const isActive = idx === _imgModalState.activeTabIndex;
                 const precoTxt = item.preco ? `R$ ${Number(item.preco).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '';
                 return `<button type="button" class="img-modal-tab${isActive ? ' active' : ''}" onclick="_selecionarTabModal(${idx})" title="${_escHtml(item.produto)}">` +
@@ -4626,6 +4634,33 @@ Capa silicone R$ 50,00
             _atualizarCabecalhoModal();
             _atualizarBarraSelecionada();
             _prepararProdutoAtivoComIA();
+        }
+
+        // ── Fila de envio: foto + texto calculado de cada produto, um toque por produto ──
+        function abrirFilaEnvioFotos(itensModal) {
+            if (!window.ShareQueue) return;
+            const base = Array.isArray(itensModal) ? itensModal : _coletarProdutosParaModal(null);
+            if (!base.length) {
+                showToast('Cole ou importe os produtos e marque os que o cliente pediu.');
+                return;
+            }
+            window.ShareQueue.open({
+                items: base.map(p => ({
+                    name: p.produto,
+                    // Sem preço, o gerador devolveria o resultado inteiro: aí vai só o nome.
+                    caption: (p.preco > 0 ? _gerarTextoCalculadoProdutoModal(p) : '') || p.produto,
+                    ref: p,
+                })),
+                getBlob: (img, ref) => _obterBlobFinalParaAcao(img, ref, { preferPng: false }),
+                studioLabel: () => (_imgStudioCfg.enabled ? 'montagem 800×800' : ''),
+                onEvent: (nome) => { try { enviarLog(nome); } catch (e) {} },
+            });
+        }
+
+        function _abrirFilaDoModal() {
+            const itens = (_imgModalState.items || []).slice();
+            fecharModalImagens();
+            abrirFilaEnvioFotos(itens);
         }
 
         function abrirModalImagensProduto(idx) {
@@ -6072,5 +6107,6 @@ Capa silicone R$ 50,00
         _ptCarregarLocal();
         calcularParcelas();
     </script>
+    <script src="shared/share-queue.js"></script>
 </body>
 </html>

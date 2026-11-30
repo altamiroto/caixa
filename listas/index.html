@@ -170,6 +170,23 @@
         .list-bottom-actions #copyButton {
             margin-top: 0;
         }
+        .list-bottom-actions {
+            grid-template-columns: 1fr auto auto;
+        }
+        #sendQueueButton {
+            width: auto;
+            margin-top: 0;
+            background-color: #0E7C86;
+            white-space: nowrap;
+            padding: 12px 16px;
+            font-weight: 600;
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+        #sendQueueButton:hover { background-color: #0A5F67; }
+        #sendQueueButton:disabled { background-color: #6c757d; cursor: not-allowed; }
+        .sq-btn-ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; margin-right: 8px; flex-shrink: 0; }
         #imagesSelectedButton {
             width: auto;
             margin-top: 0;
@@ -184,7 +201,8 @@
             .list-bottom-actions {
                 grid-template-columns: 1fr;
             }
-            #imagesSelectedButton {
+            #imagesSelectedButton,
+            #sendQueueButton {
                 width: 100%;
             }
         }
@@ -395,6 +413,7 @@ Regras importantes:
         <div class="list-bottom-actions">
             <button id="copyButton" style="display: none;" onclick="copySelectedProducts()">Copiar Itens Selecionados</button>
             <button id="imagesSelectedButton" style="display: none;" onclick="openImagesForSelectedProducts()">🖼️ Buscar Imagens</button>
+            <button id="sendQueueButton" type="button" onclick="openShareQueueForSelected()" title="Busca a foto de cada produto marcado e envia um por vez, com o texto de cada um"><svg class="sq-btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg><span id="sendQueueLabel">Marque para enviar fotos</span></button>
         </div>
         
     </div>
@@ -587,6 +606,8 @@ ${text}`;
             listContainer.style.display = 'none';
             copyButton.style.display = 'none';
             if (imagesSelectedButton) imagesSelectedButton.style.display = 'none';
+            const sendQueueButtonHide = document.getElementById('sendQueueButton');
+            if (sendQueueButtonHide) sendQueueButtonHide.style.display = 'none';
             shareLinkContainer.classList.remove('show'); 
 
             if (!sourceText.trim()) {
@@ -607,6 +628,8 @@ ${text}`;
             listContainer.style.display = 'block';
             copyButton.style.display = 'block';
             if (imagesSelectedButton) imagesSelectedButton.style.display = 'block';
+            const sendQueueButton = document.getElementById('sendQueueButton');
+            if (sendQueueButton) sendQueueButton.style.display = window.ShareQueue ? 'inline-flex' : 'none';
 
             shareLinkContainer.classList.add('show');
             generateShareableLink(sourceText);
@@ -616,7 +639,9 @@ ${text}`;
                 document.querySelectorAll('.product-checkbox').forEach(checkbox => {
                     checkbox.checked = selectAllCheckbox.checked;
                 });
+                updateSendQueueButton();
             };
+            updateSendQueueButton();
         }
 
         function _extrairNomeParaBuscaLista(productText) {
@@ -654,6 +679,30 @@ ${text}`;
             window.ProductImageModal.open({ items, focusIndex });
         }
 
+        // Fila de envio: foto + texto de cada produto marcado, um toque por produto.
+        function updateSendQueueButton() {
+            const btn = document.getElementById('sendQueueButton');
+            const label = document.getElementById('sendQueueLabel');
+            if (!btn || !label) return;
+            const n = document.querySelectorAll('.product-checkbox:checked').length;
+            label.textContent = n > 0 ? `Enviar fotos dos ${n} marcado${n > 1 ? 's' : ''}` : 'Marque para enviar fotos';
+            btn.disabled = n === 0;
+        }
+
+        function openShareQueueForSelected() {
+            if (!window.ProductImageModal || !window.ShareQueue) return;
+            const list = parseProducts(document.getElementById('productList').value);
+            const items = Array.from(document.querySelectorAll('.product-checkbox:checked'))
+                .map(cb => Number(cb.getAttribute('data-index')))
+                .filter(i => Number.isInteger(i) && list[i])
+                .map(i => _montarItemModalLista(list[i]));
+            if (!items.length) {
+                alert('Marque os produtos que o cliente pediu.');
+                return;
+            }
+            window.ProductImageModal.openShareQueue(items);
+        }
+
         function openImagesForSelectedProducts() {
             if (!window.ProductImageModal) return;
             const list = parseProducts(document.getElementById('productList').value);
@@ -689,6 +738,7 @@ ${text}`;
                 checkbox.type = 'checkbox';
                 checkbox.className = 'product-checkbox';
                 checkbox.setAttribute('data-index', index);
+                checkbox.addEventListener('change', updateSendQueueButton);
                 
                 const textContainer = document.createElement('div');
                 textContainer.className = 'product-text';
@@ -808,5 +858,6 @@ ${text}`;
         };
     </script>
     <script src="../shared/product-image-modal.js"></script>
+    <script src="../shared/share-queue.js"></script>
 </body>
 </html>

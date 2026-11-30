@@ -225,6 +225,9 @@
                     border-color: var(--pim-blue); background: rgba(37, 99, 235, 0.12); color: var(--pim-blue);
                 }
                 .pim-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                .pim-tab.pim-tab-queue,
+                .pim-tab.pim-tab-queue:hover { background: #0E7C86 !important; border-color: #0E7C86 !important; color: #fff !important; font-weight: 700; max-width: none !important; }
+                .pim-tab.pim-tab-queue .pim-ico { width: 14px; height: 14px; }
                 .pim-search {
                     display: flex; gap: 8px; padding: 10px 16px;
                     border-bottom: 1px solid var(--pim-border); background: var(--pim-bg);
@@ -906,13 +909,24 @@
             tabsEl.innerHTML = '';
             return;
         }
-        tabsEl.innerHTML = items.map((it, idx) => {
+        const queueBtn = global.ShareQueue
+            ? `<button type="button" class="pim-tab pim-tab-queue" id="pimQueueBtn" title="Busca a foto de cada produto e envia um por vez, com o texto de cada um">${_ICON.share}<span class="pim-tab-name">Enviar os ${items.length} em sequência</span></button>`
+            : '';
+        tabsEl.innerHTML = queueBtn + items.map((it, idx) => {
             const active = idx === _state.activeTabIndex ? ' active' : '';
             return `<button type="button" class="pim-tab${active}" data-tab="${idx}" title="${_escHtml(it.name)}">` +
                 `<span class="pim-tab-name">${_escHtml(it.name)}</span></button>`;
         }).join('');
         tabsEl.classList.add('show');
-        tabsEl.querySelectorAll('.pim-tab').forEach((btn) => {
+        const qBtn = _el('pimQueueBtn');
+        if (qBtn) {
+            qBtn.addEventListener('click', () => {
+                const itens = _state.items.map((it) => ({ name: it.name, caption: it.caption }));
+                close();
+                openShareQueue(itens);
+            });
+        }
+        tabsEl.querySelectorAll('.pim-tab[data-tab]').forEach((btn) => {
             btn.addEventListener('click', () => selectTab(Number(btn.dataset.tab)));
         });
         const activeBtn = tabsEl.querySelector('.pim-tab.active');
@@ -1569,7 +1583,7 @@
             ctx.restore();
 
             const tituloLimpo = _limparQueryImagem(
-                _state.aiBaseModel || (activeProd ? activeProd.name : (_el('pimQuery')?.value || ''))
+                (activeProd && activeProd.forceTitle) || _state.aiBaseModel || (activeProd ? activeProd.name : (_el('pimQuery')?.value || ''))
             );
             if (tituloLimpo) {
                 ctx.save();
@@ -1602,7 +1616,7 @@
 
     function _studioCacheKey(item, activeProd, outputMime) {
         const prodTitle = _studioCfg.frame === 'polaroid'
-            ? _limparQueryImagem(_state.aiBaseModel || (activeProd ? activeProd.name : (_el('pimQuery')?.value || '')))
+            ? _limparQueryImagem((activeProd && activeProd.forceTitle) || _state.aiBaseModel || (activeProd ? activeProd.name : (_el('pimQuery')?.value || '')))
             : '';
         return [item.url || '', _studioCfg.frame || 'curvo', prodTitle, outputMime].join('|');
     }
@@ -1944,6 +1958,21 @@
         _prepareActiveItemWithAi();
     }
 
+    // Fila de envio (shared/share-queue.js): usa a mesma foto final do modal,
+    // inclusive a montagem 800×800 quando ela estiver ligada.
+    function openShareQueue(items) {
+        if (!global.ShareQueue) return false;
+        global.ShareQueue.open({
+            items,
+            getBlob: (img, ref) => _getFinalBlobForAction(img, {
+                name: ref && ref.name ? ref.name : '',
+                forceTitle: _limparQueryImagem(ref && ref.name ? ref.name : ''),
+            }, { preferPng: false }),
+            studioLabel: () => (_studioCfg.enabled ? `montagem 800×800 (${FRAME_LABELS[_studioCfg.frame] || 'Curvo'})` : ''),
+        });
+        return true;
+    }
+
     function close() {
         _closeLightbox();
         const overlay = _el('pimOverlay');
@@ -1956,6 +1985,7 @@
     global.ProductImageModal = {
         open,
         close,
+        openShareQueue,
         search,
         selectTab,
         selectCandidate,
