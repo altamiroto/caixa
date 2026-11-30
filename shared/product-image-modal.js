@@ -941,7 +941,7 @@
         if (active) {
             const posTxt = _state.items.length > 1 ? `Item ${_state.activeTabIndex + 1} de ${_state.items.length} · ` : '';
             const extra = active.subtitle ? ` · ${active.subtitle}` : '';
-            subEl.textContent = `${posTxt}${active.name}${extra}`;
+            subEl.textContent = `${posTxt}${_limparQueryImagem(active.name) || active.name}${extra}`;
         } else {
             subEl.textContent = 'Busca pelo nome exato';
         }
