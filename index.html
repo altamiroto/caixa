@@ -530,6 +530,50 @@
             .adj-fields { grid-template-columns: 1fr 1fr; }
         }
 
+        /* ── Filtro de lista dentro da calculadora (atalho pessoal, oculto por padrão) ── */
+        /* .fab-pill.fab-pill-filtro: mais específico que o .fab-pill definido abaixo */
+        .fab-pill.fab-pill-filtro {
+            display: none; width: 44px; height: 44px; padding: 0; justify-content: center;
+            border-radius: 50%; background: #141A22; color: #fff;
+        }
+        body.atalho-filtro .fab-pill.fab-pill-filtro { display: flex; }
+        .fab-pill.fab-pill-filtro svg { width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
+        [data-theme="dark"] .fab-pill.fab-pill-filtro { background: #EEF1F5; color: #141A22; }
+        .filtro-drawer {
+            position: fixed; inset: 0; z-index: 10040; display: none;
+            background: rgba(20, 26, 34, 0.45);
+        }
+        .filtro-drawer.show { display: block; }
+        .filtro-drawer-panel {
+            position: absolute; top: 0; right: 0; bottom: 0; width: min(760px, 100%);
+            display: flex; flex-direction: column; background: #fff;
+            box-shadow: -20px 0 60px -20px rgba(0,0,0,0.45);
+            animation: filtroEntra 0.22s ease-out;
+        }
+        [data-theme="dark"] .filtro-drawer-panel { background: #1B2028; }
+        @keyframes filtroEntra { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+        @media (prefers-reduced-motion: reduce) { .filtro-drawer-panel { animation: none; } }
+        .filtro-drawer-head {
+            display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px;
+            border-bottom: 1px solid #DDE2EA; font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+        }
+        [data-theme="dark"] .filtro-drawer-head { border-color: #2F3743; color: #EEF1F5; }
+        .filtro-drawer-head strong { flex: 1; font-size: 1rem; letter-spacing: -0.01em; }
+        .filtro-drawer-head a, .filtro-drawer-head button {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid #DDE2EA;
+            background: transparent; color: inherit; font: inherit; font-size: 0.84rem; font-weight: 600;
+            text-decoration: none; cursor: pointer; width: auto; margin: 0;
+        }
+        [data-theme="dark"] .filtro-drawer-head a, [data-theme="dark"] .filtro-drawer-head button { border-color: #2F3743; }
+        .filtro-drawer-head button { width: 36px; padding: 0; font-size: 1rem; }
+        .filtro-drawer iframe { flex: 1; width: 100%; border: 0; background: #f4f4f9; }
+        body.filtro-aberto { overflow: hidden; }
+        @media (max-width: 640px) {
+            .filtro-drawer-panel { width: 100%; animation-name: filtroSobe; }
+            @keyframes filtroSobe { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+        }
+
         /* ── FABs flutuantes (resultado + histórico) ── */
         .fab-group {
             position: fixed; bottom: 20px; right: 20px;
@@ -1516,8 +1560,21 @@ Capa silicone R$ 50,00
         </div>
     </div>
 
+    <!-- Filtro de lista: abre por #filtro ou pelo atalho pessoal; a página /listas roda isolada aqui dentro -->
+    <div class="filtro-drawer" id="filtroDrawer" onclick="if (event.target === this) fecharFiltroLista()">
+        <div class="filtro-drawer-panel" role="dialog" aria-modal="true" aria-label="Filtro de lista">
+            <div class="filtro-drawer-head">
+                <strong>Filtro de lista</strong>
+                <a href="listas/" target="_blank" rel="noopener" title="Abrir o filtro em outra aba">Nova aba ↗</a>
+                <button type="button" onclick="fecharFiltroLista()" title="Fechar (Esc)" aria-label="Fechar">✕</button>
+            </div>
+            <iframe id="filtroFrame" title="Filtro de lista" loading="lazy" allow="web-share; clipboard-write; clipboard-read"></iframe>
+        </div>
+    </div>
+
     <!-- FABs flutuantes -->
     <div class="fab-group">
+        <button class="fab-pill fab-pill-filtro" type="button" onclick="abrirFiltroLista()" title="Filtro de lista" aria-label="Abrir filtro de lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.6V19l-3.6-1.8v-4.6z"/></svg></button>
         <button class="fab-pill fab-pill-resultado" onclick="fpToggle('resultado')" title="Resultado rápido">
             📋 Resultado <span class="fab-pill-arrow" id="fpArrow_resultado">▲</span>
         </button>
@@ -6108,6 +6165,75 @@ Capa silicone R$ 50,00
 
         _ptCarregarLocal();
         calcularParcelas();
+
+        // ── Filtro de lista dentro da calculadora ──────────────────────────────
+        // Quem não liga o atalho não vê nada diferente. Formas de abrir:
+        //  • endereço com #filtro (funciona em qualquer aparelho);
+        //  • botão na barra flutuante, que só aparece depois de tocar 5× no título
+        //    (fica ligado só neste navegador; 5× de novo desliga).
+        const ATALHO_FILTRO_KEY = 'calc_atalho_filtro_v1';
+
+        function _aplicarAtalhoFiltro() {
+            let ligado = false;
+            try { ligado = localStorage.getItem(ATALHO_FILTRO_KEY) === '1'; } catch (e) {}
+            document.body.classList.toggle('atalho-filtro', ligado);
+            return ligado;
+        }
+
+        function abrirFiltroLista() {
+            const drawer = document.getElementById('filtroDrawer');
+            const frame = document.getElementById('filtroFrame');
+            if (!drawer || !frame) return;
+            if (!frame.getAttribute('src')) frame.setAttribute('src', 'listas/');
+            drawer.classList.add('show');
+            document.body.classList.add('filtro-aberto');
+            if (location.hash !== '#filtro') history.replaceState(null, '', '#filtro');
+        }
+
+        function fecharFiltroLista() {
+            const drawer = document.getElementById('filtroDrawer');
+            if (!drawer || !drawer.classList.contains('show')) return;
+            drawer.classList.remove('show');
+            document.body.classList.remove('filtro-aberto');
+            if (location.hash === '#filtro') history.replaceState(null, '', location.pathname + location.search);
+        }
+
+        (function _initFiltroLista() {
+            _aplicarAtalhoFiltro();
+            if (location.hash === '#filtro') abrirFiltroLista();
+            window.addEventListener('hashchange', () => {
+                if (location.hash === '#filtro') abrirFiltroLista();
+                else fecharFiltroLista();
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key !== 'Escape') return;
+                const drawer = document.getElementById('filtroDrawer');
+                // Com o modal de fotos aberto, o Esc fecha só o modal.
+                const imgAberto = document.getElementById('imgModalOverlay')?.classList.contains('show');
+                if (drawer && drawer.classList.contains('show') && !imgAberto) fecharFiltroLista();
+            });
+            const titulo = document.querySelector('.header-left h1');
+            if (titulo) {
+                let toques = 0;
+                let timer = null;
+                titulo.addEventListener('click', () => {
+                    toques += 1;
+                    clearTimeout(timer);
+                    timer = setTimeout(() => { toques = 0; }, 2500);
+                    if (toques < 5) return;
+                    toques = 0;
+                    const ligar = !document.body.classList.contains('atalho-filtro');
+                    try { localStorage.setItem(ATALHO_FILTRO_KEY, ligar ? '1' : '0'); } catch (e) {}
+                    _aplicarAtalhoFiltro();
+                    // Aviso próprio, perto do título (o showToast aparece lá no Resultado)
+                    const aviso = document.createElement('div');
+                    aviso.textContent = ligar ? 'Atalho do filtro ligado neste aparelho' : 'Atalho do filtro desligado';
+                    aviso.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:10050;background:#141A22;color:#fff;padding:10px 16px;border-radius:12px;font-size:0.88rem;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,0.3);';
+                    document.body.appendChild(aviso);
+                    setTimeout(() => aviso.remove(), 2200);
+                });
+            }
+        })();
     </script>
     <script src="shared/share-queue.js"></script>
 </body>
