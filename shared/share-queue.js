@@ -174,26 +174,28 @@
         if (_resolveCache.has(chave)) return _resolveCache.get(chave);
         if (limpo.length < 2) return { images: [], color: '', searchQuery: limpo };
 
-        // 1) Mesmo passo do modal: banco/IA ajustam o termo e dizem a cor.
+        // 1) Mesmo passo do modal (sem IA): nome exato, cores escritas no nome e o produto do banco.
         let searchQuery = limpo;
-        let colors = [];
+        let baseModel = limpo;
+        let nameColors = [];
         let catalogProductId = null;
         try {
             const r = await _post({ action: 'optimizeQuery', productName: limpo }, 15000);
             if (r.ok && r.data && r.data.ok && typeof r.data.searchQuery === 'string' && r.data.searchQuery.trim().length >= 2) {
                 searchQuery = r.data.searchQuery.trim();
-                colors = Array.isArray(r.data.colors) ? r.data.colors.filter(Boolean) : [];
+                baseModel = String(r.data.baseModel || '').trim() || searchQuery;
+                nameColors = Array.isArray(r.data.nameColors) ? r.data.nameColors.filter(Boolean) : [];
                 if (r.data.catalog && r.data.catalog.found) catalogProductId = r.data.catalog.productId || null;
             }
         } catch (e) {}
 
-        // 2) Busca das fotos, priorizando o banco próprio.
-        const color = colors.length === 1 ? colors[0] : '';
-        const q = color ? `${searchQuery} ${color}` : searchQuery;
+        // 2) Busca das fotos pelo nome exato, priorizando o banco próprio.
+        const color = nameColors.length === 1 ? nameColors[0] : '';
+        const q = searchQuery;
         const r2 = await _post({
             productName: q,
             query: q,
-            baseModel: searchQuery,
+            baseModel,
             color,
             rawName: limpo,
             catalogProductId,

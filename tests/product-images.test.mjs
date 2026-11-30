@@ -429,7 +429,7 @@ test("Fase 3: GET ?health=1 reporta catálogo + api-ponte e sintaxe JS dos modai
   assert.match(indexHtml, /forceLive/);
 });
 
-test("Busca assertiva: optimizeQuery usa o nome do banco (0 IA) e une cores do estoque com as que têm foto", async () => {
+test("Busca exata: optimizeQuery mantém o nome da lista, sem chamar IA, e separa base e cores escritas", async () => {
   let aiCalls = 0;
   let catalogBody = null;
   await withMockEnvAndFetch(
@@ -445,25 +445,123 @@ test("Busca assertiva: optimizeQuery usa o nome do banco (0 IA) e une cores do e
       }
       if (String(url).includes("groq.com")) {
         aiCalls += 1;
-        await new Promise((r) => setTimeout(r, 30));
-        return new Response(JSON.stringify({ choices: [{ message: { content: '{"searchQuery":"Celular Motorola Moto G17 Lançamento","colors":[]}' } }] }), { status: 200 });
+        return new Response(JSON.stringify({ choices: [{ message: { content: '{"searchQuery":"Celular Motorola Moto G17","colors":[]}' } }] }), { status: 200 });
       }
       throw new Error("fetch inesperado " + url);
     },
     async () => {
       const res = createMockRes();
-      await handler({ method: "POST", query: {}, body: { action: "optimizeQuery", productName: "📱 Moto G17 4/128 Azul/Preto - 899" } }, res);
+      await handler({ method: "POST", query: {}, body: { action: "optimizeQuery", productName: "📱 *Moto G17 4/128 Azul Claro/Preto* - 899" } }, res);
       const { body } = res.result;
       assert.equal(body.ok, true);
-      assert.equal(body.searchQuery, "Moto G17", "nome limpo do próprio banco, não o termo da IA");
-      assert.equal(body.provider, "catalog");
-      assert.deepEqual(body.colors, ["Azul", "Preto", "Roxo"], "cores do estoque + cor com foto no banco");
+      assert.equal(body.searchQuery, "Moto G17 4/128 Azul Claro/Preto", "o termo é o nome exato da lista");
+      assert.equal(body.baseModel, "Moto G17 4/128");
+      assert.deepEqual(body.nameColors, ["Azul Claro", "Preto"]);
+      assert.deepEqual(body.colors, ["Azul Claro", "Preto", "Roxo"], "cores escritas + cores com foto no banco");
+      assert.equal(body.provider, "exato");
       assert.equal(body.catalog.productId, 92);
-      assert.deepEqual(body.catalog.availableColors, [{ color: "Roxo", count: 20 }]);
-      assert.equal(catalogBody.query.includes("Moto G17"), true);
+      assert.ok(catalogBody.queries.includes("Moto G17 4/128"));
     }
   );
-  assert.ok(aiCalls <= 1);
+  assert.equal(aiCalls, 0, "abrir o produto não chama IA");
+});
+
+test("Busca exata: banco 'parecido' não entra; a IA reforça com outro nome, mas só aceita o MESMO modelo", async () => {
+  const catalogQueries = [];
+  await withMockEnvAndFetch(
+    { CATALOG_API_URL: "https://catalog.example.com", CATALOG_TOKEN: "t", GROQ_API_KEY: "g", GEMINI_API_KEY: undefined, APIPONTVPSORC_URL: undefined, APIPONTVPSORC_ACESS: undefined },
+    async (url, init) => {
+      if (String(url).includes("/api/catalog/query")) {
+        const sent = JSON.parse(init.body);
+        catalogQueries.push(sent.query);
+        if (sent.query === "Xiaomi Redmi Note 15 Pro 5G") {
+          return new Response(JSON.stringify({
+            ok: true, found: true, product: { id: 7, display_name: "Xiaomi Redmi Note 15 Pro 5G" }, match: { quality: "exato" },
+            items: makeCatalogItems(5), variantCount: 5, minRequired: 6,
+          }), { status: 200 });
+        }
+        // Pelo nome exato o banco só acha um modelo vizinho
+        return new Response(JSON.stringify({
+          ok: true, found: true, product: { id: 6, display_name: "Xiaomi Redmi Note 15 5G" }, match: { quality: "parecido" },
+          items: makeCatalogItems(9), variantCount: 9, minRequired: 6,
+        }), { status: 200 });
+      }
+      if (String(url).includes("groq.com")) {
+        return new Response(JSON.stringify({ choices: [{ message: { content: '{"searchQuery":"Xiaomi Redmi Note 15 Pro 5G","colors":["Roxo"]}' } }] }), { status: 200 });
+      }
+      throw new Error("fetch inesperado " + url);
+    },
+    async () => {
+      const res = createMockRes();
+      await handler({ method: "POST", query: {}, body: { query: "Note 15 Pro 5G 8/256 Roxo", rawName: "Note 15 Pro 5G 8/256 Roxo" } }, res);
+      const { body } = res.result;
+      assert.equal(body.ok, true);
+      assert.equal(body.images.length, 5, "fotos do Note 15 Pro (via IA), nunca as 9 do Note 15");
+      assert.equal(body.catalog.productId, 7);
+      assert.deepEqual(body.aiAssist.usedFor, ["banco"]);
+      assert.notEqual(catalogQueries[0], "Xiaomi Redmi Note 15 Pro 5G", "o nome exato vem primeiro");
+    }
+  );
+});
+
+test("Busca exata: sugestão da IA de outro modelo (5G no lugar de 4G) é descartada", async () => {
+  await withMockEnvAndFetch(
+    { CATALOG_API_URL: "https://catalog.example.com", CATALOG_TOKEN: "t", GROQ_API_KEY: "g2", GEMINI_API_KEY: undefined, APIPONTVPSORC_URL: undefined, APIPONTVPSORC_ACESS: undefined },
+    async (url, init) => {
+      if (String(url).includes("/api/catalog/query")) {
+        const sent = JSON.parse(init.body);
+        if (sent.query.includes("Samsung")) {
+          return new Response(JSON.stringify({
+            ok: true, found: true, product: { id: 11, display_name: "Samsung Galaxy A17 5G" }, match: { quality: "exato" },
+            items: makeCatalogItems(4), variantCount: 4, minRequired: 6,
+          }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ ok: true, found: false, items: [] }), { status: 200 });
+      }
+      if (String(url).includes("groq.com")) {
+        return new Response(JSON.stringify({ choices: [{ message: { content: '{"searchQuery":"Samsung Galaxy A17 5G","colors":[]}' } }] }), { status: 200 });
+      }
+      throw new Error("fetch inesperado " + url);
+    },
+    async () => {
+      const res = createMockRes();
+      await handler({ method: "POST", query: {}, body: { query: "Galaxy A17 4G 4/128 Cinza", rawName: "Galaxy A17 4G 4/128 Cinza" } }, res);
+      const { body } = res.result;
+      assert.equal((body.images || []).length, 0, "não mostra fotos do A17 5G para quem pediu 4G");
+      assert.deepEqual(body.aiAssist.usedFor, []);
+    }
+  );
+});
+
+test("Busca exata: ao vivo, o nome exato vem primeiro e a IA só soma fotos depois quando veio pouco", async () => {
+  const liveQueries = [];
+  await withMockEnvAndFetch(
+    { CATALOG_API_URL: undefined, CATALOG_TOKEN: undefined, GROQ_API_KEY: "g3", GEMINI_API_KEY: undefined, APIPONTVPSORC_URL: "https://ponte.example.com", APIPONTVPSORC_ACESS: "x" },
+    async (url, init) => {
+      if (String(url).includes("groq.com")) {
+        return new Response(JSON.stringify({ choices: [{ message: { content: '{"searchQuery":"Motorola Moto G17","colors":[]}' } }] }), { status: 200 });
+      }
+      if (String(url).startsWith("https://ponte.example.com")) {
+        const q = JSON.parse(init.body).query || "";
+        liveQueries.push(q);
+        const urls = q.includes("Motorola")
+          ? ["https://ia.example.com/1.jpg", "https://ia.example.com/2.jpg"]
+          : ["https://exato.example.com/1.jpg", "https://exato.example.com/2.jpg"];
+        return new Response(JSON.stringify(makeLivePreview(urls)), { status: 200 });
+      }
+      throw new Error("fetch inesperado " + url);
+    },
+    async () => {
+      const res = createMockRes();
+      await handler({ method: "POST", query: {}, body: { query: "Moto G17 4/256 Azul", rawName: "Moto G17 4/256 Azul" } }, res);
+      const { body } = res.result;
+      assert.equal(body.ok, true);
+      assert.equal(liveQueries[0], "Moto G17 4/256 Azul", "primeira busca é o nome exato");
+      assert.ok(body.images[0].url.includes("exato.example.com"), "fotos do nome exato na frente");
+      assert.ok(body.images.some((i) => i.url.includes("ia.example.com")), "IA acrescenta no final");
+      assert.deepEqual(body.aiAssist.usedFor, ["ao vivo"]);
+    }
+  );
 });
 
 test("Busca assertiva: busca envia nome bruto + productId ao banco e devolve metadados de cor", async () => {

@@ -496,6 +496,9 @@ Regras:
 - Mantenha "5G" quando ajudar a identificar o modelo exato (ex: "Samsung Galaxy A37 5G"), evitando "4G" desnecessário.
 - Extraia TODAS as cores mencionadas em "colors" em português com inicial maiúscula, preservando nomes compostos quando houver (ex: "Preto/Azul/Verde" -> ["Preto","Azul","Verde"], "Titânio Deserto" -> ["Titânio Deserto"]). Se não houver cor, retorne [].`;
 
+// Abaixo disso, a busca ao vivo pelo nome exato ganha o reforço da forma sugerida pela IA.
+const LIVE_MIN_EXACT = 8;
+
 const AI_GROQ_MODELS = [
   "openai/gpt-oss-20b",
   "qwen/qwen3.6-27b",
@@ -588,15 +591,69 @@ export function prettyColorName(raw) {
     .join(" ");
 }
 
-/** Extrai cores citadas no nome bruto da lista (ex.: "Redmi 15c 4/256 - Preto/Azul - 1100" -> ["Preto","Azul"]). */
+// Palavras que completam uma cor quando vêm logo depois dela ("Azul Claro", "Titânio Natural").
+const COLOR_MODIFIERS = new Set([
+  "claro", "clara", "escuro", "escura", "bebe", "pastel", "natural", "gelo", "metalico", "metalica",
+  "cosmico", "cosmica", "glacial", "polar", "fosco", "fosca", "brilhante", "neon",
+]);
+
+function _colorTokens(text) {
+  return _colorKey(text).replace(/[^a-z0-9-]+/g, " ").split(/\s+/).filter(Boolean);
+}
+
+/** Extrai as cores escritas no nome da lista, sem adivinhar
+ *  (ex.: "Redmi 15c 4/256 - Preto/Azul Claro - 1100" -> ["Preto","Azul Claro"]). */
 export function extractColorsFromText(text) {
   const out = [];
-  const tokens = _colorKey(text).replace(/[^a-z0-9-]+/g, " ").split(/\s+/);
-  for (const t of tokens) {
-    const c = COLOR_WORDS[t];
-    if (c && !out.includes(c)) out.push(c);
+  const tokens = _colorTokens(text);
+  for (let i = 0; i < tokens.length; i++) {
+    const c = COLOR_WORDS[tokens[i]];
+    if (!c) continue;
+    const next = tokens[i + 1];
+    const full = next && COLOR_MODIFIERS.has(next) ? prettyColorName(`${c} ${next}`) : c;
+    if (!out.includes(full)) out.push(full);
   }
   return out;
+}
+
+/** Tira as cores do nome para montar a busca por outra cor (ex.: "Moto G17 4/256 Azul Claro" -> "Moto G17 4/256"). */
+export function stripColorsFromText(text) {
+  const words = String(text || "").split(/(\s+|\/|,|\|)/);
+  const out = [];
+  let lastWasColor = false;
+  for (const w of words) {
+    const k = _colorKey(w).replace(/[^a-z0-9-]+/g, "");
+    if (k && COLOR_WORDS[k]) { lastWasColor = true; continue; }
+    if (k && lastWasColor && COLOR_MODIFIERS.has(k)) continue;
+    if (k) lastWasColor = false;
+    out.push(w);
+  }
+  return out.join("")
+    .replace(/(?:\s*[\/,|]\s*)+$/g, "")
+    .replace(/\s*[-–—]\s*$/g, "")
+    .replace(/\s*\/\s*(?=\s|$)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function _networkOf(text) {
+  const m = String(text || "").match(/\b([2345])g\b/i);
+  return m ? m[1] : "";
+}
+
+/**
+ * Busca exata: só aceita a foto do banco quando o produto encontrado é o MESMO modelo
+ * do nome pesquisado (o banco devolve "exato" ou "parecido") e a rede 4G/5G não conflita.
+ * Respostas antigas do banco sem o campo de qualidade continuam aceitas.
+ */
+export function isExactCatalogMatch(catalogRes, queryText) {
+  if (!catalogRes || !catalogRes.ok) return false;
+  if (!catalogRes.productId && !(Array.isArray(catalogRes.items) && catalogRes.items.length)) return false;
+  if (catalogRes.matchQuality && catalogRes.matchQuality !== "exato") return false;
+  const qNet = _networkOf(queryText);
+  const pNet = _networkOf(catalogRes.productTitle);
+  if (qNet && pNet && qNet !== pNet) return false;
+  return true;
 }
 
 /** Une as cores do estoque (IA/nome) com as que têm foto no banco, sem duplicar equivalentes ("Preta" = "Preto"). */
@@ -615,7 +672,8 @@ export function mergeColorLists(primary = [], extra = []) {
 }
 
 /**
- * Fallback seguro (sem destruir modelo/5G/cor) usado apenas se a IA estiver indisponível.
+ * Limpeza do nome da lista para a busca exata: tira emoji, negrito do WhatsApp e preço,
+ * sem mexer em modelo, memória, 4G/5G ou cor.
  * @param {string} rawQuery
  * @returns {string}
  */
@@ -630,9 +688,10 @@ export function basicSafeQueryCleanup(rawQuery) {
     .slice(0, 140);
 }
 
+
 /**
- * Usa a IA configurada na Vercel (Groq com fallback Gemini) para transformar o nome bruto
- * da lista de fornecedor em um termo de busca adequado + lista de cores disponíveis.
+ * IA (Groq com fallback Gemini) usada só como REFORÇO da busca: sugere uma forma alternativa
+ * do nome (ex.: marca implícita). Nunca substitui o nome exato nem filtra resultados.
  * @param {string} rawProductName
  * @param {{ groqApiKey?: string, geminiApiKey?: string, groqUrl?: string }} [opts]
  */
@@ -715,6 +774,73 @@ export async function optimizeProductQueryWithAI(rawProductName, opts = {}) {
   }
 
   return { searchQuery: fallbackQuery, colors: [], usedAi: false, provider: "fallback" };
+}
+
+// Reforço da IA: termo alternativo com cache (instância quente da Vercel) e limite de tempo,
+// para nunca segurar a busca exata.
+const _aiAssistCache = new Map();
+const AI_ASSIST_TIMEOUT_MS = 5000;
+
+function _normTerm(t) {
+  return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+export async function getAiAssistTerm(exactName) {
+  const key = _normTerm(exactName);
+  if (key.length < 2) return null;
+  if (_aiAssistCache.has(key)) return _aiAssistCache.get(key);
+  const hasKey = Boolean(String(process.env.GROQ_API_KEY || "").trim() || String(process.env.GEMINI_API_KEY || "").trim());
+  if (!hasKey) return null;
+  const pending = Promise.race([
+    optimizeProductQueryWithAI(exactName).catch(() => null),
+    new Promise((resolve) => setTimeout(() => resolve(null), AI_ASSIST_TIMEOUT_MS)),
+  ]).then((r) => {
+    const term = r && r.usedAi && typeof r.searchQuery === "string" ? r.searchQuery.trim() : "";
+    // Só vale se acrescentar algo diferente do nome exato
+    const out = term.length >= 2 && _normTerm(term) !== key ? term : null;
+    if (r) _aiAssistCache.set(key, Promise.resolve(out));
+    else _aiAssistCache.delete(key);
+    if (_aiAssistCache.size > 500) _aiAssistCache.delete(_aiAssistCache.keys().next().value);
+    return out;
+  });
+  _aiAssistCache.set(key, pending);
+  return pending;
+}
+
+const MODEL_TIER_WORDS = new Set([
+  "pro", "max", "plus", "ultra", "lite", "mini", "air", "fe", "se", "neo",
+  "edge", "fold", "flip", "active", "play", "power", "turbo", "gt", "note",
+]);
+
+function _modelTokensOf(text) {
+  const clean = _normTerm(
+    String(text || "")
+      .replace(/\b\d+\s*\/\s*\d+\s*(?:gb|tb)?\b/gi, " ")
+      .replace(/\b\d+\s*(?:gb|tb|mb)\b/gi, " ")
+      .replace(/\b[2345]g\b/gi, " ")
+  );
+  const tokens = clean.split(" ").filter(Boolean);
+  return {
+    ids: tokens.filter((t) => /\d/.test(t)),
+    tiers: new Set(tokens.filter((t) => MODEL_TIER_WORDS.has(t))),
+  };
+}
+
+/** Confere se um produto achado pelo termo da IA é o mesmo modelo do nome exato da lista. */
+export function sameModelAsName(exactName, productTitle) {
+  if (!productTitle) return false;
+  const q = _modelTokensOf(exactName);
+  const t = _modelTokensOf(productTitle);
+  const joined = _normTerm(productTitle).replace(/ /g, "");
+  for (const id of q.ids) {
+    if (!t.ids.includes(id) && !joined.includes(id)) return false;
+  }
+  for (const tier of q.tiers) if (!t.tiers.has(tier)) return false;
+  for (const tier of t.tiers) if (!q.tiers.has(tier)) return false;
+  const qNet = _networkOf(exactName);
+  const pNet = _networkOf(productTitle);
+  if (qNet && pNet && qNet !== pNet) return false;
+  return true;
 }
 
 /**
@@ -1074,48 +1200,33 @@ export default async function handler(req, res) {
     return res.status(400).json({ ok: false, error: "Corpo JSON inválido." });
   }
 
-  // Ação dedicada para adequar o termo de busca via IA (Groq -> Gemini fallback)
+  // Preparação da busca, SEM IA: o termo é o nome exato da lista (só sem emoji/negrito/preço),
+  // as cores são as escritas no nome e o banco só entra se achar o mesmo modelo.
+  // (O nome da ação ficou "optimizeQuery" por compatibilidade com páginas já abertas.)
   if (body.action === "optimizeQuery") {
     const rawName = String(body.productName || body.query || "")
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 200);
-    if (rawName.length < 2) {
-      return res.status(400).json({ ok: false, error: "Informe o nome do produto para otimizar." });
+    const exactQuery = basicSafeQueryCleanup(rawName);
+    if (exactQuery.length < 2) {
+      return res.status(400).json({ ok: false, error: "Informe o nome do produto." });
     }
-    // Banco primeiro (em paralelo com a IA): se o produto já existe no catálogo com nome limpo,
-    // usa o nome do próprio banco (0 tokens, sem "nome porco") e as cores que realmente têm foto.
-    const aiPromise = optimizeProductQueryWithAI(rawName).catch(() => ({
-      searchQuery: basicSafeQueryCleanup(rawName), colors: [], usedAi: false, provider: "fallback",
-    }));
+    const nameColors = extractColorsFromText(exactQuery);
+    const baseModel = stripColorsFromText(exactQuery) || exactQuery;
     const catalogLookup = catalogUrl
       ? await queryCatalogPlanA({
           catalogUrl,
           catalogToken,
-          query: basicSafeQueryCleanup(rawName),
+          query: exactQuery,
+          queries: [...new Set([exactQuery, baseModel])],
           source: "all",
           includeAllSources: true,
           limit: 1,
           timeoutMs: 3500,
         }).catch(() => null)
       : null;
-    const catalogHit = catalogLookup && catalogLookup.ok && catalogLookup.productId ? catalogLookup : null;
-
-    let optimized;
-    if (
-      catalogHit &&
-      catalogHit.matchQuality === "exato" &&
-      catalogHit.productTitle &&
-      catalogHit.productTitle.length <= 48
-    ) {
-      optimized = { searchQuery: catalogHit.productTitle, colors: extractColorsFromText(rawName), usedAi: false, provider: "catalog" };
-    } else {
-      optimized = await aiPromise;
-    }
-    // Sem IA (ou IA sem cores): as cores escritas no nome bruto da lista continuam valendo
-    if (!optimized.colors || optimized.colors.length === 0) {
-      optimized = { ...optimized, colors: extractColorsFromText(rawName) };
-    }
+    const catalogHit = isExactCatalogMatch(catalogLookup, exactQuery) ? catalogLookup : null;
 
     const catalogColors = (catalogHit?.availableColors || [])
       .filter((c) => c && c.color)
@@ -1124,10 +1235,12 @@ export default async function handler(req, res) {
     return res.status(200).json({
       ok: true,
       rawProductName: rawName,
-      searchQuery: optimized.searchQuery,
-      colors: mergeColorLists(optimized.colors, catalogColors.map((c) => c.color)),
-      usedAi: optimized.usedAi,
-      provider: optimized.provider,
+      searchQuery: exactQuery,
+      baseModel,
+      colors: mergeColorLists(nameColors, catalogColors.map((c) => c.color)),
+      nameColors,
+      usedAi: false,
+      provider: "exato",
       catalog: catalogHit
         ? {
             found: true,
@@ -1187,14 +1300,13 @@ export default async function handler(req, res) {
 
     // ── Plano A: consulta instantânea ao catálogo próprio (catalogo-imagens) ──
     const catalogQuery = baseModel.length >= 2 && color ? baseModel : cleanQuery;
-    // Nome original da lista/estoque (antes da IA): o catálogo testa todas as formas e fica com a que casar melhor,
-    // então um termo "porco" da IA não zera mais a busca no banco.
+    // Nome original da lista/estoque: o catálogo testa todas as formas e fica com a que casar melhor.
     const rawName = basicSafeQueryCleanup(String(body.rawName || "")).slice(0, 200);
     const catalogProductId = Number.isInteger(Number(body.catalogProductId)) && Number(body.catalogProductId) > 0
       ? Number(body.catalogProductId)
       : null;
     const catalogQueries = [...new Set([cleanQuery, baseModel, rawName].filter((q) => q && q.length >= 2))];
-    const catalogRes = catalogUrl
+    let catalogRes = catalogUrl
       ? await queryCatalogPlanA({
           catalogUrl,
           catalogToken,
@@ -1208,10 +1320,42 @@ export default async function handler(req, res) {
         })
       : { ok: false, items: [], variantCount: 0, minRequired: 6, needsEnrichment: true, productTitle: null, latencyMs: 0 };
 
-    const catalogImages = Array.isArray(catalogRes.items) ? catalogRes.items : [];
+    // Busca exata: se o banco achou outro modelo ("parecido"), as fotos dele não entram.
+    const exactName = rawName || cleanQuery;
+    let catalogIsExact = isExactCatalogMatch(catalogRes, exactName);
+
+    // Reforço da IA em segundo plano: começa já, em paralelo; só é usada se a busca exata
+    // trouxer pouco, e o que ela achar entra DEPOIS das fotos exatas.
+    const aiAssist = { term: null, usedFor: [] };
+    // Só chama a IA quando precisa (banco sem o produto ou busca ao vivo); a primeira chamada fica guardada.
+    let _aiTermPending = null;
+    const aiTermLazy = () => (_aiTermPending ||= getAiAssistTerm(exactName).catch(() => null));
+
+    if (catalogUrl && (!catalogIsExact || !(catalogRes.items || []).length)) {
+      const aiTerm = await aiTermLazy();
+      if (aiTerm) {
+        aiAssist.term = aiTerm;
+        const viaAi = await queryCatalogPlanA({
+          catalogUrl,
+          catalogToken,
+          query: aiTerm,
+          queries: [aiTerm],
+          color,
+          source: sourceMode,
+          includeAllSources: sourceMode === "all",
+          limit: 20,
+        }).catch(() => null);
+        if (viaAi && isExactCatalogMatch(viaAi, aiTerm) && sameModelAsName(exactName, viaAi.productTitle) && (viaAi.items || []).length) {
+          catalogRes = viaAi;
+          catalogIsExact = true;
+          aiAssist.usedFor.push("banco");
+        }
+      }
+    }
+    const catalogImages = catalogIsExact && Array.isArray(catalogRes.items) ? catalogRes.items : [];
 
     // Metadados do banco anexados a TODA resposta desta busca (o modal usa para os botões de cor e avisos)
-    const catalogMeta = catalogRes.ok && catalogRes.productId
+    const catalogMeta = catalogIsExact
       ? {
           found: true,
           productId: catalogRes.productId,
@@ -1225,7 +1369,7 @@ export default async function handler(req, res) {
       : { found: false, productId: null, availableColors: [] };
     const sendJson = res.json.bind(res);
     res.json = (payload) =>
-      sendJson(payload && typeof payload === "object" && !Array.isArray(payload) ? { ...payload, catalog: catalogMeta } : payload);
+      sendJson(payload && typeof payload === "object" && !Array.isArray(payload) ? { ...payload, catalog: catalogMeta, aiAssist } : payload);
     const envMinImages = Number.parseInt(process.env.CATALOG_MIN_IMAGES || "", 10);
     // Por padrão, se o banco de dados já tiver qualquer foto (>= 1), exibe SOMENTE o banco de dados
     // (evitando misturar resultados ruins do SearXNG automaticamente). SearXNG entra só em último caso (0 fotos no banco)
@@ -1346,6 +1490,8 @@ export default async function handler(req, res) {
     };
 
     // ── Plano B: busca ao vivo (api-ponte) mesclada abaixo do Plano A ──
+    // A IA já começa em paralelo com a busca ao vivo pelo nome exato (só é usada se vier pouco).
+    aiTermLazy();
     try {
       if (onlyOlx) {
         const olxBrQuery = /\bolx\b/i.test(cleanQuery) ? cleanQuery : `olx.com.br ${cleanQuery}`;
@@ -1406,6 +1552,29 @@ export default async function handler(req, res) {
               if (fbImages.length > 0) {
                 if (images.length === 0) finalData = fbAlias.data;
                 images = filterAndSortOlxImages(mergeUniqueImages(images, fbImages));
+              }
+            }
+          }
+        }
+
+        // Reforço da IA: forma alternativa do nome, só se o nome exato trouxe pouco
+        if (images.length < 3) {
+          const aiTerm = await aiTermLazy();
+          if (aiTerm) {
+            aiAssist.term = aiTerm;
+            const fbAi = await queryApiPontePreview({
+              baseUrl,
+              accessToken,
+              queryText: `olx.com.br ${aiTerm}`,
+              includeBase64,
+              deadlineMs,
+            }).catch(() => null);
+            if (fbAi && fbAi.ok && fbAi.data && typeof fbAi.data === "object") {
+              const fbImages = filterAndSortOlxImages(deduplicateCandidateImages(fbAi.data));
+              if (fbImages.length > 0) {
+                if (images.length === 0) finalData = fbAi.data;
+                images = filterAndSortOlxImages(mergeUniqueImages(images, fbImages));
+                aiAssist.usedFor.push("olx");
               }
             }
           }
@@ -1481,6 +1650,22 @@ export default async function handler(req, res) {
           }
         }
 
+        if (images.length < 3) {
+          const aiTerm = await aiTermLazy();
+          if (aiTerm) {
+            aiAssist.term = aiTerm;
+            const fbAi = await queryApiPontePreview({ baseUrl, accessToken, queryText: `${aiTerm} hands on`, includeBase64, deadlineMs }).catch(() => null);
+            if (fbAi && fbAi.ok && fbAi.data && typeof fbAi.data === "object") {
+              const fbImages = deduplicateCandidateImages(fbAi.data);
+              if (fbImages.length > 0) {
+                if (images.length === 0) finalData = fbAi.data;
+                images = sortHandsOnImages(mergeUniqueImages(images, fbImages));
+                aiAssist.usedFor.push("na mão");
+              }
+            }
+          }
+        }
+
         return respondMerged({
           liveImages: images,
           finalData,
@@ -1502,7 +1687,20 @@ export default async function handler(req, res) {
       }
 
       const data = upstream.data;
-      const images = deduplicateCandidateImages(data);
+      let images = deduplicateCandidateImages(data);
+      if (images.length < LIVE_MIN_EXACT) {
+        const aiTerm = await aiTermLazy();
+        if (aiTerm) {
+          aiAssist.term = aiTerm;
+          const aiQuery = color && !_normTerm(aiTerm).includes(_normTerm(color)) ? `${aiTerm} ${color}` : aiTerm;
+          const extra = await queryApiPontePreview({ baseUrl, accessToken, queryText: aiQuery, includeBase64, deadlineMs }).catch(() => null);
+          if (extra && extra.ok && extra.data && typeof extra.data === "object") {
+            const before = images.length;
+            images = mergeUniqueImages(images, deduplicateCandidateImages(extra.data));
+            if (images.length > before) aiAssist.usedFor.push("ao vivo");
+          }
+        }
+      }
       return respondMerged({
         liveImages: images,
         finalData: data,
@@ -1515,6 +1713,7 @@ export default async function handler(req, res) {
       throw liveErr;
     }
   } catch (err) {
+    if (process.env.DEBUG_PRODUCT_IMAGES) console.error(err);
     const isTimeout = err?.name === "TimeoutError" || err?.name === "AbortError";
     return res.status(isTimeout ? 504 : 500).json({
       ok: false,

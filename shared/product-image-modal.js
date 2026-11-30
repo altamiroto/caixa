@@ -556,7 +556,7 @@
                     <div class="pim-header">
                         <div class="pim-title-wrap">
                             <div class="pim-title" id="pimTitle">Fotos do produto</div>
-                            <div class="pim-subtitle" id="pimSubtitle">Busca inteligente com IA</div>
+                            <div class="pim-subtitle" id="pimSubtitle">Busca pelo nome exato</div>
                         </div>
                         <button type="button" class="pim-close" id="pimCloseBtn" title="Fechar (Esc)" aria-label="Fechar">${_ICON.close}</button>
                     </div>
@@ -823,7 +823,7 @@
 
     async function _optimizeWithAi(rawName) {
         const safeClean = _limparQueryImagem(rawName);
-        if (safeClean.length < 2) return { searchQuery: safeClean, colors: [], usedAi: false };
+        if (safeClean.length < 2) return { searchQuery: safeClean, baseModel: safeClean, colors: [], nameColors: [] };
         const cacheKey = safeClean.toLowerCase();
         if (_aiQueryCache.has(cacheKey)) return _aiQueryCache.get(cacheKey);
         try {
@@ -834,17 +834,19 @@
             });
             const data = await resp.json().catch(() => null);
             if (resp.ok && data && data.ok && typeof data.searchQuery === 'string' && data.searchQuery.trim().length >= 2) {
+                const colors = Array.isArray(data.colors) ? data.colors.filter(Boolean) : [];
                 const out = {
                     searchQuery: data.searchQuery.trim(),
-                    colors: Array.isArray(data.colors) ? data.colors.filter(Boolean) : [],
-                    usedAi: Boolean(data.usedAi),
+                    baseModel: String(data.baseModel || '').trim() || data.searchQuery.trim(),
+                    colors,
+                    nameColors: Array.isArray(data.nameColors) ? data.nameColors.filter(Boolean) : colors,
                     catalog: data.catalog && data.catalog.found ? data.catalog : null,
                 };
                 _aiQueryCache.set(cacheKey, out);
                 return out;
             }
         } catch (e) {}
-        return { searchQuery: safeClean, colors: [], usedAi: false };
+        return { searchQuery: safeClean, baseModel: safeClean, colors: [], nameColors: [] };
     }
 
     async function _prepareActiveItemWithAi() {
@@ -873,27 +875,24 @@
         if (!cached) {
             if (queryEl) queryEl.value = safeClean;
             _updateGoogleLink();
-            _setStatus('', '✨ IA adequando o termo de busca...');
+            _setStatus('', '⏳ Buscando fotos...');
             if (bodyEl) {
-                bodyEl.innerHTML = '<div class="pim-empty"><div class="pim-spinner"></div>✨ IA adequando o nome do produto para a busca...</div>';
+                bodyEl.innerHTML = '<div class="pim-empty"><div class="pim-spinner"></div>Buscando fotos do produto...</div>';
             }
         }
 
         const opt = cached || await _optimizeWithAi(rawName);
         if (aiToken !== _state.aiToken) return;
 
-        _state.aiBaseModel = opt.searchQuery;
+        // Busca exata: o termo é o próprio nome da lista; a base sem cor serve para os botões de cor.
+        _state.aiBaseModel = opt.baseModel || opt.searchQuery;
         _state.aiColors = opt.colors || [];
         _state.rawName = safeClean;
         _state.catalogProductId = opt.catalog ? opt.catalog.productId : null;
         _state.catalogColors = opt.catalog && Array.isArray(opt.catalog.availableColors) ? opt.catalog.availableColors : [];
-        if (_state.aiColors.length === 1) {
-            _state.selectedColor = _state.aiColors[0];
-            if (queryEl) queryEl.value = `${opt.searchQuery} ${_state.aiColors[0]}`;
-        } else {
-            _state.selectedColor = '';
-            if (queryEl) queryEl.value = opt.searchQuery;
-        }
+        const nameColors = opt.nameColors || [];
+        _state.selectedColor = nameColors.length === 1 ? nameColors[0] : '';
+        if (queryEl) queryEl.value = opt.searchQuery;
 
         _renderColors();
         _updateGoogleLink();
@@ -944,7 +943,7 @@
             const extra = active.subtitle ? ` · ${active.subtitle}` : '';
             subEl.textContent = `${posTxt}${active.name}${extra}`;
         } else {
-            subEl.textContent = 'Busca inteligente com IA';
+            subEl.textContent = 'Busca pelo nome exato';
         }
     }
 
@@ -1238,7 +1237,10 @@
                 const avail = (cat.availableColors || []).map((c) => c.color).filter(Boolean).join(', ');
                 _setStatus('warn', `🎨 Sem fotos na cor <strong>${_escHtml(cat.requestedColor)}</strong> no banco. Mostrando: ${_escHtml(avail || 'outras cores')}. Use <strong>+ Buscar mais ao vivo</strong> para procurar ${_escHtml(cat.requestedColor)}.`);
             } else if (imgs.length > 0) {
-                _setStatus('ok', okMsg(imgs.length));
+                const ia = data.aiAssist && Array.isArray(data.aiAssist.usedFor) && data.aiAssist.usedFor.length && data.aiAssist.term
+                    ? ` <span style="opacity:.8">Reforço da IA: também buscou “${_escHtml(data.aiAssist.term)}”.</span>`
+                    : '';
+                _setStatus('ok', okMsg(imgs.length) + ia);
             } else {
                 _setStatus('warn', data.error || 'Nenhuma imagem encontrada. Tente editar o termo ou abrir no Google.');
             }

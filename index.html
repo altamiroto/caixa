@@ -4376,7 +4376,7 @@ Capa silicone R$ 50,00
         async function _otimizarTermoComIA(rawNome) {
             const safeClean = _limparQueryImagem(rawNome);
             if (safeClean.length < 2) {
-                return { searchQuery: safeClean, colors: [], usedAi: false };
+                return { searchQuery: safeClean, baseModel: safeClean, colors: [], nameColors: [] };
             }
             const cacheKey = safeClean.toLowerCase();
             if (_imgAiQueryCache.has(cacheKey)) {
@@ -4390,19 +4390,21 @@ Capa silicone R$ 50,00
                 });
                 const data = await resp.json().catch(() => null);
                 if (resp.ok && data && data.ok && typeof data.searchQuery === 'string' && data.searchQuery.trim().length >= 2) {
+                    const colors = Array.isArray(data.colors) ? data.colors.filter(Boolean) : [];
                     const result = {
                         searchQuery: data.searchQuery.trim(),
-                        colors: Array.isArray(data.colors) ? data.colors.filter(Boolean) : [],
-                        usedAi: Boolean(data.usedAi),
+                        baseModel: String(data.baseModel || '').trim() || data.searchQuery.trim(),
+                        colors,
+                        nameColors: Array.isArray(data.nameColors) ? data.nameColors.filter(Boolean) : colors,
                         catalog: data.catalog && data.catalog.found ? data.catalog : null,
                     };
                     _imgAiQueryCache.set(cacheKey, result);
                     return result;
                 }
             } catch (e) {
-                // fallback seguro caso IA ou rede falhe
+                // sem rede: busca direto pelo nome da lista
             }
-            return { searchQuery: safeClean, colors: [], usedAi: false };
+            return { searchQuery: safeClean, baseModel: safeClean, colors: [], nameColors: [] };
         }
 
         async function _prepararProdutoAtivoComIA() {
@@ -4431,28 +4433,25 @@ Capa silicone R$ 50,00
             if (!cached) {
                 if (queryEl) queryEl.value = safeClean;
                 _atualizarLinkGoogleModal();
-                _setImgModalStatus('', '✨ IA adequando o termo de busca...');
+                _setImgModalStatus('', '⏳ Buscando fotos...');
                 if (bodyEl) {
-                    bodyEl.innerHTML = '<div class="img-modal-empty"><div class="spinner" style="margin-bottom:12px;"></div>✨ IA adequando o nome do produto para a busca...</div>';
+                    bodyEl.innerHTML = '<div class="img-modal-empty"><div class="spinner" style="margin-bottom:12px;"></div>Buscando fotos do produto...</div>';
                 }
             }
 
             const opt = cached || await _otimizarTermoComIA(rawName);
             if (aiToken !== _imgModalState.aiToken) return;
 
-            _imgModalState.aiBaseModel = opt.searchQuery;
+            // Busca exata: o termo é o próprio nome da lista; a base sem cor serve para os botões de cor.
+            _imgModalState.aiBaseModel = opt.baseModel || opt.searchQuery;
             _imgModalState.aiColors = opt.colors || [];
             _imgModalState.rawName = safeClean;
             _imgModalState.catalogProductId = opt.catalog ? opt.catalog.productId : null;
             _imgModalState.catalogColors = opt.catalog && Array.isArray(opt.catalog.availableColors) ? opt.catalog.availableColors : [];
-            // Se houver 1 única cor no produto, já inclui na busca; se houver múltiplas, mostra os botões de cor para escolher em 1 toque
-            if (_imgModalState.aiColors.length === 1) {
-                _imgModalState.selectedColor = _imgModalState.aiColors[0];
-                if (queryEl) queryEl.value = `${opt.searchQuery} ${_imgModalState.aiColors[0]}`;
-            } else {
-                _imgModalState.selectedColor = '';
-                if (queryEl) queryEl.value = opt.searchQuery;
-            }
+            // Uma cor escrita no nome já filtra a busca; com várias, os botões de cor escolhem em 1 toque.
+            const nameColors = opt.nameColors || [];
+            _imgModalState.selectedColor = nameColors.length === 1 ? nameColors[0] : '';
+            if (queryEl) queryEl.value = opt.searchQuery;
 
             _renderizarCoresModal();
             _atualizarLinkGoogleModal();
@@ -5052,7 +5051,10 @@ Capa silicone R$ 50,00
                     const disponiveis = (cat.availableColors || []).map((c) => c.color).filter(Boolean).join(', ');
                     _setImgModalStatus('warn', `🎨 Sem fotos na cor <strong>${_escHtml(cat.requestedColor)}</strong> no banco. Mostrando: ${_escHtml(disponiveis || 'outras cores')}. Use <strong>+ Buscar mais ao vivo</strong> para procurar ${_escHtml(cat.requestedColor)}.`);
                 } else if (imgs.length > 0) {
-                    _setImgModalStatus('ok', statusEncontradas(imgs.length));
+                    const ia = data.aiAssist && Array.isArray(data.aiAssist.usedFor) && data.aiAssist.usedFor.length && data.aiAssist.term
+                        ? ` <span style="opacity:.8">Reforço da IA: também buscou “${_escHtml(data.aiAssist.term)}”.</span>`
+                        : '';
+                    _setImgModalStatus('ok', statusEncontradas(imgs.length) + ia);
                 } else {
                     _setImgModalStatus('warn', data.error || 'Nenhuma imagem encontrada. Tente outro modo ou abra no Google.');
                 }
