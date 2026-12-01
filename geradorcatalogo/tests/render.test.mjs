@@ -519,3 +519,35 @@ test('mosaico com foto: a imagem entra no cartão, e a chave vai junto mesmo sem
   assert.equal(posicaoDaFoto({ foto: false, colunas: 2, linhas: 6 }), 'sem');
   assert.equal(normalizarMosaico({ foto: 'sim' }).foto, false, 'só true liga a foto');
 });
+
+test('preços: "só dinheiro" e "só cartão" tiram o outro, sem deixar produto sem valor', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { parseVarios } = await import('../src/parser/parse.js');
+  const cat = parseVarios(readFileSync(new URL('../samples/acessorios-varejo.txt', import.meta.url), 'utf8'))[0];
+  const aiwa = cat.secoes[0].produtos.find((p) => p.nome.startsWith('Caixa de Som Boombox Plus AIWA'));
+
+  assert.deepEqual(definirColunas(cat).precos, ['parcelado', 'avista']);
+  assert.deepEqual(definirColunas(cat, { precos: 'avista' }).precos, ['avista']);
+  assert.deepEqual(definirColunas(cat, { precos: 'cartao' }).precos, ['parcelado']);
+  assert.deepEqual(definirColunas(cat, { precos: 'xyz' }).precos, ['parcelado', 'avista'], 'valor estranho = os dois');
+
+  // Mosaico
+  const soDinheiro = htmlProduto(aiwa, definirColunas(cat, { precos: 'avista' }), { layout: 'mosaico' });
+  assert.match(soDinheiro, />1\.169</);
+  assert.doesNotMatch(soDinheiro, /mcard__preco--parcelado|1\.320/);
+  assert.match(soDinheiro, /mcard__preco--avista mcard__preco--forte/, 'o único preço sai grande');
+  const soCartao = htmlProduto(aiwa, definirColunas(cat, { precos: 'cartao' }), { layout: 'mosaico' });
+  assert.match(soCartao, />1\.320</);
+  assert.doesNotMatch(soCartao, /mcard__preco--avista|1\.169/);
+  assert.match(soCartao, /mcard__preco--parcelado mcard__preco--forte/);
+
+  // Vitrine: no "só cartão" o herói é o cartão, sem a nota do outro preço.
+  const vitrine = htmlProduto(aiwa, definirColunas(cat, { precos: 'cartao' }), { layout: 'vitrine' });
+  assert.match(vitrine, /1\.320/);
+  assert.match(vitrine, /em até 10x/);
+  assert.doesNotMatch(vitrine, /1\.169|cartao__nota/);
+
+  // Atacado tem um preço só: "só cartão" não pode esvaziar a página.
+  const atacado = parseVarios(readFileSync(new URL('../samples/atacado-celulares.txt', import.meta.url), 'utf8'))[0];
+  assert.equal(definirColunas(atacado, { precos: 'cartao' }).precos.length, 1);
+});

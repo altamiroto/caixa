@@ -90,16 +90,34 @@ export function escapar(texto) {
 export function definirColunas(catalogo, opcoes = {}) {
   const { resumo } = catalogo;
   const mostrarCor = opcoes.mostrarCor ?? resumo.temCores;
-  const precos = [];
+  let precos = [];
   if (resumo.temParcelado) precos.push('parcelado');
   if (resumo.temAvista) precos.push('avista');
   if (!precos.length) precos.push('avista');
+  // "Só dinheiro" / "Só cartão" tira a outra coluna. Lista que só tem um
+  // tipo de preço fica com ele: sem isso a página sairia sem preço nenhum.
+  const mostrarPrecos = normalizarPrecos(opcoes.precos);
+  if (mostrarPrecos !== 'ambos' && precos.length > 1) {
+    precos = precos.filter((tipo) => tipo === (mostrarPrecos === 'cartao' ? 'parcelado' : 'avista'));
+  }
   return {
     mostrarCor,
     precos,
+    mostrarPrecos,
     parcelasDominante: parcelasDominante(catalogo),
     rotuloAvista: rotuloAvista(catalogo),
   };
+}
+
+/**
+ * Quais preços aparecem: os dois (padrão), só o de dinheiro/Pix ou só o de
+ * cartão. Vale para todos os layouts. Produto que não tem o preço pedido
+ * mostra o que tem, em vez de sair sem valor.
+ */
+export const PRECOS_MOSTRADOS = ['ambos', 'avista', 'cartao'];
+
+export function normalizarPrecos(valor) {
+  return PRECOS_MOSTRADOS.includes(valor) ? valor : 'ambos';
 }
 
 /**
@@ -310,11 +328,19 @@ function htmlVitrine(produto, colunas, opcoes, pecas) {
     ? `<div class="cartao__cor">${escapar(pecas.cores)}</div>`
     : '';
 
-  const heroi = pecas.precoDe('avista') ?? pecas.precoDe('parcelado');
-  const outro = pecas.precoDe('parcelado');
   const n = colunas.parcelasDominante;
+  const mostrar = colunas.mostrarPrecos ?? 'ambos';
+  // "Só cartão": o herói é o preço de cartão, quando o produto tem um.
+  const heroiNoCartao = mostrar === 'cartao' && Boolean(produto.parcelado);
+  const heroi = heroiNoCartao
+    ? produto.parcelado
+    : pecas.precoDe('avista') ?? pecas.precoDe('parcelado');
+  const rotuloHeroi = heroiNoCartao
+    ? `em até ${produto.parcelado.parcelas ?? n ?? 10}x`
+    : 'à vista';
+  const outro = pecas.precoDe('parcelado');
   const nota =
-    outro && heroi && outro.valor !== heroi.valor
+    mostrar === 'ambos' && outro && heroi && outro.valor !== heroi.valor
       ? `<div class="cartao__nota">ou ${escapar(formatarValor(outro.valor))} em ${
           outro.parcelas ?? n ?? 10
         }x</div>`
@@ -325,7 +351,7 @@ function htmlVitrine(produto, colunas, opcoes, pecas) {
     ${cor}
     <div class="cartao__heroi">
       ${heroi ? escapar(formatarValor(heroi.valor)) : '—'}
-      <span class="cartao__rotulo">à vista</span>
+      <span class="cartao__rotulo">${escapar(rotuloHeroi)}</span>
     </div>
     ${nota}
   </div>`;
@@ -338,13 +364,15 @@ function htmlVitrine(produto, colunas, opcoes, pecas) {
  */
 function htmlCartaoMosaico(produto, colunas, opcoes, pecas) {
   const mosaico = normalizarMosaico(opcoes.mosaico);
-  const avista = produto.avista;
-  const parcelado = produto.parcelado;
+  // "Só dinheiro" / "Só cartão" esconde o outro — quando o produto tem os dois.
+  const mostrar = colunas.mostrarPrecos ?? 'ambos';
+  const avista = mostrar === 'cartao' && produto.parcelado ? null : produto.avista;
+  const parcelado = mostrar === 'avista' && produto.avista ? null : produto.parcelado;
   const cor = pecas.cores ? `<div class="mcard__cor">${escapar(pecas.cores)}</div>` : '';
   const rotuloAvista = (colunas.rotuloAvista ?? { curto: 'Dinheiro / Pix' }).curto;
 
   const blocoAvista = avista
-    ? `<div class="mcard__preco mcard__preco--avista${mosaico.enfase === 'avista' ? ' mcard__preco--forte' : ''}">
+    ? `<div class="mcard__preco mcard__preco--avista${mosaico.enfase === 'avista' || !parcelado ? ' mcard__preco--forte' : ''}">
         <span class="mcard__rotulo">${escapar(rotuloAvista)}</span>
         <span class="mcard__valor">${escapar(formatarValor(avista.valor))}</span>
       </div>`

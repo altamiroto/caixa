@@ -37,6 +37,7 @@
  *   --colunas <n>     mosaico: cartões por linha, 1 a 6       (padrão: 3)
  *   --linhas <n>      mosaico: linhas por imagem, 1 a 10      (padrão: 4)
  *                     o que não cabe vai para a imagem seguinte
+ *   --precos <t>      ambos | avista | cartao — "avista" só dinheiro/Pix, "cartao" só cartão
  *   --enfase <t>      mosaico: avista | cartao — qual preço sai grande
  *   --cartao <t>      mosaico: total | parcelas — "parcelas" destaca o valor
  *                     da parcela de cada produto, com o total miúdo embaixo
@@ -126,6 +127,7 @@ function lerArgumentos(argv) {
     else if (a === '--layout') opcoes.layout = proximo();
     else if (a === '--colunas') opcoes.mosaico.colunas = Number(proximo());
     else if (a === '--linhas') opcoes.mosaico.linhas = Number(proximo());
+    else if (a === '--precos') opcoes.precos = proximo();
     else if (a === '--enfase') opcoes.mosaico.enfase = proximo();
     else if (a === '--cartao') opcoes.mosaico.cartao = proximo();
     else if (a === '--sem-total') opcoes.mosaico.total = false;
@@ -314,6 +316,7 @@ async function main() {
     veu: opcoes.veu,
     layout: opcoes.layout,
     mosaico: opcoes.mosaico,
+    precos: opcoes.precos,
     remover: opcoes.remover,
     alinhar: opcoes.alinhar,
     margens: opcoes.margens,

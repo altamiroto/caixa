@@ -55,6 +55,7 @@ npx serve .        # ou: python3 -m http.server
 | `--paginas-max` | `1` | Teto de páginas por catálogo |
 | `--layout` | `tabela` | `tabela`, `duplo`, `grade`, `vitrine` ou `mosaico` |
 | `--colunas` / `--linhas` | `3` / `4` | Mosaico: cartões por linha (1–6) e linhas por imagem (1–10) |
+| `--precos` | `ambos` | `avista` só dinheiro/Pix, `cartao` só cartão — em todos os layouts |
 | `--enfase` | `avista` | Mosaico: `avista` ou `cartao` — qual preço sai grande |
 | `--cartao` | `total` | Mosaico: `total` ou `parcelas` (destaca o valor da parcela de cada produto) |
 | `--sem-total` | — | Mosaico/parcelas: só a parcela, sem o total miúdo embaixo |

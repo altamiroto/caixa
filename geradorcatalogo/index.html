@@ -1179,6 +1179,15 @@
           <p class="nota" id="sorteio-info">Cada lista ganha uma paleta diferente, sempre longe da cor das últimas.</p>
         </div>
         <div class="campo">
+          <label for="precos">Preços</label>
+          <select id="precos">
+            <option value="ambos">Dinheiro / Pix e cartão</option>
+            <option value="avista">Só dinheiro / Pix</option>
+            <option value="cartao">Só cartão</option>
+          </select>
+          <p class="nota">Produto que não tem o preço escolhido mostra o que tiver, para não sair sem valor.</p>
+        </div>
+        <div class="campo">
           <label for="layout">Layout</label>
           <select id="layout">
             <option value="tabela">Tabela — uma linha por produto</option>
@@ -1535,7 +1544,7 @@ R$ 965 (Dinheiro)`;
       // Uma versão anterior guardava o texto das listas aqui; apagado ao abrir.
       const CHAVE_LISTAS_ANTIGA = 'gc:listas';
       const CAMPOS_SALVOS = [
-        'tom', 'tema', 'sobretitulo', 'marca', 'selo', 'layout', 'remover',
+        'tom', 'tema', 'sobretitulo', 'marca', 'selo', 'layout', 'precos', 'remover',
         'al-nome', 'al-cor', 'al-preco', 'margens', 'fundo',
         'mos-colunas', 'mos-linhas', 'mos-enfase', 'mos-cartao', 'mos-disposicao',
       ];
@@ -1751,8 +1760,12 @@ R$ 965 (Dinheiro)`;
       function atualizarPainelMosaico() {
         const ativo = $('layout').value === 'mosaico';
         $('painel-mosaico').hidden = !ativo;
-        // O total embaixo só existe no modo parcelas.
-        $('mos-total').disabled = $('mos-cartao').value !== 'parcelas';
+        // O total embaixo só existe no modo parcelas; o destaque, com os dois
+        // preços; e o jeito de mostrar o cartão, quando o cartão aparece.
+        const precos = $('precos').value;
+        $('mos-enfase').disabled = precos !== 'ambos';
+        $('mos-cartao').disabled = precos === 'avista';
+        $('mos-total').disabled = $('mos-cartao').value !== 'parcelas' || precos === 'avista';
         const c = Math.min(6, Math.max(1, Number($('mos-colunas').value) || 3));
         const l = Math.min(10, Math.max(1, Number($('mos-linhas').value) || 4));
         $('mos-conta').textContent =
@@ -1773,7 +1786,7 @@ R$ 965 (Dinheiro)`;
         atualizarEstadoDoPerfil();
         agendarPrevia();
       });
-      for (const id of ['layout', 'mos-colunas', 'mos-linhas', 'mos-cartao']) {
+      for (const id of ['layout', 'precos', 'mos-colunas', 'mos-linhas', 'mos-cartao']) {
         $(id).addEventListener('input', atualizarPainelMosaico);
         $(id).addEventListener('change', atualizarPainelMosaico);
       }
@@ -1787,8 +1800,11 @@ R$ 965 (Dinheiro)`;
        * Gerar, ligar o sorteio e trocar os tons.
        */
       let temporizadorPrevia = null;
+      // Já houve uma geração nesta visita? Vale também enquanto as fotos da
+      // primeira ainda estão chegando — mudar algo nesse meio não se perde.
+      let jaGerou = false;
       function agendarPrevia(atraso = 450, { manterTemas = true } = {}) {
-        if (!palco.querySelector('.previa')) return;
+        if (!jaGerou) return;
         clearTimeout(temporizadorPrevia);
         temporizadorPrevia = setTimeout(() => gerar({ manterTemas }), atraso);
       }
@@ -1978,6 +1994,7 @@ R$ 965 (Dinheiro)`;
           fundo: texto(c.fundo) || undefined,
           fundoImagem: fotoDeFundo,
           layout: c.layout,
+          precos: c.precos,
           remover: String(c.remover ?? ''),
           alinhar: { nome: c['al-nome'], cor: c['al-cor'], preco: c['al-preco'] },
           margens: { preset: c.margens },
@@ -2088,6 +2105,8 @@ R$ 965 (Dinheiro)`;
           mostrarAvisos(avisos);
           return;
         }
+
+        jaGerou = true;
 
         // Fotos: só para as listas em mosaico com a opção ligada.
         produtosComFoto = new Map();
