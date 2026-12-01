@@ -3041,8 +3041,13 @@ Capa silicone R$ 50,00
             }
             return linhas.join('<br>');
         }
+        // Os produtos marcados só entram no cálculo com "Usar lista de produtos" ligada.
+        // Desligar a caixa não apaga nada: ao religar, a lista e as marcações voltam.
+        function _usandoProdutos() {
+            return !!(toggleProductList && toggleProductList.checked && selectedProducts && selectedProducts.length > 0);
+        }
         function atualizarResumoDescontos() {
-            if (selectedProducts && selectedProducts.length > 0) {
+            if (_usandoProdutos()) {
                 // Análise individual de cada produto selecionado
                 let cards = [];
                 selectedProducts.forEach(p => {
@@ -3511,7 +3516,7 @@ Capa silicone R$ 50,00
             const config = getParcelasSelecionadas();
             _semParcelar = [];
             let aviso = '';
-            if (selectedProducts.length > 0) {
+            if (_usandoProdutos()) {
                 const blocos = [];
                 selectedProducts.forEach((p) => {
                     const overrides = (p._idx !== undefined) ? getProductAdj(p._idx) : null;
@@ -4194,7 +4199,7 @@ Capa silicone R$ 50,00
             var entrada = parseFloat(valorEntradaInput.value) || 0;
             var res = [];
 
-            if (selectedProducts.length > 0) {
+            if (_usandoProdutos()) {
                 selectedProducts.forEach(function(p, i) {
                     var ov = (p._idx !== undefined) ? getProductAdj(p._idx) : null;
                     var nm = boldProductNameCheckbox.checked ? '*' + p.produto + '*' : p.produto;
