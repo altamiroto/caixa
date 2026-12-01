@@ -530,15 +530,25 @@
             .adj-fields { grid-template-columns: 1fr 1fr; }
         }
 
-        /* ── Filtro de lista dentro da calculadora (atalho pessoal, oculto por padrão) ── */
-        /* .fab-pill.fab-pill-filtro: mais específico que o .fab-pill definido abaixo */
-        .fab-pill.fab-pill-filtro {
-            display: none; width: 44px; height: 44px; padding: 0; justify-content: center;
-            border-radius: 50%; background: #141A22; color: #fff;
+        /* ── Filtro de lista e estoque: botões do cabeçalho que abrem um painel ── */
+        .header-acao {
+            display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+            width: 34px; height: 30px; padding: 0; margin: 0; border: none; border-radius: 20px;
+            background: var(--border-color); color: var(--text-primary); cursor: pointer;
+            transition: transform 0.2s ease, background 0.2s ease;
         }
-        body.atalho-filtro .fab-pill.fab-pill-filtro { display: flex; }
-        .fab-pill.fab-pill-filtro svg { width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
-        [data-theme="dark"] .fab-pill.fab-pill-filtro { background: #EEF1F5; color: #141A22; }
+        .header-acao:hover { transform: scale(1.1); }
+        .header-acao:focus-visible { outline: 2px solid var(--secondary-color); outline-offset: 2px; }
+        .header-acao svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
+        .filtro-drawer iframe:not(.ativo) { display: none; }
+        /* No celular o título perde o emoji e encolhe um pouco para caber ao lado dos botões */
+        @media (max-width: 420px) {
+            .header { gap: 5px; }
+            .header h1 { font-size: 0.9rem; }
+            .h1-emoji { display: none; }
+            .header-acao { width: 30px; height: 28px; }
+            .theme-toggle { padding: 4px 7px; }
+        }
         .filtro-drawer {
             position: fixed; inset: 0; z-index: 10040; display: none;
             background: rgba(20, 26, 34, 0.45);
@@ -1131,8 +1141,10 @@
     <div class="container">
         <div class="header">
             <div class="header-left">
-                <h1>💰 Calculadora de Parcelas Pro</h1>
+                <h1><span class="h1-emoji">💰 </span>Calculadora de Parcelas Pro</h1>
             </div>
+            <button class="header-acao" type="button" onclick="abrirPainel('filtro')" title="Filtro de lista" aria-label="Abrir filtro de lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.6V19l-3.6-1.8v-4.6z"/></svg></button>
+            <button class="header-acao" type="button" onclick="abrirPainel('estoque')" title="Estoque" aria-label="Abrir estoque"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg></button>
             <button class="theme-toggle" onclick="toggleTheme()" title="Alternar tema">🌓</button>
         </div>
         <div id="saveStatus" style="text-align:center;font-size:0.75rem;color:var(--text-secondary);padding:2px 4px 6px;min-height:18px;transition:color 0.3s;"></div>
@@ -1560,21 +1572,22 @@ Capa silicone R$ 50,00
         </div>
     </div>
 
-    <!-- Filtro de lista: abre por #filtro ou pelo atalho pessoal; a página /listas roda isolada aqui dentro -->
-    <div class="filtro-drawer" id="filtroDrawer" onclick="if (event.target === this) fecharFiltroLista()">
-        <div class="filtro-drawer-panel" role="dialog" aria-modal="true" aria-label="Filtro de lista">
+    <!-- Painel do filtro de lista e do estoque: abre pelos botões do cabeçalho ou por #filtro / #estoque.
+         Cada página (/listas, /gestaoclick) roda isolada no próprio iframe e guarda o estado ao fechar. -->
+    <div class="filtro-drawer" id="filtroDrawer" onclick="if (event.target === this) fecharPainel()">
+        <div class="filtro-drawer-panel" role="dialog" aria-modal="true" aria-labelledby="painelTitulo">
             <div class="filtro-drawer-head">
-                <strong>Filtro de lista</strong>
-                <a href="listas/" target="_blank" rel="noopener" title="Abrir o filtro em outra aba">Nova aba ↗</a>
-                <button type="button" onclick="fecharFiltroLista()" title="Fechar (Esc)" aria-label="Fechar">✕</button>
+                <strong id="painelTitulo">Filtro de lista</strong>
+                <a id="painelNovaAba" href="listas/" target="_blank" rel="noopener" title="Abrir em outra aba">Nova aba ↗</a>
+                <button type="button" onclick="fecharPainel()" title="Fechar (Esc)" aria-label="Fechar">✕</button>
             </div>
-            <iframe id="filtroFrame" title="Filtro de lista" loading="lazy" allow="web-share; clipboard-write; clipboard-read"></iframe>
+            <iframe id="filtroFrame" title="Filtro de lista" allow="web-share; clipboard-write; clipboard-read"></iframe>
+            <iframe id="estoqueFrame" title="Estoque" allow="web-share; clipboard-write; clipboard-read"></iframe>
         </div>
     </div>
 
     <!-- FABs flutuantes -->
     <div class="fab-group">
-        <button class="fab-pill fab-pill-filtro" type="button" onclick="abrirFiltroLista()" title="Filtro de lista" aria-label="Abrir filtro de lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.6V19l-3.6-1.8v-4.6z"/></svg></button>
         <button class="fab-pill fab-pill-resultado" onclick="fpToggle('resultado')" title="Resultado rápido">
             📋 Resultado <span class="fab-pill-arrow" id="fpArrow_resultado">▲</span>
         </button>
@@ -6166,73 +6179,62 @@ Capa silicone R$ 50,00
         _ptCarregarLocal();
         calcularParcelas();
 
-        // ── Filtro de lista dentro da calculadora ──────────────────────────────
-        // Quem não liga o atalho não vê nada diferente. Formas de abrir:
-        //  • endereço com #filtro (funciona em qualquer aparelho);
-        //  • botão na barra flutuante, que só aparece depois de tocar 5× no título
-        //    (fica ligado só neste navegador; 5× de novo desliga).
-        const ATALHO_FILTRO_KEY = 'calc_atalho_filtro_v1';
+        // ── Filtro de lista e estoque dentro da calculadora ─────────────────────
+        // Botões no cabeçalho (sempre visíveis) ou endereço #filtro / #estoque.
+        const PAINEIS = {
+            filtro:  { titulo: 'Filtro de lista', src: 'listas/',      frame: 'filtroFrame' },
+            estoque: { titulo: 'Estoque',         src: 'gestaoclick/', frame: 'estoqueFrame' },
+        };
+        let _painelAtual = null;
 
-        function _aplicarAtalhoFiltro() {
-            let ligado = false;
-            try { ligado = localStorage.getItem(ATALHO_FILTRO_KEY) === '1'; } catch (e) {}
-            document.body.classList.toggle('atalho-filtro', ligado);
-            return ligado;
-        }
-
-        function abrirFiltroLista() {
+        function abrirPainel(nome) {
+            const cfg = PAINEIS[nome];
             const drawer = document.getElementById('filtroDrawer');
-            const frame = document.getElementById('filtroFrame');
-            if (!drawer || !frame) return;
-            if (!frame.getAttribute('src')) frame.setAttribute('src', 'listas/');
+            if (!cfg || !drawer) return;
+            for (const [k, c] of Object.entries(PAINEIS)) {
+                const f = document.getElementById(c.frame);
+                if (!f) continue;
+                if (k === nome && !f.getAttribute('src')) f.setAttribute('src', c.src);
+                f.classList.toggle('ativo', k === nome);
+            }
+            document.getElementById('painelTitulo').textContent = cfg.titulo;
+            const novaAba = document.getElementById('painelNovaAba');
+            novaAba.setAttribute('href', cfg.src);
+            drawer.querySelector('[role="dialog"]').setAttribute('aria-label', cfg.titulo);
             drawer.classList.add('show');
             document.body.classList.add('filtro-aberto');
-            if (location.hash !== '#filtro') history.replaceState(null, '', '#filtro');
+            _painelAtual = nome;
+            if (location.hash !== '#' + nome) history.replaceState(null, '', '#' + nome);
         }
 
-        function fecharFiltroLista() {
+        function fecharPainel() {
             const drawer = document.getElementById('filtroDrawer');
             if (!drawer || !drawer.classList.contains('show')) return;
             drawer.classList.remove('show');
             document.body.classList.remove('filtro-aberto');
-            if (location.hash === '#filtro') history.replaceState(null, '', location.pathname + location.search);
+            _painelAtual = null;
+            if (PAINEIS[location.hash.slice(1)]) history.replaceState(null, '', location.pathname + location.search);
         }
 
-        (function _initFiltroLista() {
-            _aplicarAtalhoFiltro();
-            if (location.hash === '#filtro') abrirFiltroLista();
-            window.addEventListener('hashchange', () => {
-                if (location.hash === '#filtro') abrirFiltroLista();
-                else fecharFiltroLista();
-            });
+        // nomes antigos, caso algo ainda chame
+        function abrirFiltroLista() { abrirPainel('filtro'); }
+        function fecharFiltroLista() { fecharPainel(); }
+
+        (function _initPaineis() {
+            const peloHash = () => {
+                const nome = location.hash.slice(1);
+                if (PAINEIS[nome]) abrirPainel(nome);
+                else fecharPainel();
+            };
+            if (PAINEIS[location.hash.slice(1)]) peloHash();
+            window.addEventListener('hashchange', peloHash);
             document.addEventListener('keydown', (e) => {
-                if (e.key !== 'Escape') return;
-                const drawer = document.getElementById('filtroDrawer');
+                if (e.key !== 'Escape' || !_painelAtual) return;
                 // Com o modal de fotos aberto, o Esc fecha só o modal.
                 const imgAberto = document.getElementById('imgModalOverlay')?.classList.contains('show');
-                if (drawer && drawer.classList.contains('show') && !imgAberto) fecharFiltroLista();
+                if (!imgAberto) fecharPainel();
             });
-            const titulo = document.querySelector('.header-left h1');
-            if (titulo) {
-                let toques = 0;
-                let timer = null;
-                titulo.addEventListener('click', () => {
-                    toques += 1;
-                    clearTimeout(timer);
-                    timer = setTimeout(() => { toques = 0; }, 2500);
-                    if (toques < 5) return;
-                    toques = 0;
-                    const ligar = !document.body.classList.contains('atalho-filtro');
-                    try { localStorage.setItem(ATALHO_FILTRO_KEY, ligar ? '1' : '0'); } catch (e) {}
-                    _aplicarAtalhoFiltro();
-                    // Aviso próprio, perto do título (o showToast aparece lá no Resultado)
-                    const aviso = document.createElement('div');
-                    aviso.textContent = ligar ? 'Atalho do filtro ligado neste aparelho' : 'Atalho do filtro desligado';
-                    aviso.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:10050;background:#141A22;color:#fff;padding:10px 16px;border-radius:12px;font-size:0.88rem;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,0.3);';
-                    document.body.appendChild(aviso);
-                    setTimeout(() => aviso.remove(), 2200);
-                });
-            }
+            try { localStorage.removeItem('calc_atalho_filtro_v1'); } catch (e) {}
         })();
     </script>
     <script src="shared/share-queue.js"></script>
