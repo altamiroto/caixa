@@ -10,7 +10,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { TEMAS, TEMA_PADRAO, obterTema, listarTemas, varsCss } from '../src/themes/temas.js';
+import { TEMAS, TEMA_PADRAO, obterTema, listarTemas, varsCss, FAMILIAS_POR_TOM } from '../src/themes/temas.js';
 import {
   gerarTema,
   catalogoGerado,
@@ -201,6 +201,18 @@ test('o sorteio varia também a família e o estilo', () => {
     combos.add(`${t.familia}/${t.estilo}`);
   }
   assert.equal(combos.size, 16, 'as 16 combinações de família e estilo têm que aparecer');
+});
+
+test('o formato das caixas muda a cada sorteio, em qualquer tom', () => {
+  for (const familias of [undefined, FAMILIAS_POR_TOM.claro, FAMILIAS_POR_TOM.escuro]) {
+    const n = familias?.length ?? 4;
+    const estilos = Array.from({ length: n * 4 }, (_, i) => sortearTema({ contador: i, familias }));
+    for (let i = 1; i < estilos.length; i += 1) {
+      assert.notEqual(estilos[i].estilo, estilos[i - 1].estilo, `mesmo formato duas vezes seguidas (sorteio ${i})`);
+    }
+    const combos = new Set(estilos.map((t) => `${t.familia}/${t.estilo}`));
+    assert.equal(combos.size, n * 4, 'toda família aparece com todo formato');
+  }
 });
 
 test('obterTema aceita o objeto do tema, não só o id', () => {

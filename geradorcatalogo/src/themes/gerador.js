@@ -438,8 +438,13 @@ export function sortearTema({ contador = 0, evitar = [], familias = FAMILIAS } =
     matiz = tentativa;
   }
 
-  const familia = lista[contador % lista.length];
-  const estilo = ESTILOS[Math.floor(contador / lista.length) % ESTILOS.length];
+  // O estilo (o formato das caixas: cápsula, plano, contorno, bloco) muda a
+  // cada sorteio. Antes ele andava só a cada volta das famílias e repetia
+  // 3 ou 4 vezes seguidas — parecia que o formato quadrado tinha sumido.
+  // A família anda deslocada a cada bloco de 4, o que ainda faz aparecer
+  // toda combinação família × estilo antes de repetir.
+  const estilo = ESTILOS[contador % ESTILOS.length];
+  const familia = lista[(contador + Math.floor(contador / ESTILOS.length)) % lista.length];
   // Períodos diferentes para cada eixo: a combinação só se repete depois de
   // centenas de sorteios, mesmo com poucos valores em cada eixo.
   const geometria = GEOMETRIAS[contador % GEOMETRIAS.length];
