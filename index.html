@@ -531,6 +531,12 @@
         }
 
         /* ── Filtro de lista e estoque: botões do cabeçalho que abrem um painel ── */
+        /* Título no centro do cartão; os botões ficam na coluna da direita.
+           Se faltar espaço, o título cede (reticências) e nunca passa por cima dos botões. */
+        .header { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; }
+        .header::before { content: ''; }
+        .header-left { overflow: hidden; }
+        .header-acoes { display: flex; align-items: center; gap: 8px; justify-self: end; }
         .header-acao {
             display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
             width: 34px; height: 30px; padding: 0; margin: 0; border: none; border-radius: 20px;
@@ -541,9 +547,14 @@
         .header-acao:focus-visible { outline: 2px solid var(--secondary-color); outline-offset: 2px; }
         .header-acao svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
         .filtro-drawer iframe:not(.ativo) { display: none; }
+        /* Tela estreita: sem espaço para centralizar, o título ocupa o que sobra ao lado dos botões */
+        @media (max-width: 640px) {
+            .header { display: flex; }
+            .header::before { display: none; }
+        }
         /* No celular o título perde o emoji e encolhe um pouco para caber ao lado dos botões */
         @media (max-width: 420px) {
-            .header { gap: 5px; }
+            .header, .header-acoes { gap: 5px; }
             .header h1 { font-size: 0.9rem; }
             .h1-emoji { display: none; }
             .header-acao { width: 30px; height: 28px; }
@@ -1143,9 +1154,11 @@
             <div class="header-left">
                 <h1><span class="h1-emoji">💰 </span>Calculadora de Parcelas Pro</h1>
             </div>
+            <div class="header-acoes">
             <button class="header-acao" type="button" onclick="abrirPainel('filtro')" title="Filtro de lista" aria-label="Abrir filtro de lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.6V19l-3.6-1.8v-4.6z"/></svg></button>
             <button class="header-acao" type="button" onclick="abrirPainel('estoque')" title="Estoque" aria-label="Abrir estoque"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg></button>
             <button class="theme-toggle" onclick="toggleTheme()" title="Alternar tema">🌓</button>
+            </div>
         </div>
         <div id="saveStatus" style="text-align:center;font-size:0.75rem;color:var(--text-secondary);padding:2px 4px 6px;min-height:18px;transition:color 0.3s;"></div>
         <div class="quick-links">
