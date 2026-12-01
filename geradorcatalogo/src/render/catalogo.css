@@ -553,9 +553,10 @@
   color: var(--linha-tinta, var(--tinta));
 }
 
-.mosaico__linha .mcard:nth-child(even) {
-  background: var(--linha-b);
-}
+/*
+ * Sem o zebrado da tabela: na grade, "o 2º cartão de cada linha" é sempre a
+ * mesma coluna, e o tom alternado virava uma faixa vertical no meio da imagem.
+ */
 
 .mcard--vazio {
   visibility: hidden;
