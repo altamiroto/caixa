@@ -3400,14 +3400,16 @@ Capa silicone R$ 50,00
             if (estado === 'carregando') return 'estoque';
             if (estado === 'erro') return '⚠️ estoque indisponível';
             if (estado === 'naoachou') return 'não achei no estoque';
+            // "≈": achado pela busca aproximada (nome do cadastro bem diferente) — vale conferir.
+            const talvez = r.aproximado ? '≈ ' : '';
             if (r.cores.length === 1) {
                 const c = r.cores[0];
                 if (!c.produto) return `${c.rotulo} não cadastrado`;
                 const q = c.produto.estoque;
-                return q <= 0 ? 'sem estoque' : q === 1 ? 'última unidade' : `${q} em estoque`;
+                return talvez + (q <= 0 ? 'sem estoque' : q === 1 ? 'última unidade' : `${q} em estoque`);
             }
             // Várias cores: a quantidade de cada uma ("Preto 7 · Azul 0 · Verde 1").
-            return r.cores.map(c => `${c.rotulo} ${_qtdDaCor(c)}`).join(' · ');
+            return talvez + r.cores.map(c => `${c.rotulo} ${_qtdDaCor(c)}`).join(' · ');
         }
 
         function _pintarSeloEstoque(idx) {
@@ -3468,7 +3470,8 @@ Capa silicone R$ 50,00
                 const usados = new Set(r.cores.filter(c => c.produto).map(c => String(c.produto.id)));
                 const outros = r.modelo.filter(m => !usados.has(String(m.id))).slice(0, 4)
                     .map(m => `<li>${_escHtml(m.nome)} — <b>${m.estoque}</b> un.</li>`).join('');
-                box.innerHTML = `No estoque:<ul>${linhas}</ul>` + (outros ? `Outras opções do mesmo aparelho:<ul>${outros}</ul>` : '');
+                box.innerHTML = (r.aproximado ? 'Mais parecido no estoque — o nome no cadastro é diferente, confira:' : 'No estoque:') +
+                    `<ul>${linhas}</ul>` + (outros ? `Outras opções ${r.aproximado ? 'parecidas' : 'do mesmo aparelho'}:<ul>${outros}</ul>` : '');
             }
             const acoes = document.createElement('div');
             acoes.className = 'estoque-detalhe-acoes';

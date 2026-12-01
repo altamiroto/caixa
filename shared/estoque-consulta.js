@@ -66,10 +66,49 @@
     // ("XIAOMI NOTE 15" × "XIAOMI REDMI NOTE 15"; "A17" × "SAMSUNG GALAXY A17").
     // "Realme" e "Poco" ficam de fora de propósito: Realme C75 e Poco C75 são
     // aparelhos diferentes.
-    const MARCAS_FLEXIVEIS = new Set(['motorola', 'moto', 'samsung', 'galaxy', 'xiaomi', 'xaiomi', 'redmi', 'apple', 'celular', 'smartphone']);
+    const MARCAS_FLEXIVEIS = new Set(['motorola', 'moto', 'samsung', 'galaxy', 'galay', 'xiaomi', 'xaiomi', 'redmi', 'apple', 'amazon', 'celular', 'smartphone']);
     const PREFIXOS_DE_MARCA = ['motorola', 'moto', 'galaxy', 'redmi'];
     const VARIANTES = new Set(['pro', 'plus', 'max', 'ultra', 'mini', 'lite', 'fe', 'neo', 'air']);
-    const PALAVRAS_VAZIAS = new Set(['de', 'do', 'da', 'com', 'e', 'para', 'semi', 'novo', 'nova', 'seminovo', 'seminova', 'usado', 'usada', 'lacrado', 'lacrada', 'nfc', 'dual', 'chip']);
+    const PALAVRAS_VAZIAS = new Set(['de', 'do', 'da', 'com', 'e', 'em', 'ou', 'para', 'semi', 'novo', 'nova', 'seminovo', 'seminova', 'usado', 'usada', 'lacrado', 'lacrada', 'nfc', 'dual', 'chip', 'importado', 'importada', 'original', 'modelo']);
+
+    /*
+     * Tipo do produto. Fica fora do casamento palavra a palavra (o cadastro
+     * escreve "RELÓGIO", a lista "SMARTWATCH"; um põe "AR CONDICIONADO SPLIT",
+     * o outro só "AR CONDICIONADO"), mas impede trocar um tipo por outro:
+     * "Ventilador Electrolux" nunca casa com "Ar condicionado Electrolux".
+     */
+    const CATEGORIAS = {
+        ventilador: 'ventilador',
+        condicionado: 'ar', split: 'ar',
+        fone: 'fone', fones: 'fone', earbuds: 'fone', earphone: 'fone', headphone: 'fone', headset: 'fone', tws: 'fone', airpods: 'fone',
+        smartwatch: 'relogio', smartwatc: 'relogio', relogio: 'relogio', watch: 'relogio', band: 'relogio',
+        caixa: 'som', som: 'som', boombox: 'som', soundbar: 'som', sound: 'som', bar: 'som',
+        tablet: 'tablet', tab: 'tablet',
+        notebook: 'notebook',
+        cabo: 'cabo',
+        carregador: 'carregador', powerbank: 'carregador',
+        stick: 'stick',
+        ssd: 'ssd', sdd: 'ssd',
+        perfume: 'perfume',
+        capinha: 'capinha', capa: 'capinha', pelicula: 'pelicula', peliculas: 'pelicula',
+    };
+    function categoriaDe(p) {
+        if (CATEGORIAS[p]) return CATEGORIAS[p];
+        if (/^buds\d*$/.test(p)) return 'fone'; // "BUDS3", "BUDS"
+        return '';
+    }
+
+    // Palavras de vitrine: contam pouco na segunda tentativa, porque o
+    // cadastro quase nunca as repete ("ECO INVERTER II WIFI", "AI SMART").
+    const PALAVRAS_FRACAS = new Set(['inverter', 'eco', 'wifi', 'wi', 'fi', 'ii', 'iii', 'smart', 'ai', 'top', 'hi', 'wall',
+        'triple', 'voice', 'digital', 'bt', 'bluetooth', 'rms', 'frio', 'quente', 'portatil', 'edicao', 'controle', 'controles',
+        'tela', 'pen', 'extra', 'pulseira', 'compativel', 'iot', 'transforma', 'canais', 'subwoofer', 'integrado', 'dolby',
+        'audio', 'silencioso', 'velocidades', 'modos', 'altura', 'pas', 'duoforce', 'adapt', 'zen', 'sata', 'pc']);
+
+    // Medidas e códigos técnicos que não identificam o produto: 200W, 40CM,
+    // 30ML, 5000MAH, R32 (gás do ar-condicionado), 12000 BTUs.
+    const ehMedida = (p) => /^\d+(w|cm|ml|mah|v|hz|mm|m|btu|btus|k|mil|pol|kg|l|lm)$/.test(p) || /^r\d{2,3}a?$/.test(p) ||
+        ['w', 'btu', 'btus', 'v', 'cm', 'ml', 'mah', 'kg', 'mil'].includes(p) || /^\d{4,}$/.test(p);
 
     function norm(s) {
         return String(s || '').toLowerCase()
@@ -80,46 +119,88 @@
     }
 
     function ehAcessorio(n) {
-        return /\b(pelicula|peliculas|capinha|capa|case|protetor|vidro|anel|suporte|cabo|carregador|fone|earphone|headphone|funda|cover)\b/.test(n);
+        return /\b(pelicula|peliculas|capinha|capa|case|protetor|vidro|anel|suporte|funda|cover)\b/.test(n);
+    }
+
+    /** BTU do ar-condicionado em milhares: "12000", "12.000", "12.00", "12k", "12mil" → 12. */
+    function btuDe(bruto) {
+        const s = String(bruto || '').toLowerCase();
+        const m = s.match(/\b(\d{1,2})(?:[.,]?000|[.,]00)\b/) || s.match(/\b(\d{1,2})\s*(?:k|mil)\b/);
+        return m ? Number(m[1]) : 0;
     }
 
     /** As peças de um nome, para comparar lista e sistema. */
-    function pecas(nome) {
-        let n = norm(nome);
+    function pecas(nome, { doCadastro = false } = {}) {
+        const bruto = String(nome || '');
+        let n = norm(bruto);
         const memM = n.match(/\b(\d+)\s*(?:gb)?\s*\/\s*(\d+)\s*(?:gb|tb)?\b/);
         const mem = memM ? `${memM[1]}/${memM[2]}` : '';
-        n = n.replace(/\b\d+\s*(?:gb)?\s*\/\s*\d+\s*(?:gb|tb)?\b/g, ' ');
         const armM = mem ? null : n.match(/\b(\d+)\s*(gb|tb)\b/);
         const armazenamento = armM ? armM[1] : '';
-        n = n.replace(/\b\d+\s*(gb|tb)\b/g, ' ');
-        // Fora da memória, a barra só separa cores ("Preto/Dourado") ou sobra
-        // do texto da IA ("(4/128GB / ROXO)").
-        n = n.replace(/\//g, ' ').replace(/\s+/g, ' ').trim();
         const redeM = n.match(/\b([45]g)\b/);
         const rede = redeM ? redeM[1] : '';
-        const palavras = n.split(' ').filter(Boolean);
+        const voltM = n.match(/\b(110|127|220)\s*v\b/);
+        const volt = voltM ? (voltM[1] === '220' ? '220' : '110') : '';
+
+        // O modelo sai do começo do nome. O que a IA põe entre parênteses é
+        // ficha técnica ("(COLUNA OU MESA/3 MODOS DE ALTURA/40CM...)"): dali só
+        // vêm memória, cor, voltagem e BTU, lidas acima e abaixo.
+        const abre = bruto.indexOf('(');
+        const nucleo = norm((abre > 0 ? bruto.slice(0, abre) : bruto).replace(/\d+[.,]\d+/g, ' '))
+            .replace(/\b\d+\s*(?:gb)?\s*\/\s*\d+\s*(?:gb|tb)?\b/g, ' ')
+            .replace(/\b\d+\s*(gb|tb)\b/g, ' ')
+            .replace(/\//g, ' ').replace(/\s+/g, ' ').trim();
+
         const cores = [];
-        const variantes = [];
-        const modelo = [];
-        for (const p of palavras) {
-            if (CORES_CANONICAS[p]) { if (!cores.includes(CORES_CANONICAS[p])) cores.push(CORES_CANONICAS[p]); continue; }
-            if (MODIFICADORES_DE_COR.has(p) || /^[45]g$/.test(p)) continue;
-            if (VARIANTES.has(p)) { variantes.push(p); continue; }
-            if (PALAVRAS_VAZIAS.has(p) || MARCAS_FLEXIVEIS.has(p)) continue;
-            // "MOTOG" (a IA gruda marca e linha): só marca, não é modelo.
-            if (/^[a-z]+$/.test(p) && PREFIXOS_DE_MARCA.some(m => p.startsWith(m))) continue;
-            modelo.push(p);
+        let anterior = '';
+        const palavrasDeCor = n.replace(/\//g, ' ').split(' ');
+        // No cadastro a cor vem no fim; no meio do nome, "GOLD" costuma ser marca
+        // ("FONE BLUETOOTH GOLD MODELO FN-BX3").
+        for (const p of doCadastro ? palavrasDeCor.slice(-3) : palavrasDeCor) {
+            // "PULSEIRA EXTRA AZUL": cor de acessório que vem junto, não do produto.
+            if (CORES_CANONICAS[p] && !['pulseira', 'extra'].includes(anterior) && !cores.includes(CORES_CANONICAS[p])) cores.push(CORES_CANONICAS[p]);
+            if (!MODIFICADORES_DE_COR.has(p)) anterior = p;
         }
-        const todas = norm(nome).replace(/\//g, ' ').split(' ').filter(Boolean);
+
+        const categorias = new Set();
+        for (const p of n.replace(/\//g, ' ').split(' ')) { const c = categoriaDe(p); if (c) categorias.add(c); }
+        if (/\bar\s+condicionado\b/.test(n)) categorias.add('ar');
+        // TV: "SMART TV", ou polegadas ('50"', "43“") — nunca casa com ar-condicionado da mesma marca.
+        if (/\bsmart\s*tv\b/.test(n) || /\b\d{2}\s*["“”]/.test(bruto) || /\bpolegadas?\b/.test(n)) categorias.add('tv');
+
+        const variantes = [];
+        const modelo = [];   // 1ª tentativa: todas têm de estar no produto
+        const soltas = [];   // 2ª tentativa: { p, peso }
+        for (const p of nucleo.split(' ').filter(Boolean)) {
+            if (CORES_CANONICAS[p] || MODIFICADORES_DE_COR.has(p) || /^[45]g$/.test(p)) continue;
+            if (VARIANTES.has(p)) { variantes.push(p); continue; }
+            if (PALAVRAS_VAZIAS.has(p) || ehMedida(p) || p === 'ar') continue;
+            if (categoriaDe(p) && !/\d/.test(p)) continue; // "BUDS3" fica: o 3 é o modelo
+            const marcaGrudada = /^[a-z]+$/.test(p) && PREFIXOS_DE_MARCA.some(m => p.startsWith(m));
+            if (MARCAS_FLEXIVEIS.has(p) || marcaGrudada) { soltas.push({ p, peso: 0.5 }); continue; }
+            if (!PALAVRAS_FRACAS.has(p)) modelo.push(p);
+            const temDigito = /\d/.test(p);
+            const codigoLongo = temDigito && /[a-z]/.test(p) && p.length >= 6; // "AWSBBS01B": o cadastro raramente tem
+            soltas.push({
+                p,
+                peso: PALAVRAS_FRACAS.has(p) ? 0.3 : codigoLongo ? 0.5 : temDigito ? (/^\d{3,}$/.test(p) ? 1 : 2) : 1,
+            });
+        }
+        // Números de modelo do produto ("BIP 5", "BAND 7", "BOOMBOX 3"): na 2ª
+        // tentativa, um número que a lista não tem é outro produto.
+        const digitos = [...new Set(nucleo.split(' ').filter(p => /\d/.test(p) && !ehMedida(p) && !/^[45]g$/.test(p)))];
+
+        const todas = n.replace(/\//g, ' ').split(' ').filter(Boolean);
         const pares = new Set();
         for (let i = 0; i + 1 < todas.length; i++) pares.add(todas[i] + todas[i + 1]);
-        const textoNorm = norm(nome);
         return {
-            mem, armazenamento, rede, cores, modelo,
+            mem, armazenamento, rede, volt, cores, modelo, soltas, digitos,
+            btu: categorias.has('ar') ? btuDe(bruto) : 0,
+            categorias,
             variantes: [...new Set(variantes)].sort().join('+'),
             palavras: new Set(todas), pares,
-            acessorio: ehAcessorio(textoNorm),
-            seminovo: /\b(semi\s*nov[oa]|seminov[oa]|usad[oa])\b/.test(textoNorm),
+            acessorio: ehAcessorio(n),
+            seminovo: /\b(semi\s*nov[oa]|seminov[oa]|usad[oa])\b/.test(n),
         };
     }
 
@@ -133,28 +214,94 @@
         return false;
     }
 
-    function casaModelo(lista, prod) {
-        if (!lista.modelo.length) return false;
-        if (prod.acessorio && !lista.acessorio) return false;
-        if (!lista.modelo.every(p => temPalavra(p, prod))) return false;
-        if (lista.variantes !== prod.variantes) return false;
-        if (lista.rede && prod.rede && lista.rede !== prod.rede) return false;
-        if (lista.mem) {
-            if (prod.mem) { if (prod.mem !== lista.mem) return false; }
-            else if (!prod.armazenamento || prod.armazenamento !== lista.mem.split('/')[1]) return false;
-        } else if (lista.armazenamento) {
-            const doProd = prod.armazenamento || (prod.mem ? prod.mem.split('/')[1] : '');
-            if (doProd !== lista.armazenamento) return false;
+    /** Na 2ª tentativa vale também "AGOLD"≈"GOLD", "HWB400F"≈"B400F", "SMART"≈"SMARTWATC". */
+    function temPalavraSolta(p, prod) {
+        if (temPalavra(p, prod)) return true;
+        for (const q of prod.palavras) {
+            if (p.length >= 4 && q.length >= 4 && (p.endsWith(q) || q.endsWith(p))) return true;
+            if (p.length >= 5 && q.length >= 5 && (p.startsWith(q) || q.startsWith(p))) return true;
         }
+        return false;
+    }
+
+    function tiposCompativeis(lista, prod) {
+        if (!lista.categorias.size || !prod.categorias.size) return true;
+        for (const c of lista.categorias) if (prod.categorias.has(c)) return true;
+        return false;
+    }
+
+    /** Ficha técnica que, quando os dois lados dizem, precisa bater. */
+    function fichaCompativel(lista, prod) {
+        if (lista.rede && prod.rede && lista.rede !== prod.rede) return false;
+        if (lista.btu && prod.btu && lista.btu !== prod.btu) return false;
+        if (lista.volt && prod.volt && lista.volt !== prod.volt) return false;
+        if (lista.mem && prod.mem && lista.mem !== prod.mem) return false;
+        const armLista = lista.armazenamento || (lista.mem ? lista.mem.split('/')[1] : '');
+        const armProd = prod.armazenamento || (prod.mem ? prod.mem.split('/')[1] : '');
+        if (armLista && armProd && armLista !== armProd) return false;
         return true;
     }
 
+    /** 1ª tentativa, a de celular: toda palavra de modelo da lista está no produto. */
+    function casaModelo(lista, prod) {
+        if (!lista.modelo.length) return false;
+        if (prod.acessorio !== lista.acessorio) return false;
+        if (!tiposCompativeis(lista, prod)) return false;
+        if (!lista.modelo.every(p => temPalavra(p, prod))) return false;
+        if (lista.variantes !== prod.variantes) return false;
+        // Modelo só de número ("PLAYSTATION 5" sem a palavra): precisa do mesmo tipo.
+        if (lista.modelo.every(p => /^\d+$/.test(p)) && ![...lista.categorias].some(c => prod.categorias.has(c))) return false;
+        return fichaCompativel(lista, prod);
+    }
+
+    /*
+     * 2ª tentativa, para o que não é celular: o cadastro tem nome curto
+     * ("AR CONDICIONADO ELGIN 12000 BTU 220V") e a lista, nome de vitrine
+     * ("... ELGIN ECO INVERTER II WIFI (12000 BTUS/FRIO/220V)"). Pontua as
+     * palavras em comum — marca e número de modelo valem mais, palavra de
+     * vitrine vale pouco — e exige metade do peso. Devolve a nota, ou 0.
+     */
+    function notaSolta(lista, prod) {
+        if (!lista.soltas.length) return 0;
+        if (prod.acessorio !== lista.acessorio) return 0;
+        if (!tiposCompativeis(lista, prod) || !fichaCompativel(lista, prod)) return 0;
+        // Com tipo na lista, o produto precisa ser do mesmo tipo.
+        if (lista.categorias.size && ![...lista.categorias].some(c => prod.categorias.has(c))) return 0;
+        // Celular e tablet (têm memória): Pro, Max, Lite... mudam o aparelho.
+        const comMemoria = lista.mem || lista.armazenamento || prod.mem || prod.armazenamento;
+        if (comMemoria && lista.variantes !== prod.variantes) return 0;
+        // Número de modelo que só o produto tem: é outro produto (Bip 5 × Bip 6).
+        if (prod.digitos.some(d => !lista.soltas.some(s => s.p === d || temPalavraSolta(s.p, { palavras: new Set([d]), pares: new Set() })))) return 0;
+        let total = 0;
+        let achado = 0;
+        let forte = false;
+        for (const s of lista.soltas) {
+            total += s.peso;
+            if (temPalavraSolta(s.p, prod)) {
+                achado += s.peso;
+                if (s.peso >= 1 || /\d/.test(s.p)) forte = true;
+            }
+        }
+        if (lista.btu && prod.btu) { total += 1; achado += 1; }
+        if (!forte) return 0; // só palavra de vitrine em comum não basta
+        const nota = achado / total;
+        return nota >= 0.5 ? nota : 0;
+    }
+
     /** Ordem de preferência entre produtos que casam: o mais parecido primeiro. */
+    /** Quanto da lista aparece no produto, contando também as palavras de vitrine. */
+    function afinidade(lista, prod) {
+        return lista.soltas.reduce((t, s) => t + (temPalavraSolta(s.p, prod) ? s.peso : 0), 0);
+    }
+
     function pesoDaDiferenca(lista, prod) {
-        const sobra = prod.modelo.filter(p => !lista.modelo.some(l => l === p || temPalavra(l, { palavras: new Set([p]), pares: new Set() }))).length;
+        // Só número que sobra conta ("ECHO DOT 5" quando a lista diz "ECHO DOT");
+        // palavra a mais no cadastro ("PC NOTEBOOK XBOX") não muda o produto.
+        const sobra = prod.digitos.filter(p => !lista.modelo.some(l => l === p || temPalavra(l, { palavras: new Set([p]), pares: new Set() }))).length;
+        const semMemoria = (lista.mem || lista.armazenamento) && !prod.mem && !prod.armazenamento ? 3 : 0;
         return (lista.rede && prod.rede !== lista.rede ? 4 : 0) +
             (prod.seminovo !== lista.seminovo ? 8 : 0) +
-            sobra;
+            semMemoria + sobra;
     }
 
     // ── Vínculos ensinados na página de Estoque (mesmo esquema de chave) ──
@@ -216,7 +363,7 @@
     const _resultados = new Map(); // nome -> { versao, resultado }
 
     function indexar(itens) {
-        return itens.map(x => ({ id: x.id, nome: x.nome, estoque: Math.max(0, Number(x.estoque) || 0), pecas: pecas(x.nome) }));
+        return itens.map(x => ({ id: x.id, nome: x.nome, estoque: Math.max(0, Number(x.estoque) || 0), pecas: pecas(x.nome, { doCadastro: true }) }));
     }
 
     (function lerDaSessao() {
@@ -321,13 +468,28 @@
     function casar(nome, catalogo) {
         const lista = pecas(nome);
         const semCor = textoSemCor(nome);
-        const modelo = catalogo
+        let modelo = catalogo
             .filter(p => casaModelo(lista, p.pecas))
             .map(p => ({ p, peso: pesoDaDiferenca(lista, p.pecas) }))
-            .sort((a, b) => a.peso - b.peso || b.p.estoque - a.p.estoque)
+            // Empate: o que tem mais palavras da lista ("PORTÁTIL HISENSE" para
+            // "AR CONDICIONADO PORTÁTIL HISENSE"), só então o de mais estoque.
+            .sort((a, b) => a.peso - b.peso || afinidade(lista, b.p.pecas) - afinidade(lista, a.p.pecas) || b.p.estoque - a.p.estoque)
             .map(x => x.p);
+        let aproximado = false;
+        if (!modelo.length) {
+            // 2ª tentativa (eletrodoméstico, áudio, relógio...): por pontos.
+            modelo = catalogo
+                .map(p => ({ p, nota: notaSolta(lista, p.pecas) }))
+                .filter(x => x.nota > 0)
+                .sort((a, b) => b.nota - a.nota || pesoDaDiferenca(lista, a.p.pecas) - pesoDaDiferenca(lista, b.p.pecas) || b.p.estoque - a.p.estoque)
+                .map(x => x.p);
+            aproximado = modelo.length > 0;
+        }
 
-        const corDaLista = lista.cores.length > 0;
+        // Cor só separa quando o cadastro tem cor: "PLAYSTATION 5 (... BRANCO)"
+        // casa com "PLAYSTATION 5 (SONY)", que não diz cor nenhuma.
+        const cadastroTemCor = modelo.some(p => p.pecas.cores.length);
+        const corDaLista = lista.cores.length > 0 && cadastroTemCor;
         const coresAlvo = corDaLista
             ? lista.cores
             : [...new Set(modelo.flatMap(p => p.pecas.cores.slice(0, 1)))].slice(0, 4);
@@ -348,7 +510,7 @@
         if (!corDaLista && !cores.length && modelo.length) {
             cores.push({ chave: '', rotulo: '', produto: resumo(modelo[0]), candidatos: modelo.slice(0, 4).map(p => resumo(p)) });
         }
-        return { nome, modelo: modelo.slice(0, 8).map(p => resumo(p)), cores, corDaLista };
+        return { nome, modelo: modelo.slice(0, 8).map(p => resumo(p)), cores, corDaLista, aproximado };
     }
 
     /** Estoque de um produto pelo nome. */
