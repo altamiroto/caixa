@@ -196,22 +196,40 @@ test('sorteios seguidos caem longe uns dos outros', () => {
 
 test('o sorteio varia também a família e o estilo', () => {
   const combos = new Set();
-  for (let i = 0; i < 16; i += 1) {
+  for (let i = 0; i < 80; i += 1) {
     const t = sortearTema({ contador: i });
     combos.add(`${t.familia}/${t.estilo}`);
   }
   assert.equal(combos.size, 16, 'as 16 combinações de família e estilo têm que aparecer');
 });
 
-test('o formato das caixas muda a cada sorteio, em qualquer tom', () => {
+test('formato, família, fundo e cabeçalho mudam a cada sorteio, em qualquer tom', () => {
   for (const familias of [undefined, FAMILIAS_POR_TOM.claro, FAMILIAS_POR_TOM.escuro]) {
-    const n = familias?.length ?? 4;
-    const estilos = Array.from({ length: n * 4 }, (_, i) => sortearTema({ contador: i, familias }));
-    for (let i = 1; i < estilos.length; i += 1) {
-      assert.notEqual(estilos[i].estilo, estilos[i - 1].estilo, `mesmo formato duas vezes seguidas (sorteio ${i})`);
+    const temas = Array.from({ length: 60 }, (_, i) => sortearTema({ contador: i, familias }));
+    for (let i = 1; i < temas.length; i += 1) {
+      for (const eixo of ['estilo', 'geometria', 'textura', 'cabecalho']) {
+        assert.notEqual(temas[i][eixo], temas[i - 1][eixo], `${eixo} repetido no sorteio ${i}`);
+      }
+      if ((familias ?? [1, 2]).length > 1) assert.notEqual(temas[i].familia, temas[i - 1].familia);
     }
-    const combos = new Set(estilos.map((t) => `${t.familia}/${t.estilo}`));
-    assert.equal(combos.size, n * 4, 'toda família aparece com todo formato');
+  }
+});
+
+test('com várias listas por geração, cada lista ainda vê todos os formatos', () => {
+  // Regressão: com ciclo fixo, quem gerava 4 listas de uma vez via a Lista 1
+  // sempre com o mesmo formato de caixa; com 2 listas, só metade deles.
+  for (const listas of [2, 3, 4, 5]) {
+    for (let k = 0; k < listas; k += 1) {
+      const estilos = new Set();
+      const cabecalhos = new Set();
+      for (let geracao = 0; geracao < 30; geracao += 1) {
+        const t = sortearTema({ contador: geracao * listas + k });
+        estilos.add(t.estilo);
+        cabecalhos.add(t.cabecalho);
+      }
+      assert.equal(estilos.size, 4, `${listas} listas: a Lista ${k + 1} só viu ${[...estilos]}`);
+      assert.equal(cabecalhos.size, 4, `${listas} listas: a Lista ${k + 1} só viu os cabeçalhos ${[...cabecalhos]}`);
+    }
   }
 });
 

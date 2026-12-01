@@ -399,6 +399,34 @@ export function catalogoGerado({ matizes = 48 } = {}) {
  */
 const ANGULO_AUREO = 137.508;
 
+/** Embaralha um inteiro (hash de 32 bits): o mesmo número dá sempre o mesmo resultado. */
+function misturar(n, sal) {
+  let x = (Math.imul(n | 0, 0x9e3779b1) ^ Math.imul(sal + 1, 0x85ebca6b)) >>> 0;
+  x ^= x >>> 16;
+  x = Math.imul(x, 0x7feb352d) >>> 0;
+  x ^= x >>> 15;
+  x = Math.imul(x, 0x846ca68b) >>> 0;
+  x ^= x >>> 16;
+  return x >>> 0;
+}
+
+/*
+ * Valor de um eixo (estilo, família, geometria...) no sorteio número `contador`.
+ *
+ * Um passeio: cada sorteio anda 1 a n-1 casas a partir do anterior, num passo
+ * embaralhado. Nunca repete o valor do sorteio anterior, e — o que importa —
+ * não entra em compasso com o número de listas. Com ciclo fixo (`contador % 4`)
+ * quem gera 4 listas por vez via a Lista 1 sempre com o mesmo formato, e com 2
+ * listas só metade dos formatos aparecia em cada uma.
+ */
+function passeio(contador, n, sal) {
+  if (n <= 1) return 0;
+  const ate = Math.abs(Math.trunc(Number(contador) || 0)) % 100000;
+  let v = misturar(0, sal) % n;
+  for (let i = 1; i <= ate; i += 1) v = (v + 1 + (misturar(i, sal) % (n - 1))) % n;
+  return v;
+}
+
 /** Distância entre duas matizes no círculo, de 0 a 180 graus. */
 export function distanciaDeMatiz(a, b) {
   return Math.abs((((a - b) % 360) + 540) % 360 - 180);
@@ -438,18 +466,14 @@ export function sortearTema({ contador = 0, evitar = [], familias = FAMILIAS } =
     matiz = tentativa;
   }
 
-  // O estilo (o formato das caixas: cápsula, plano, contorno, bloco) muda a
-  // cada sorteio. Antes ele andava só a cada volta das famílias e repetia
-  // 3 ou 4 vezes seguidas — parecia que o formato quadrado tinha sumido.
-  // A família anda deslocada a cada bloco de 4, o que ainda faz aparecer
-  // toda combinação família × estilo antes de repetir.
-  const estilo = ESTILOS[contador % ESTILOS.length];
-  const familia = lista[(contador + Math.floor(contador / ESTILOS.length)) % lista.length];
-  // Períodos diferentes para cada eixo: a combinação só se repete depois de
-  // centenas de sorteios, mesmo com poucos valores em cada eixo.
-  const geometria = GEOMETRIAS[contador % GEOMETRIAS.length];
-  const textura = TEXTURAS[(contador * 5) % TEXTURAS.length];
-  const cabecalho = CABECALHOS[(contador * 3) % CABECALHOS.length];
+  // Cada eixo no seu passeio: o formato das caixas (cápsula, plano, contorno,
+  // bloco), a família, o desenho do fundo, a textura e o cabeçalho mudam a
+  // cada sorteio, sem repetir o anterior, tenha a pessoa uma lista ou quatro.
+  const estilo = ESTILOS[passeio(contador, ESTILOS.length, 1)];
+  const familia = lista[passeio(contador, lista.length, 2)];
+  const geometria = GEOMETRIAS[passeio(contador, GEOMETRIAS.length, 3)];
+  const textura = TEXTURAS[passeio(contador, TEXTURAS.length, 4)];
+  const cabecalho = CABECALHOS[passeio(contador, CABECALHOS.length, 5)];
 
   const tema = gerarTema({
     matiz,
