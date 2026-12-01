@@ -537,6 +537,11 @@
         .header::before { content: ''; }
         .header-left { overflow: hidden; }
         .header-acoes { display: flex; align-items: center; gap: 8px; justify-self: end; }
+        .aviso-calculo {
+            margin-top: 8px; padding: 9px 12px; border-radius: 10px; font-size: 0.84rem; line-height: 1.4;
+            background: #FFF4E0; color: #7A4A00; border: 1px solid #F2C879;
+        }
+        [data-theme="dark"] .aviso-calculo { background: #3A2B10; color: #F7D48F; border-color: #6B5020; }
         .header-acao {
             display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
             width: 34px; height: 30px; padding: 0; margin: 0; border: none; border-radius: 20px;
@@ -1141,7 +1146,7 @@
             <div class="auth-logo">💰</div>
             <div class="auth-title">Calculadora de Parcelas Pro</div>
             <div class="auth-sub">Entre com sua conta Google para sincronizar seus cálculos com a nuvem</div>
-            <div id="googleSignInBtn" style="display:flex;justify-content:center;margin-bottom:16px;"></div>
+            <div id="googleSignInBtn" style="display:flex;justify-content:center;margin-bottom:16px;text-align:center;font-size:0.85rem;color:var(--text-secondary);"></div>
             <button class="btn btn-outline" onclick="usarSemLogin()" style="width:100%;margin-top:4px;font-size:0.9rem;">
                 Continuar sem login
             </button>
@@ -1498,6 +1503,7 @@ Capa silicone R$ 50,00
             <div class="section-title">📋 Resultado</div>
             <div class="input-group">
                 <textarea id="resultado" readonly placeholder="Os valores de parcelamento aparecerão aqui..."></textarea>
+                <div id="avisoCalculo" class="aviso-calculo" role="status" hidden></div>
             </div>
             <div class="button-row">
                 <button type="button" class="btn btn-primary" onclick="copiarTexto()">📋 Copiar Texto</button>
@@ -1832,7 +1838,23 @@ Capa silicone R$ 50,00
         function usarSemLogin() { _showGuestMode(); }
         function pedirLogin() {
             document.getElementById('authWall').style.display = 'flex';
-            _renderGoogleButton();
+            _renderGoogleButtonQuandoPronto();
+        }
+        // O botão do Google só existe depois que o script dele carrega.
+        // Espera até 10 s; se não vier (internet, bloqueador), explica em vez de ficar vazio.
+        function _renderGoogleButtonQuandoPronto() {
+            const alvo = document.getElementById('googleSignInBtn');
+            if (window.google && window.google.accounts) { alvo.textContent = ''; _renderGoogleButton(); return; }
+            alvo.textContent = 'Carregando o login do Google...';
+            const inicio = Date.now();
+            (function tentar() {
+                if (window.google && window.google.accounts) { alvo.textContent = ''; _renderGoogleButton(); return; }
+                if (Date.now() - inicio > 10000) {
+                    alvo.textContent = 'Não foi possível carregar o login do Google. Confira a internet ou o bloqueador de anúncios e tente de novo.';
+                    return;
+                }
+                setTimeout(tentar, 200);
+            })();
         }
         function _renderGoogleButton() {
             if (!window.google || !window.google.accounts) return;
@@ -1846,23 +1868,15 @@ Capa silicone R$ 50,00
                 { theme: 'outline', size: 'large', text: 'signin_with', width: 260, logo_alignment: 'center' }
             );
         }
-        function _showAuthWall() {
-            document.getElementById('authWall').style.display = 'flex';
-            (function _tryRender() {
-                if (window.google && window.google.accounts) {
-                    _renderGoogleButton();
-                } else { setTimeout(_tryRender, 80); }
-            })();
-        }
         function _initAuth() {
             _currentUser = _loadSession();
             if (_currentUser) { _showApp(); return; }
             _showGuestMode();
         }
-        (function _waitGSI() {
-            if (window.google && window.google.accounts) { _initAuth(); }
-            else { setTimeout(_waitGSI, 80); }
-        })();
+        // A sessão fica salva neste aparelho e não depende do Google: restaura já,
+        // mesmo se o script do Google demorar ou for bloqueado. O setTimeout(0)
+        // espera o resto deste script declarar as variáveis que _showApp usa.
+        setTimeout(_initAuth, 0);
 
         // ── Sheets ────────────────────────────────────────────────────────────
         function isSheetsEnabled() { return !!(document.getElementById('toggleSheets') && document.getElementById('toggleSheets').checked); }
@@ -2570,6 +2584,12 @@ Capa silicone R$ 50,00
             };
         }
 
+        // Lê o payload de um registro do histórico; um registro corrompido vira {} em vez de quebrar a lista.
+        function _payloadDe(r) {
+            if (!r || r.payload == null) return {};
+            if (typeof r.payload !== 'string') return r.payload || {};
+            try { return JSON.parse(r.payload) || {}; } catch (e) { return {}; }
+        }
         function buildItemHistoricoHtml(id, titulo, dataStr, comentarios, dados, isAuto) {
             let resumoValor = '';
             if (dados.usandoListaProdutos && dados.produtosSelecionados && dados.produtosSelecionados.length > 0)
@@ -2588,10 +2608,10 @@ Capa silicone R$ 50,00
             const sid = "'" + String(id).replace(/'/g, "\\'") + "'";
             return `<div class="historico-item">
                 <div class="historico-header">
-                    <div class="historico-titulo">${titulo}</div>
-                    <div class="historico-data">${dataStr}</div>
+                    <div class="historico-titulo">${_escHtml(titulo)}</div>
+                    <div class="historico-data">${_escHtml(dataStr)}</div>
                 </div>
-                ${comentarios ? `<div class="historico-comentarios">💬 ${comentarios}</div>` : ''}
+                ${comentarios ? `<div class="historico-comentarios">💬 ${_escHtml(comentarios)}</div>` : ''}
                 <div class="historico-dados"><strong>Valor:</strong> ${resumoValor}${extras.length ? ' | '+extras.join(' | ') : ''}</div>
                 <div class="historico-acoes">
                     <button class="btn btn-primary" onclick="restaurarCalculo(${sid})">🔄 Restaurar</button>
@@ -2616,19 +2636,19 @@ Capa silicone R$ 50,00
             const filtrados = cache.filter(r => {
                 const titulo = String(r.titulo == null ? '' : r.titulo).toLowerCase();
                 let coment = '';
-                try { const d = typeof r.payload === 'string' ? JSON.parse(r.payload) : (r.payload||{}); coment = String(d.comentarios || '').toLowerCase(); } catch(e){}
+                try { const d = _payloadDe(r); coment = String(d.comentarios || '').toLowerCase(); } catch(e){}
                 return titulo.includes(t) || coment.includes(t);
             });
             if (!filtrados.length) {
-                historicoLista.innerHTML = `<div class="empty-historico"><div class="empty-historico-icon">🔍</div><p>Nenhum resultado para "<strong>${termo}</strong>"</p></div>`;
+                historicoLista.innerHTML = `<div class="empty-historico"><div class="empty-historico-icon">🔍</div><p>Nenhum resultado para "<strong>${_escHtml(termo)}</strong>"</p></div>`;
                 return;
             }
             let html = filtrados.map(r => {
-                const dados = typeof r.payload === 'string' ? JSON.parse(r.payload) : (r.payload || {});
+                const dados = _payloadDe(r);
                 const isAuto = (() => { const tt = String(r.titulo==null?'':r.titulo).trim(); return !tt || /^\d{2}\/\d{2}\/\d{4}/.test(tt); })();
                 return buildItemHistoricoHtml(r.id, r.titulo || '(sem título)', new Date(r.date).toLocaleString('pt-BR'), dados.comentarios || '', dados, isAuto);
             }).join('');
-            historicoLista.innerHTML = `<div class="historico-secao-titulo">🔍 ${filtrados.length} resultado(s) para "${termo}"</div>` + html;
+            historicoLista.innerHTML = `<div class="historico-secao-titulo">🔍 ${filtrados.length} resultado(s) para "${_escHtml(termo)}"</div>` + html;
         }
 
         function renderizarHistorico() {
@@ -2651,7 +2671,7 @@ Capa silicone R$ 50,00
             if (comTitulo.length) {
                 html += `<div class="historico-secao-titulo">📌 Com título (${comTitulo.length})</div>`;
                 html += comTitulo.map(r => {
-                    const dados = typeof r.payload === 'string' ? JSON.parse(r.payload) : (r.payload || {});
+                    const dados = _payloadDe(r);
                     return buildItemHistoricoHtml(r.id, r.titulo, new Date(r.date).toLocaleString('pt-BR'), dados.comentarios || '', dados, false);
                 }).join('');
             }
@@ -2661,7 +2681,7 @@ Capa silicone R$ 50,00
                 const temMais   = automaticos.length > _autoVisivel;
                 html += `<div class="historico-secao-titulo" style="margin-top:${comTitulo.length ? '20px' : '0'};">🕓 Automáticos (${automaticos.length})</div>`;
                 html += visiveis.map(r => {
-                    const dados = typeof r.payload === 'string' ? JSON.parse(r.payload) : (r.payload || {});
+                    const dados = _payloadDe(r);
                     return buildItemHistoricoHtml(r.id, r.titulo, new Date(r.date).toLocaleString('pt-BR'), dados.comentarios || '', dados, true);
                 }).join('');
                 if (temMais) {
@@ -2707,7 +2727,7 @@ Capa silicone R$ 50,00
             if (_currentUser && _sheetsCache && _sheetsCache.length) {
                 const reg = _sheetsCache.find(r => String(r.id) === String(id));
                 if (!reg) { alert('Registro não encontrado'); return; }
-                dados = typeof reg.payload === 'string' ? JSON.parse(reg.payload) : (reg.payload || {});
+                dados = _payloadDe(reg);
                 tituloItem = reg.titulo;
             } else {
                 const historico = JSON.parse(localStorage.getItem('historicoCalculos') || '[]');
@@ -2790,7 +2810,7 @@ Capa silicone R$ 50,00
             atualizarVisibilidadeMiniOpcoes();
             calcularParcelas();
             window.scrollTo({ top: 0, behavior: 'smooth' });
-            showModal('success', 'Cálculo Restaurado!', `<strong>${tituloItem}</strong><br>Todos os dados foram carregados 🔄`, 2200);
+            showModal('success', 'Cálculo Restaurado!', `<strong>${_escHtml(tituloItem)}</strong><br>Todos os dados foram carregados 🔄`, 2200);
         }
 
         function copiarResultadoHistorico(id) {
@@ -2798,7 +2818,7 @@ Capa silicone R$ 50,00
             if (isSheetsEnabled()) {
                 const reg = _sheetsCache.find(r => String(r.id) === String(id));
                 if (!reg) { alert('Resultado não encontrado'); return; }
-                const dados = typeof reg.payload === 'string' ? JSON.parse(reg.payload) : (reg.payload || {});
+                const dados = _payloadDe(reg);
                 resultado = dados.resultado; titulo = reg.titulo;
             } else {
                 const historico = JSON.parse(localStorage.getItem('historicoCalculos') || '[]');
@@ -2807,7 +2827,7 @@ Capa silicone R$ 50,00
                 resultado = item.dados.resultado; titulo = item.titulo;
             }
             if (!resultado) { alert('Resultado não encontrado'); return; }
-            navigator.clipboard.writeText(resultado).then(() => showModal('success', 'Copiado!', `Resultado de <strong>${titulo}</strong><br>copiado para a área de transferência 📋`, 2000));
+            navigator.clipboard.writeText(resultado).then(() => showModal('success', 'Copiado!', `Resultado de <strong>${_escHtml(titulo)}</strong><br>copiado para a área de transferência 📋`, 2000));
         }
 
         async function excluirDoHistorico(id) {
@@ -2975,8 +2995,11 @@ Capa silicone R$ 50,00
             porcentagemDebitoContainer.classList.toggle('show', showDebitoCheckbox.checked && toggleAdvancedOptions.checked);
         }
         function arredondarParaMultiplo(valor, fator) {
-            if (fator <= 0) fator = 1;
-            return Math.ceil(valor / fator) * fator;
+            if (!(fator > 0)) fator = 1;
+            // 0.07 / 0.01 dá 7.000000000000001 no JavaScript e o ceil subiria para 0.08.
+            // A folga de 1e-9 ignora esse resíduo; no fim, fica em centavos exatos.
+            const multiplo = Math.ceil(valor / fator - 1e-9) * fator;
+            return Math.round(multiplo * 100) / 100;
         }
         function calcularValorComDesconto(valorBase, overrides) {
             const ov = overrides || {};
@@ -3337,7 +3360,7 @@ Capa silicone R$ 50,00
                             </div>
                             <div class="adj-comment-row">
                                 <label>💬 Comentário do produto</label>
-                                <textarea class="adj-comment-input" placeholder="Ex: cliente pediu desconto especial..." oninput="saveProductAdj(${i},'comentario',this.value)" id="adj_${i}_comentario">${adj.comentario || ''}</textarea>
+                                <textarea class="adj-comment-input" placeholder="Ex: cliente pediu desconto especial..." oninput="saveProductAdj(${i},'comentario',this.value)" id="adj_${i}_comentario">${_escHtml(adj.comentario || '')}</textarea>
                             </div>
                         </div>
                     </td>
@@ -3478,39 +3501,72 @@ Capa silicone R$ 50,00
             }
             return { especifica: false, parcelas: [...parcelasPadrao] };
         }
+        // Produtos que ficaram sem cálculo porque a entrada passa do valor (preenchido por calcularParcelasParaUmProduto)
+        var _semParcelar = [];
+        function _brl(v) { return 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
         function calcularParcelas() {
             const entrada = parseFloat(valorEntradaInput.value) || 0;
             const res = [];
             const config = getParcelasSelecionadas();
+            _semParcelar = [];
+            let aviso = '';
             if (selectedProducts.length > 0) {
-                selectedProducts.forEach((p, i) => {
+                const blocos = [];
+                selectedProducts.forEach((p) => {
                     const overrides = (p._idx !== undefined) ? getProductAdj(p._idx) : null;
                     let name = boldProductNameCheckbox.checked ? `*${p.produto}*` : p.produto;
                     if (produtoPrefixInput.value) name = `${produtoPrefixInput.value} ${name}`;
-                    const r = calcularParcelasParaUmProduto(p.preco, entrada, textoAdicionalLinhaInput.value, showTotalValueCheckbox.checked, name, config, p.preco, overrides);
-                    if (r) res.push(r);
-                    if (i < selectedProducts.length - 1) res.push('\n' + '━'.repeat(20));
+                    const r = calcularParcelasParaUmProduto(p.preco, entrada, textoAdicionalLinhaInput.value, showTotalValueCheckbox.checked, name, config, p.preco, overrides, p.produto);
+                    if (r) blocos.push(r);
                 });
+                blocos.forEach((b, i) => {
+                    res.push(b);
+                    if (i < blocos.length - 1) res.push('\n' + '━'.repeat(20));
+                });
+                if (_semParcelar.length) {
+                    aviso = `A entrada de ${_brl(entrada)} passa do preço de: ${_semParcelar.map(x => x.nome).join(', ')}. ` +
+                        (_semParcelar.length > 1 ? 'Esses produtos ficaram' : 'Esse produto ficou') + ' fora do resultado.';
+                }
             } else {
+                const textoBase = String(valorBaseInput.value || '').trim();
                 const base = parseFloat(valorBaseInput.value);
                 if (!isNaN(base) && base > 0) {
                     const r = calcularParcelasParaUmProduto(base, entrada, textoAdicionalLinhaInput.value, showTotalValueCheckbox.checked, "", config, base, null);
                     if (r) res.push(r);
+                    if (_semParcelar.length) {
+                        aviso = `A entrada de ${_brl(entrada)} passa do valor a pagar (${_brl(_semParcelar[0].valor)}). Não sobra nada para parcelar.`;
+                    }
+                } else if (textoBase || valorBaseInput.validity?.badInput) {
+                    aviso = 'O valor base precisa ser um número maior que zero.';
                 }
             }
+            _mostrarAvisoCalculo(aviso);
             let final = res;
             if (textoCabecalhoMensagemTextarea.value) final = [`${textoCabecalhoMensagemTextarea.value}\n`, ...res];
             if (textoFinalMensagemTextarea.value) final.push(`\n${textoFinalMensagemTextarea.value}`);
             resultadoTextarea.value = final.join('\n');
             if (typeof autoResizeResultado === 'function') autoResizeResultado();
         }
-        function calcularParcelasParaUmProduto(valorBase, ent, txtAdd, showTot, nome, config, valorOriginal, overrides) {
+        function _mostrarAvisoCalculo(texto) {
+            const el = document.getElementById('avisoCalculo');
+            if (el) { el.textContent = texto; el.hidden = !texto; }
+            // No painel flutuante o aviso aparece no lugar do resultado vazio (placeholder não é copiado)
+            const fp = document.getElementById('fpResText');
+            if (fp) fp.placeholder = texto || 'O resultado aparecerá aqui...';
+        }
+
+        function calcularParcelasParaUmProduto(valorBase, ent, txtAdd, showTot, nome, config, valorOriginal, overrides, nomeAviso) {
             let res = [];
             let fator = parseFloat(fatorArredondamentoInput.value) || 1;
             const emoAtivo = useEmoticonsCheckbox.checked;
             const emoDinheiro = emoAtivo ? emoticonDinheiroInput.value : "";
             const emoCartao   = emoAtivo ? emoticonCartaoInput.value   : "";
             let valLiq = calcularValorComDesconto(valorBase, overrides);
+            if (valLiq < ent) {
+                _semParcelar.push({ nome: nomeAviso || nome || 'valor', valor: valLiq });
+                return '';
+            }
             if (nome) res.push(`${nome}`);
             const showEnt = !hideEntradaTextCheckbox.checked && ent > 0;
             const txtEnt  = showEnt ? `Entrada de R$ ${ent.toLocaleString('pt-BR',{minimumFractionDigits:2})} + ` : '';
@@ -4145,8 +4201,10 @@ Capa silicone R$ 50,00
                     if (produtoPrefixInput.value) nm = produtoPrefixInput.value + ' ' + nm;
                     var r = calcularParcelasParaUmProduto(p.preco, entrada,
                         textoAdicionalLinhaInput.value, config.mostrarTotal, nm, config, p.preco, ov);
-                    if (r) res.push(r);
-                    if (i < selectedProducts.length - 1) res.push('\n' + '━'.repeat(20));
+                    if (r) {
+                        if (res.length) res.push('\n' + '━'.repeat(20));
+                        res.push(r);
+                    }
                 });
             } else {
                 var base = parseFloat(valorBaseInput.value);
@@ -4238,7 +4296,7 @@ Capa silicone R$ 50,00
             const filtrados = _sheetsCache.filter(function(r) {
                 var titulo = String(r.titulo == null ? '' : r.titulo).toLowerCase();
                 var coment = '';
-                try { var d = typeof r.payload === 'string' ? JSON.parse(r.payload) : (r.payload||{}); coment = String(d.comentarios || '').toLowerCase(); } catch(e){}
+                try { var d = _payloadDe(r); coment = String(d.comentarios || '').toLowerCase(); } catch(e){}
                 return titulo.includes(t) || coment.includes(t);
             });
             _fpRenderHist(filtrados);
@@ -4274,7 +4332,7 @@ Capa silicone R$ 50,00
         }
 
         function _fpBuildItem(r, isAuto) {
-            var d = typeof r.payload === 'string' ? JSON.parse(r.payload) : (r.payload||{});
+            var d = _payloadDe(r);
             var val = '';
             if (d.usandoListaProdutos && d.produtosSelecionados && d.produtosSelecionados.length)
                 val = d.produtosSelecionados.length + ' produto(s)';
@@ -4284,7 +4342,7 @@ Capa silicone R$ 50,00
             var dataStr = r.date ? new Date(r.date).toLocaleString('pt-BR') : '';
             var sid = String(r.id).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
             return '<div class="fhist-item">' +
-                '<div class="fhist-item-titulo">' + titulo + '</div>' +
+                '<div class="fhist-item-titulo">' + _escHtml(titulo) + '</div>' +
                 (dataStr ? '<div class="fhist-item-data">' + dataStr + '</div>' : '') +
                 (val ? '<div class="fhist-item-valor">📦 ' + val + '</div>' : '') +
                 '<div class="fhist-item-acoes">' +
@@ -4297,7 +4355,7 @@ Capa silicone R$ 50,00
         function _fpCopiarHist(id) {
             var reg = _sheetsCache && _sheetsCache.find(function(r){return String(r.id)===String(id);});
             if (!reg) { alert('Registro não encontrado'); return; }
-            var d = typeof reg.payload === 'string' ? JSON.parse(reg.payload) : (reg.payload||{});
+            var d = _payloadDe(reg);
             if (!d.resultado) { alert('Resultado não encontrado'); return; }
             navigator.clipboard.writeText(d.resultado).then(function() {
                 showModal('success','Copiado!','Resultado de <strong>'+(reg.titulo||'(sem título)')+'</strong><br>copiado 📋',2000);
