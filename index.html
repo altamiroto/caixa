@@ -361,6 +361,47 @@
         .discount-summary.active { animation: slideIn 0.3s ease; }
         .product-count-badge { background: var(--secondary-color); color: white; padding: 4px 10px; border-radius: 12px; font-size: 0.85rem; font-weight: 600; margin-left: 8px; }
 
+        /* ── Estoque de cada produto da lista ── */
+        .estoque-barra { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+        .estoque-chave { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); cursor: pointer; user-select: none; }
+        .estoque-chave input { width: 16px; height: 16px; margin: 0; accent-color: var(--secondary-color); }
+        .estoque-tag {
+            display: inline-flex; align-items: center; gap: 3px; margin: 2px 0 0 6px; padding: 1px 8px;
+            border: 1px solid var(--border-color); border-radius: 999px; background: var(--bg-primary);
+            color: var(--text-secondary); font: inherit; font-size: 0.72rem; font-weight: 700; line-height: 1.5;
+            white-space: nowrap; vertical-align: middle; cursor: pointer; width: auto; min-height: 0;
+        }
+        .estoque-tag[data-estado="ok"] { background: #E6F4EA; color: #1E6B37; border-color: #BFE3C9; }
+        .estoque-tag[data-estado="ultima"] { background: #FFF4E0; color: #8A5300; border-color: #F2C879; }
+        .estoque-tag[data-estado="zero"] { background: #FBECEA; color: #A22D25; border-color: #F0C6C1; }
+        [data-theme="dark"] .estoque-tag[data-estado="ok"] { background: #12321D; color: #9BE0B0; border-color: #24563A; }
+        [data-theme="dark"] .estoque-tag[data-estado="ultima"] { background: #3A2B10; color: #F7D48F; border-color: #6B5020; }
+        [data-theme="dark"] .estoque-tag[data-estado="zero"] { background: #3B1714; color: #F4A79F; border-color: #6E2A24; }
+        .estoque-tag[data-estado="carregando"]::before {
+            content: ''; width: 8px; height: 8px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
+            animation: estoqueGira 0.8s linear infinite;
+        }
+        @keyframes estoqueGira { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) { .estoque-tag[data-estado="carregando"]::before { animation: none; } }
+        .estoque-detalhe {
+            margin-top: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color);
+            background: var(--bg-primary); font-size: 0.78rem; line-height: 1.45; color: var(--text-primary);
+        }
+        .estoque-detalhe ul { margin: 4px 0 6px; padding-left: 16px; }
+        .estoque-detalhe li b { font-variant-numeric: tabular-nums; }
+        .estoque-detalhe .estoque-detalhe-acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+        .estoque-detalhe button {
+            width: auto; min-height: 0; margin: 0; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border-color);
+            background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: 0.76rem; font-weight: 600; cursor: pointer;
+        }
+        .aviso-estoque {
+            margin-top: 8px; padding: 9px 12px; border-radius: 10px; font-size: 0.84rem; line-height: 1.4;
+            background: #FBECEA; color: #8E241D; border: 1px solid #F0C6C1;
+        }
+        .aviso-estoque[data-nivel="ultima"] { background: #FFF4E0; color: #7A4A00; border-color: #F2C879; }
+        [data-theme="dark"] .aviso-estoque { background: #3B1714; color: #F4A79F; border-color: #6E2A24; }
+        [data-theme="dark"] .aviso-estoque[data-nivel="ultima"] { background: #3A2B10; color: #F7D48F; border-color: #6B5020; }
+
         /* ── Adicionar produto manualmente ── */
         .add-product-bar {
             display: flex; align-items: center; gap: 8px;
@@ -1504,6 +1545,7 @@ Capa silicone R$ 50,00
             <div class="input-group">
                 <textarea id="resultado" readonly placeholder="Os valores de parcelamento aparecerão aqui..."></textarea>
                 <div id="avisoCalculo" class="aviso-calculo" role="status" hidden></div>
+                <div id="avisoEstoque" class="aviso-estoque" role="status" hidden></div>
             </div>
             <div class="button-row">
                 <button type="button" class="btn btn-primary" onclick="copiarTexto()">📋 Copiar Texto</button>
@@ -1763,6 +1805,7 @@ Capa silicone R$ 50,00
         </div>
     </div>
 
+    <script src="shared/estoque-consulta.js"></script>
     <script>
         // ── Config ───────────────────────────────────────────────────────────
         const SHEETS_URL       = 'https://script.google.com/macros/s/AKfycbwx3vtV7b7uK3IrPv_4mXZOJVxYwMqxZIDPZt3RIeByO4JPS0bIdhXxN_1460UqWqMj/exec';
@@ -3310,6 +3353,152 @@ Capa silicone R$ 50,00
             if (prods.length === 0) throw new Error('Nenhum produto encontrado.');
             return prods;
         }
+        // ── Estoque dos produtos da lista ─────────────────────────────────────
+        // Cada produto da tabela é procurado no estoque da loja pelo nome, com o
+        // mesmo casamento da página de Estoque (shared/estoque-consulta.js). O
+        // selo ao lado do nome mostra a quantidade; o aviso perto do resultado
+        // diz quando um produto marcado está sem estoque ou na última unidade.
+        // Enquanto a página está aberta, os marcados são conferidos de novo de
+        // tempos em tempos: se acabar no meio do atendimento, o aviso aparece.
+        const ESTOQUE_KEY = 'calc_ver_estoque_v1';
+        const _estoquePorIdx = {};
+        let _estoqueNomeTimer = null;
+        let _estoqueRodada = 0;
+
+        function _estoqueLigado() {
+            try { return localStorage.getItem(ESTOQUE_KEY) !== '0'; } catch (e) { return true; }
+        }
+
+        function alternarEstoque(ligado) {
+            try { localStorage.setItem(ESTOQUE_KEY, ligado ? '1' : '0'); } catch (e) {}
+            if (products.length) {
+                const marcados = new Set(selectedProducts.map(p => p._idx));
+                displayTable(products);
+                document.querySelectorAll('.product-checkbox').forEach(cb => { if (marcados.has(parseInt(cb.value))) cb.checked = true; });
+            }
+            atualizarAvisoEstoque();
+        }
+
+        function _estadoEstoque(r) {
+            if (!r) return 'carregando';
+            if (r.erro) return 'erro';
+            if (!r.produto) return 'naoachou';
+            if (r.produto.estoque <= 0) return 'zero';
+            if (r.produto.estoque === 1) return 'ultima';
+            return 'ok';
+        }
+
+        function _pintarSeloEstoque(idx) {
+            const tag = document.getElementById(`estq_${idx}`);
+            if (!tag) return;
+            const r = _estoquePorIdx[idx];
+            const estado = _estadoEstoque(r);
+            tag.dataset.estado = estado;
+            const qtd = r && r.produto ? r.produto.estoque : 0;
+            // Sem a cor confirmada (ou vínculo ensinado), é o produto mais parecido, não certeza.
+            const talvez = r && r.produto && !r.confiavel ? '≈ ' : '';
+            tag.textContent = {
+                carregando: 'estoque',
+                erro: '⚠️ estoque indisponível',
+                naoachou: 'não achei no estoque',
+                zero: `${talvez}sem estoque`,
+                ultima: `${talvez}última unidade`,
+                ok: `${talvez}${qtd} em estoque`,
+            }[estado];
+            tag.title = r && r.produto
+                ? `No sistema: ${r.produto.nome} — ${qtd} un.${talvez ? ' (confira: a cor não bateu com certeza)' : ''}. Toque para detalhes.`
+                : (estado === 'erro' ? 'Não foi possível consultar o estoque agora. Toque para tentar de novo.' : 'Nenhum produto do estoque com esse nome. Toque para detalhes.');
+        }
+
+        async function verificarEstoqueDoProduto(idx, forcar = false) {
+            if (!_estoqueLigado() || !window.EstoqueConsulta || !products[idx]) return;
+            const nome = products[idx].produto;
+            if (!_estoquePorIdx[idx] || forcar) {
+                // Só volta a "carregando" quando ainda não havia resposta para este nome.
+                if (!_estoquePorIdx[idx] || _estoquePorIdx[idx].nome !== nome) { delete _estoquePorIdx[idx]; _pintarSeloEstoque(idx); }
+            }
+            try {
+                const r = await EstoqueConsulta.consultar(nome, { forcar });
+                if (!products[idx] || products[idx].produto !== nome) return; // a lista mudou no meio
+                _estoquePorIdx[idx] = r;
+            } catch (e) {
+                _estoquePorIdx[idx] = { nome, erro: e.message || 'falha', produto: null, candidatos: [] };
+            }
+            _pintarSeloEstoque(idx);
+            atualizarAvisoEstoque();
+        }
+
+        function verificarEstoqueDaTabela() {
+            const rodada = ++_estoqueRodada;
+            Object.keys(_estoquePorIdx).forEach(k => delete _estoquePorIdx[k]);
+            if (!_estoqueLigado()) { atualizarAvisoEstoque(); return; }
+            products.forEach((p, i) => {
+                if (rodada !== _estoqueRodada) return;
+                verificarEstoqueDoProduto(i);
+            });
+        }
+
+        function mostrarDetalheEstoque(idx) {
+            const tag = document.getElementById(`estq_${idx}`);
+            if (!tag) return;
+            const r = _estoquePorIdx[idx];
+            if (r && r.erro) { verificarEstoqueDoProduto(idx, true); return; }
+            const aberto = tag.parentElement.querySelector('.estoque-detalhe');
+            if (aberto) { aberto.remove(); return; }
+            const box = document.createElement('div');
+            box.className = 'estoque-detalhe';
+            if (!r) {
+                box.textContent = 'Consultando o estoque…';
+            } else if (!r.candidatos.length) {
+                box.innerHTML = 'Nenhum produto do estoque com esse nome. Se for um produto da loja, confira na página de Estoque — lá dá para ensinar qual é o produto certo, e a calculadora passa a usar.';
+            } else {
+                const itens = r.candidatos.slice(0, 5).map((c, k) =>
+                    `<li>${k === 0 ? '<b>→</b> ' : ''}${_escHtml(c.nome)} — <b>${c.estoque}</b> un.${c.aprendido ? ' (vínculo ensinado)' : ''}</li>`).join('');
+                box.innerHTML = `${r.confiavel ? 'Produto do estoque:' : 'Mais parecido (a cor não bateu com certeza — confira):'}<ul>${itens}</ul>`;
+            }
+            const acoes = document.createElement('div');
+            acoes.className = 'estoque-detalhe-acoes';
+            const atualizar = document.createElement('button');
+            atualizar.type = 'button';
+            atualizar.textContent = '↻ Consultar de novo';
+            atualizar.onclick = () => { box.remove(); verificarEstoqueDoProduto(idx, true); };
+            const abrir = document.createElement('button');
+            abrir.type = 'button';
+            abrir.textContent = '📦 Abrir o Estoque';
+            abrir.onclick = () => abrirPainel('estoque');
+            acoes.append(atualizar, abrir);
+            box.append(acoes);
+            tag.insertAdjacentElement('afterend', box);
+        }
+
+        function atualizarAvisoEstoque() {
+            const el = document.getElementById('avisoEstoque');
+            if (!el) return;
+            const usando = _estoqueLigado() && toggleProductList && toggleProductList.checked;
+            const marcados = usando ? selectedProducts.map(p => ({ p, r: _estoquePorIdx[p._idx] })) : [];
+            const sem = marcados.filter(x => _estadoEstoque(x.r) === 'zero').map(x => x.p.produto);
+            const ultima = marcados.filter(x => _estadoEstoque(x.r) === 'ultima').map(x => x.p.produto);
+            if (sem.length) {
+                el.dataset.nivel = 'zero';
+                el.textContent = `⛔ Sem estoque no sistema: ${sem.join(', ')}.` + (ultima.length ? ` Última unidade: ${ultima.join(', ')}.` : '');
+            } else if (ultima.length) {
+                el.dataset.nivel = 'ultima';
+                el.textContent = `⚠️ Última unidade em estoque: ${ultima.join(', ')}.`;
+            } else {
+                el.textContent = '';
+            }
+            el.hidden = !el.textContent;
+        }
+
+        // Atendimento longo: confere de novo os marcados a cada 2 minutos e ao
+        // voltar para a aba, para o aviso aparecer se o produto acabar.
+        function _reconferirEstoqueMarcados() {
+            if (document.hidden || !_estoqueLigado() || !selectedProducts.length) return;
+            selectedProducts.forEach(p => verificarEstoqueDoProduto(p._idx, true));
+        }
+        setInterval(_reconferirEstoqueMarcados, 2 * 60 * 1000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) _reconferirEstoqueMarcados(); });
+
         function _escHtml(str) {
             return String(str == null ? '' : str)
                 .replace(/&/g, '&amp;')
@@ -3334,7 +3523,7 @@ Capa silicone R$ 50,00
                 const nomeSafe = _escHtml(p.produto);
                 html += `<tr data-prod-idx="${i}">
                     <td><input type="checkbox" class="product-checkbox" value="${i}"></td>
-                    <td>${nomeSafe}${hasAdj ? '<span class="adj-badge">ajuste</span>' : ''}</td>
+                    <td>${nomeSafe}${hasAdj ? '<span class="adj-badge">ajuste</span>' : ''}${_estoqueLigado() ? `<button type="button" class="estoque-tag" id="estq_${i}" data-estado="carregando" onclick="mostrarDetalheEstoque(${i})">estoque</button>` : ''}</td>
                     <td>${price}</td>
                     <td><button class="${btnClass}" id="adjBtn_${i}" onclick="toggleAdjPanel(${i})" title="Ajuste individual">✏️</button></td>
                     <td><div class="prod-img-actions"><button type="button" class="btn-adj btn-img-searxng" onclick="abrirModalImagensProduto(${i})" title="Buscar imagens (SearXNG)">🖼️</button><a class="btn-adj btn-img-google" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(p.produto)}" target="_blank" rel="noopener noreferrer" title="Abrir no Google Imagens">🔍</a></div></td>
@@ -3372,8 +3561,10 @@ Capa silicone R$ 50,00
                 </tr>`;
             });
             html += '</tbody></table>';
-            const badge = `<span class="product-count-badge">${prods.length} produto${prods.length>1?'s':''} encontrado${prods.length>1?'s':''}</span>`;
+            const badge = `<div class="estoque-barra"><span class="product-count-badge">${prods.length} produto${prods.length>1?'s':''} encontrado${prods.length>1?'s':''}</span>` +
+                `<label class="estoque-chave" title="Procura cada produto no estoque da loja"><input type="checkbox" id="estoqueLigado" ${_estoqueLigado() ? 'checked' : ''} onchange="alternarEstoque(this.checked)"> 📦 Ver estoque</label></div>`;
             productListResult.innerHTML = badge + html;
+            verificarEstoqueDaTabela();
             document.getElementById('selectAllProducts').addEventListener('change', e => {
                 document.querySelectorAll('.product-checkbox').forEach(cb => cb.checked = e.target.checked);
                 handleProductSelection();
@@ -3415,6 +3606,9 @@ Capa silicone R$ 50,00
             const sp = selectedProducts.find(p => p._idx === idx);
             if (sp) sp.produto = value;
             calcularParcelas();
+            // O nome mudou: o produto do estoque pode ser outro.
+            clearTimeout(_estoqueNomeTimer);
+            _estoqueNomeTimer = setTimeout(() => verificarEstoqueDoProduto(idx), 700);
             enviarLog('editou_nome_produto');
         }
         function saveProductPrice(idx, value) {
@@ -3475,6 +3669,7 @@ Capa silicone R$ 50,00
             });
             atualizarResumoDescontos();
             calcularParcelas();
+            atualizarAvisoEstoque();
             // ── CORRIGIDO: agenda auto-save ao selecionar/desselecionar produtos ──
             enviarLog('selecionou_produtos');
         }
