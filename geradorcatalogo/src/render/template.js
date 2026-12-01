@@ -181,6 +181,9 @@ export const MOSAICO_PADRAO = {
   // Linha incompleta com os cartões no meio, em vez de encostados à esquerda.
   centralizar: false,
   contorno: false,
+  // Foto do produto no cartão. A imagem vem de `opcoes.fotoDe(produto)`, que
+  // quem chama fornece (o estúdio busca no banco de fotos); sem ela, nada muda.
+  foto: false,
 };
 export const DISPOSICOES = ['separado', 'centro', 'topo'];
 export const MOSAICO_LIMITES = { colunas: [1, 6], linhas: [1, 10] };
@@ -199,7 +202,20 @@ export function normalizarMosaico(m = {}) {
     disposicao: DISPOSICOES.includes(m.disposicao) ? m.disposicao : MOSAICO_PADRAO.disposicao,
     centralizar: m.centralizar === true,
     contorno: m.contorno === true,
+    foto: m.foto === true,
   };
+}
+
+/*
+ * Onde a foto fica no cartão. Cartão alto (3×4, 2×3) leva a foto no meio, entre
+ * nome e preço; cartão largo e baixo (2×6, 1×4) leva a foto à esquerda — em
+ * cima ela ficaria uma fatia fina. A proporção sai da grade: a área útil da
+ * página é ~2:3, então o cartão tem largura/altura ≈ 0,67 × linhas / colunas.
+ */
+export function posicaoDaFoto(mosaico) {
+  const m = normalizarMosaico(mosaico);
+  if (!m.foto) return 'sem';
+  return m.linhas / m.colunas >= 2.2 ? 'lado' : 'meio';
 }
 
 /** O layout põe dois produtos lado a lado? */
@@ -364,7 +380,16 @@ function htmlCartaoMosaico(produto, colunas, opcoes, pecas) {
     ? `${blocoAvista}${blocoCartao}`
     : '<div class="mcard__preco mcard__preco--vazio">—</div>';
 
-  return `<div class="mcard">
+  // A chave vai no cartão mesmo sem foto: é por ela que a prévia sabe de qual
+  // produto é o cartão tocado, para trocar ou pôr a foto.
+  const foto = mosaico.foto && typeof opcoes.fotoDe === 'function' ? opcoes.fotoDe(produto) : null;
+  const chave = foto?.chave ? ` data-chave="${escapar(foto.chave)}"` : '';
+  const blocoFoto = foto?.src
+    ? `<div class="mcard__foto"><img src="${escapar(foto.src)}" alt="" /></div>`
+    : '';
+
+  return `<div class="mcard${blocoFoto ? ' mcard--foto' : ''}"${chave}>
+    ${blocoFoto}
     <div class="mcard__topo">
       <div class="mcard__nome">${pecas.selo}${escapar(pecas.nome)}${pecas.obs}</div>
       ${cor}
@@ -531,6 +556,7 @@ export function htmlPagina({ catalogo, colunas, blocos, numero, total, escala, o
     data-layout="${normalizarLayout(opcoes.layout)}"
     data-mosaico-disposicao="${normalizarMosaico(opcoes.mosaico).disposicao}"
     data-mosaico-contorno="${normalizarMosaico(opcoes.mosaico).contorno ? 'sim' : 'nao'}"
+    data-mosaico-foto="${posicaoDaFoto(opcoes.mosaico)}"
     data-cabecalho="${cabecalho}"
     data-pagina="${numero}">
     ${foto}

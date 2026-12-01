@@ -104,6 +104,38 @@ o de cartão abaixo dele:
 node tools/render.mjs lista.txt --layout mosaico --colunas 3 --linhas 4 --cartao parcelas
 ```
 
+#### Foto do produto no cartão
+
+No estúdio, com o mosaico, a chave **Foto do produto em cada cartão** põe a
+foto de cada aparelho entre o nome e o preço. As fotos vêm do mesmo banco que
+a calculadora usa (`/api/product-images`): primeiro o catálogo próprio de
+imagens, filtrado pela cor da lista, depois a busca na internet.
+
+- **Trocar:** toque no cartão da prévia, ou em *Alterar* na lista "Fotos dos
+  produtos". Dá para escolher outra foto da busca, mudar o termo, buscar mais
+  na internet, enviar uma foto do aparelho, colar o endereço de uma imagem,
+  deixar o cartão sem foto ou voltar à automática.
+- **Fica guardado:** a escolha de cada produto (nome + cor) fica no aparelho;
+  amanhã a mesma lista abre com as mesmas fotos, sem buscar de novo.
+- **Cartão alto** (3×4, 2×3) leva a foto no meio; **cartão largo** (2×6, 1×4)
+  leva a foto à esquerda. A letra para de crescer antes de a foto ficar com
+  menos de 42% da altura do cartão.
+- A foto entra **embutida** (data URL), reduzida a 800 px e recortada nas
+  sobras brancas: a exportação PNG não busca arquivo externo, e foto grande
+  deixaria o produto miúdo no meio de uma moldura branca. Fica numa placa
+  branca, para não virar um retângulo solto em tema escuro.
+
+O renderizador de linha de comando não busca fotos.
+
+### O estúdio
+
+- Depois da primeira geração, **mudar qualquer opção já atualiza as prévias**.
+  O tema sorteado se mantém; só sorteia de novo pelo botão *Gerar*, ao ligar o
+  sorteio ou ao trocar os tons.
+- *Gerar catálogo* fica sempre no pé do painel; no computador, **Ctrl + Enter**.
+- O índice no topo do painel leva a cada seção (Listas, Perfil, Visual,
+  Textos, Ajustes).
+
 ### Perfis de configuração
 
 Quem publica listas diferentes — atacado num visual, varejo em outro — não

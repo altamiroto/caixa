@@ -693,6 +693,71 @@
   flex: 0 0 calc((100% - (var(--mosaico-colunas, 3) - 1) * var(--mosaico-gap)) / var(--mosaico-colunas, 3));
 }
 
+/*
+ * Foto do produto. Fica numa placa branca: as fotos de loja vêm quase todas
+ * em fundo branco, e sem a placa virariam um retângulo claro solto em tema
+ * escuro. Com ela, todo cartão tem a mesma moldura, em qualquer tema.
+ *
+ * A foto ocupa o espaço que o texto deixa (linha 1fr da grade). A paginação
+ * garante um mínimo para ela — ver `paginarMosaico`.
+ */
+.mcard--foto {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-content: stretch;
+}
+
+.mcard--foto .mcard__topo {
+  grid-row: 1;
+}
+
+.mcard--foto .mcard__foto {
+  grid-row: 2;
+}
+
+.mcard--foto .mcard__precos {
+  grid-row: 3;
+}
+
+.mcard__foto {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: calc(10px * min(var(--escala), 1.3) * var(--raio-mult, 1));
+  background: #ffffff;
+}
+
+.mcard__foto img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 5%;
+  box-sizing: border-box;
+  object-fit: contain;
+}
+
+/* Cartão largo e baixo: foto à esquerda, texto e preço à direita. */
+.pagina[data-mosaico-foto='lado'] .mcard--foto {
+  grid-template-columns: 40% minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  column-gap: calc(12px * var(--escala));
+}
+
+.pagina[data-mosaico-foto='lado'] .mcard--foto .mcard__foto {
+  grid-column: 1;
+  grid-row: 1 / 4;
+}
+
+.pagina[data-mosaico-foto='lado'] .mcard--foto :is(.mcard__topo, .mcard__precos) {
+  grid-column: 2;
+}
+
+.pagina[data-mosaico-foto='lado'] .mcard--foto .mcard__precos {
+  grid-row: 3;
+}
+
 /* Contorno de destaque, na cor de destaque do tema. */
 .pagina[data-mosaico-contorno='sim'] .mcard:not(.mcard--vazio) {
   border: calc(3px * min(var(--escala), 1.3)) solid var(--destaque);

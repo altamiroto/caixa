@@ -926,3 +926,100 @@ test('perfis: criar, aplicar por lista, editar, voltar no dia seguinte e apagar'
   assert.equal(await seletores.nth(0).evaluate((s) => s.selectedOptions[0].text), 'Atacado');
   assert.deepEqual(erros, []);
 });
+
+test('mosaico com foto: cada cartão ganha a foto, e "Alterar" troca a de um produto só', async (t) => {
+  const { navegador, pagina, erros } = await abrirEstudio();
+  t.after(() => navegador.close());
+
+  // Duas fotos de mentira, feitas no próprio navegador: vermelha e azul.
+  const [vermelha, azul] = await pagina.evaluate(() => ['#d11', '#13c'].map((cor) => {
+    const c = document.createElement('canvas');
+    c.width = 60;
+    c.height = 90;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, 60, 90);
+    ctx.fillStyle = cor;
+    ctx.fillRect(15, 10, 30, 70);
+    return c.toDataURL('image/png').split(',')[1];
+  }));
+  const fotos = { 'a.png': Buffer.from(vermelha, 'base64'), 'b.png': Buffer.from(azul, 'base64') };
+  await pagina.route('https://fotos.teste/**', (rota) => rota.fulfill({
+    body: fotos[new URL(rota.request().url()).pathname.slice(1)],
+    contentType: 'image/png',
+    headers: { 'Access-Control-Allow-Origin': '*' },
+  }));
+  let buscas = 0;
+  await pagina.route('https://caixa-kal3.vercel.app/api/product-images**', (rota) => {
+    if (rota.request().method() === 'OPTIONS') {
+      return rota.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type' } });
+    }
+    // As fotos de sites sem CORS passam pelo proxy da própria API.
+    const proxy = new URL(rota.request().url()).searchParams.get('proxyUrl');
+    if (proxy) {
+      return rota.fulfill({
+        body: fotos[new URL(proxy).pathname.slice(1)],
+        contentType: 'image/png',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      });
+    }
+    buscas += 1;
+    return rota.fulfill({
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify({ ok: true, images: [{ url: 'https://fotos.teste/a.png' }, { url: 'https://fotos.teste/b.png' }] }),
+    });
+  });
+
+  await preencher(pagina, [await readFile(join(RAIZ, 'samples/apple.txt'), 'utf8')]);
+  await pagina.selectOption('#layout', 'mosaico');
+  await pagina.check('#mos-foto');
+  await pagina.click('#gerar');
+  await esperarPreparadas(pagina);
+
+  const cartoes = await pagina.$$eval('.moldura .mcard:not(.mcard--vazio)', (cs) => cs.map((c) => ({
+    chave: c.dataset.chave,
+    foto: c.querySelector('.mcard__foto img')?.getAttribute('src') ?? '',
+    alturaFoto: c.querySelector('.mcard__foto')?.offsetHeight ?? 0,
+    alturaCartao: c.offsetHeight,
+    estourou: c.scrollHeight > c.clientHeight + 1,
+  })));
+  assert.ok(cartoes.length > 5);
+  for (const c of cartoes) {
+    assert.ok(c.chave, 'cartão sem chave');
+    assert.match(c.foto, /^data:image\/jpeg;base64,/, 'a foto precisa ir embutida, senão some do PNG');
+    assert.ok(c.alturaFoto >= c.alturaCartao * 0.4, `foto espremida: ${c.alturaFoto} de ${c.alturaCartao}`);
+    assert.equal(c.estourou, false);
+  }
+  assert.match(await pagina.textContent('.fotos__conta'), /^(\d+) de \1 com foto$/);
+
+  // Tocar no primeiro cartão abre a troca daquele produto.
+  const antes = buscas;
+  const primeiro = cartoes[0];
+  await pagina.locator('.moldura .mcard[data-chave]').first().click();
+  await pagina.waitForSelector('#foto-dialogo[open] .candidata img');
+  assert.equal(await pagina.locator('.candidata').count(), 2);
+  assert.equal(await pagina.getAttribute('.candidata >> nth=0', 'aria-current'), 'true', 'a foto em uso aparece marcada');
+  await pagina.locator('.candidata').nth(1).click();
+  await pagina.waitForSelector('#foto-dialogo:not([open])', { state: 'attached' });
+  await esperarPreparadas(pagina);
+
+  const depois = await pagina.$$eval('.moldura .mcard:not(.mcard--vazio)', (cs) => cs.map((c) => ({
+    chave: c.dataset.chave,
+    foto: c.querySelector('.mcard__foto img')?.getAttribute('src') ?? '',
+  })));
+  assert.notEqual(depois[0].foto, primeiro.foto, 'a foto do cartão tocado não mudou');
+  assert.equal(depois.filter((c) => c.foto === depois[0].foto).length, 1, 'a troca vazou para outros cartões');
+  assert.equal(buscas - antes, 1, 'só a busca do diálogo: as outras fotos já estavam guardadas');
+
+  const guardado = await pagina.evaluate((chave) => JSON.parse(localStorage.getItem('gc:fotos'))[chave], primeiro.chave);
+  assert.equal(guardado.estado, 'escolhida');
+  assert.equal(guardado.url, 'https://fotos.teste/b.png');
+
+  // "Cartão sem foto" tira só a deste produto.
+  await pagina.locator('.foto-item button').first().click();
+  await pagina.click('#dlg-sem');
+  await pagina.waitForSelector('#foto-dialogo:not([open])', { state: 'attached' });
+  await pagina.waitForSelector('.foto-item[data-estado="nenhuma"]');
+  assert.deepEqual(erros, []);
+});

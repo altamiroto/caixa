@@ -3,228 +3,555 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Gerador de Catálogos</title>
+    <title>Gerador de catálogos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Mono:wght@500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap"
+    />
     <link rel="stylesheet" href="src/render/fonte.css" />
     <link rel="stylesheet" href="src/render/catalogo.css" />
     <style>
+      /*
+       * Estúdio do gerador. Duas superfícies: o painel é a ficha de produção,
+       * em papel; à direita fica a mesa de corte, onde as provas (as prévias)
+       * ficam deitadas com marcas de corte nos cantos.
+       *
+       * Toda regra aqui é presa a uma classe do estúdio. Estas folhas também
+       * vão para dentro do PNG exportado (export.js copia todas), e o
+       * catálogo usa h1, header e footer: seletor de tag solto vazaria nele.
+       * Pelo mesmo motivo as variáveis levam o prefixo --ui-.
+       */
       :root {
-        color-scheme: dark;
-        --ui-fundo: #0f1116;
-        --ui-painel: #171a21;
-        --ui-borda: #272c37;
-        --ui-tinta: #e8ecf4;
-        --ui-suave: #98a2b6;
-        --ui-acento: #3b82f6;
+        color-scheme: light;
+        --ui-papel: #eceee9;
+        --ui-papel-claro: #f8f9f6;
+        --ui-tinta: #15181a;
+        --ui-suave: #59615c;
+        --ui-fio: #cfd5ce;
+        --ui-magenta: #c2185b;
+        --ui-magenta-escuro: #9c1148;
+        --ui-mesa: #1e3a32;
+        --ui-mesa-tinta: #e3efe8;
+        --ui-mesa-suave: #9fb8ab;
+        --ui-atencao: #b45309;
+        --ui-erro: #b91c1c;
+        --ui-texto: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        --ui-titulo: 'Bricolage Grotesque', 'Instrument Sans', system-ui, sans-serif;
+        --ui-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', monospace;
       }
-      * {
+      .app,
+      .app * {
         box-sizing: border-box;
       }
-      body {
+      body.app {
         margin: 0;
         display: grid;
-        grid-template-columns: minmax(340px, 400px) 1fr;
+        grid-template-columns: minmax(340px, 410px) 1fr;
         height: 100vh;
-        background: var(--ui-fundo);
+        background: var(--ui-mesa);
         color: var(--ui-tinta);
-        font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+        font: 15px/1.45 var(--ui-texto);
       }
-      @media (max-width: 860px) {
-        body {
-          grid-template-columns: 1fr;
-          height: auto;
-        }
+      [hidden] {
+        display: none !important;
       }
 
+      /* ------------------------------------------------------------ painel */
       .painel {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow-y: auto;
+        background: var(--ui-papel);
+        border-right: 1px solid #10211c;
+        scroll-padding-top: 108px;
+      }
+      .painel__topo {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        padding: 18px 20px 0;
+        background: var(--ui-papel);
+        border-bottom: 1px solid var(--ui-fio);
+      }
+      .marca-app {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .marca-app svg {
+        flex: none;
+        width: 30px;
+        height: 30px;
+        color: var(--ui-magenta);
+      }
+      .marca-app__titulo {
+        margin: 0;
+        font: 800 21px/1.05 var(--ui-titulo);
+        letter-spacing: -0.4px;
+      }
+      .marca-app__sub {
+        margin: 2px 0 0;
+        font: 500 11.5px/1.3 var(--ui-mono);
+        color: var(--ui-suave);
+      }
+      .indice {
+        display: flex;
+        gap: 2px;
+        margin: 14px -6px 0;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .indice a {
+        flex: none;
+        padding: 7px 8px 9px;
+        border-bottom: 2px solid transparent;
+        color: var(--ui-suave);
+        font: 600 13px/1 var(--ui-texto);
+        text-decoration: none;
+      }
+      .indice a:hover {
+        color: var(--ui-tinta);
+      }
+      .indice a.ativo {
+        color: var(--ui-tinta);
+        border-bottom-color: var(--ui-magenta);
+      }
+
+      .bloco {
         display: flex;
         flex-direction: column;
         gap: 14px;
         padding: 20px;
-        overflow-y: auto;
-        border-right: 1px solid var(--ui-borda);
-        background: var(--ui-painel);
+        border-bottom: 1px solid var(--ui-fio);
       }
-      .painel h1 {
-        margin: 0;
-        font-size: 19px;
-        letter-spacing: -0.2px;
+      .bloco__cabeca {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
       }
-      .painel p.ajuda {
+      .bloco__titulo {
         margin: 0;
-        font-size: 13px;
+        font: 800 15px/1.2 var(--ui-titulo);
+        letter-spacing: -0.1px;
+      }
+      .nota {
+        margin: 0;
+        font-size: 12.5px;
+        line-height: 1.45;
         color: var(--ui-suave);
       }
-      label {
-        display: block;
-        margin-bottom: 5px;
-        font-size: 12px;
-        font-weight: 700;
-        letter-spacing: 0.6px;
-        text-transform: uppercase;
+      .campo {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        min-width: 0;
+      }
+      .campo > label,
+      .rotulo {
+        font: 600 12.5px/1.2 var(--ui-texto);
         color: var(--ui-suave);
-      }
-      textarea,
-      input,
-      select {
-        width: 100%;
-        padding: 9px 11px;
-        border: 1px solid var(--ui-borda);
-        border-radius: 8px;
-        background: #0d0f14;
-        color: var(--ui-tinta);
-        font: inherit;
-      }
-      textarea {
-        min-height: 220px;
-        resize: vertical;
-        font: 13px/1.45 ui-monospace, monospace;
-      }
-      textarea:focus,
-      input:focus,
-      select:focus {
-        outline: 2px solid var(--ui-acento);
-        outline-offset: 1px;
       }
       .dupla {
         display: grid;
         grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .tripla {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+      .painel :where(input:not([type='checkbox']):not([type='file']), select, textarea) {
+        width: 100%;
+        min-height: 38px;
+        padding: 8px 10px;
+        border: 1px solid var(--ui-fio);
+        border-radius: 7px;
+        background: var(--ui-papel-claro);
+        color: var(--ui-tinta);
+        font: 500 14px/1.3 var(--ui-texto);
+      }
+      .painel select {
+        padding-right: 28px;
+        appearance: none;
+        background-image: linear-gradient(45deg, transparent 50%, var(--ui-suave) 50%),
+          linear-gradient(135deg, var(--ui-suave) 50%, transparent 50%);
+        background-position: right 14px center, right 9px center;
+        background-size: 5px 5px;
+        background-repeat: no-repeat;
+      }
+      .painel select:disabled {
+        opacity: 0.5;
+      }
+      .painel input[type='file'] {
+        font: 500 13px var(--ui-texto);
+        color: var(--ui-suave);
+      }
+      .painel input[type='number'] {
+        font-family: var(--ui-mono);
+      }
+      .painel :is(input, select, textarea, button, a, summary):focus-visible,
+      .mesa :is(button, a, summary, input):focus-visible,
+      .dlg :is(button, input, label):focus-visible {
+        outline: 2px solid var(--ui-magenta);
+        outline-offset: 2px;
+      }
+      .painel ::placeholder {
+        color: #98a09a;
+      }
+
+      /* Interruptor: checkbox de verdade, desenhado como chave. */
+      .chave {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font: 500 14px/1.3 var(--ui-texto);
+        color: var(--ui-tinta);
+        cursor: pointer;
+      }
+      .chave input {
+        flex: none;
+        position: relative;
+        width: 34px;
+        height: 20px;
+        margin: 0;
+        border-radius: 999px;
+        background: #c3cac3;
+        appearance: none;
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+      .chave input::after {
+        content: '';
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+        transition: transform 0.15s ease;
+      }
+      .chave input:checked {
+        background: var(--ui-magenta);
+      }
+      .chave input:checked::after {
+        transform: translateX(14px);
+      }
+      .chave input:disabled,
+      .chave input:disabled + span {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .chaves {
+        display: flex;
+        flex-direction: column;
         gap: 10px;
       }
-      .lista {
-        position: relative;
-        margin-bottom: 10px;
+
+      .painel button,
+      .mesa button,
+      .dlg button,
+      .botao-arquivo {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 38px;
+        padding: 8px 14px;
+        border: 1px solid var(--ui-tinta);
+        border-radius: 7px;
+        background: var(--ui-tinta);
+        color: #fff;
+        font: 600 14px/1.1 var(--ui-texto);
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
       }
-      .lista textarea {
-        min-height: 150px;
-        padding-right: 40px;
+      .painel button.secundario,
+      .mesa button.secundario,
+      .dlg button.secundario,
+      .botao-arquivo {
+        border-color: var(--ui-fio);
+        background: var(--ui-papel-claro);
+        color: var(--ui-tinta);
+      }
+      .painel button.secundario:hover,
+      .dlg button.secundario:hover,
+      .botao-arquivo:hover {
+        border-color: var(--ui-tinta);
+      }
+      .painel button.perigo:hover,
+      .dlg button.perigo:hover {
+        border-color: var(--ui-erro);
+        color: var(--ui-erro);
+      }
+      .painel button:disabled,
+      .mesa button:disabled,
+      .dlg button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .botao-linha {
+        align-self: flex-start;
+      }
+
+      /* As caixas de lista */
+      .lista {
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--ui-fio);
+        border-radius: 9px;
+        background: var(--ui-papel-claro);
+        overflow: hidden;
+      }
+      .lista + .lista {
+        margin-top: 10px;
       }
       .lista__cabeca {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        margin-bottom: 4px;
-        font-size: 12px;
+        gap: 8px;
+        padding: 6px 6px 6px 12px;
+        border-bottom: 1px dashed var(--ui-fio);
+      }
+      .lista__numero {
+        font: 600 12px/1 var(--ui-mono);
+        color: var(--ui-suave);
+        white-space: nowrap;
+      }
+      .painel .lista__perfil {
+        flex: 0 1 62%;
+        width: auto;
+        min-width: 0;
+        min-height: 30px;
+        margin-left: auto;
+        padding: 4px 26px 4px 8px;
+        font-size: 12.5px;
+        background-color: transparent;
+      }
+      .painel .lista__remover {
+        min-height: 30px;
+        width: 30px;
+        padding: 0;
+        border-color: transparent;
+        background: transparent;
+        color: var(--ui-suave);
+        font-size: 18px;
+      }
+      .painel .lista__remover:hover {
+        color: var(--ui-erro);
+      }
+      /* Com uma lista só, remover deixaria a tela sem entrada nenhuma. */
+      .listas--unica .lista__remover {
+        display: none !important;
+      }
+      .painel .lista textarea {
+        min-height: 170px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        resize: vertical;
+        font: 13px/1.5 var(--ui-mono);
+      }
+      .painel .lista textarea:focus-visible {
+        outline-offset: -2px;
+      }
+      .mini-seletor {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font: 600 12.5px var(--ui-texto);
         color: var(--ui-suave);
       }
-      .lista__perfil {
+      .painel .mini-seletor select {
         width: auto;
-        flex: 0 1 60%;
-        min-width: 0;
-        margin-left: auto;
-        margin-right: 6px;
-        padding: 3px 6px;
-        font-size: 12px;
+        min-height: 30px;
+        padding: 4px 26px 4px 8px;
+        font-size: 12.5px;
       }
-      .perfis {
-        padding: 12px;
-        border: 1px solid var(--ui-borda);
-        border-radius: 10px;
-        background: rgba(255, 255, 255, 0.02);
-      }
-      .perfis input {
-        margin-top: 8px;
+
+      /* Perfis */
+      .perfis__linha {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
       }
       .perfis__acoes {
         display: flex;
         flex-wrap: wrap;
-        gap: 6px;
-        margin-top: 8px;
+        gap: 8px;
       }
-      .perfis__acoes button {
-        padding: 7px 12px;
+      .painel .perfis__acoes button {
+        min-height: 32px;
+        padding: 6px 11px;
         font-size: 13px;
+      }
+      .perfis__estado {
+        padding-left: 10px;
+        border-left: 2px solid var(--ui-fio);
       }
       .painel .perfis__estado[data-sujo='sim'] {
-        color: #fbbf24;
+        border-left-color: var(--ui-atencao);
+        color: var(--ui-atencao);
       }
-      .lista__remover {
-        padding: 2px 9px;
-        border-color: transparent;
-        background: transparent;
+
+      /* Tema com amostra das cores */
+      .tema-linha {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        align-items: center;
+      }
+      .amostra {
+        display: flex;
+        align-items: flex-end;
+        gap: 3px;
+        width: 54px;
+        height: 38px;
+        padding: 5px;
+        border-radius: 7px;
+        border: 1px solid var(--ui-fio);
+      }
+      .amostra i {
+        flex: 1;
+        height: 12px;
+        border-radius: 3px;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25) inset;
+      }
+      .amostra[data-sorteio='sim'] {
+        align-items: center;
+        justify-content: center;
+        border-style: dashed;
+        background: transparent !important;
+        font: 600 16px var(--ui-mono);
         color: var(--ui-suave);
-        font-size: 16px;
-        line-height: 1;
       }
-      .lista__remover:hover {
-        color: #f87171;
+      .amostra[data-sorteio='sim']::before {
+        content: '?';
       }
-      /* Com uma lista só, remover deixaria a tela sem entrada nenhuma. */
-      .listas--unica .lista__remover {
+      .amostra[data-sorteio='sim'] i {
         display: none;
       }
-      .palco__barra {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        flex-wrap: wrap;
-        width: 100%;
-        margin-bottom: -6px;
-      }
-      .palco__dica { font-size: 12px; color: var(--ui-suave); }
-      .marcadores {
+
+      /* Mosaico */
+      .mosaico-opcoes {
         display: flex;
         flex-direction: column;
-        gap: 6px;
-      }
-      .marcadores label {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin: 0;
-        font-size: 13px;
-        font-weight: 500;
-        letter-spacing: 0;
-        text-transform: none;
-        color: var(--ui-tinta);
-      }
-      .marcadores input {
-        width: auto;
-        accent-color: var(--ui-acento);
-      }
-      .tripla {
-        display: grid;
-        grid-template-columns: 1fr 1fr 1fr;
-        gap: 8px;
-      }
-      button {
-        padding: 10px 14px;
-        border: 1px solid var(--ui-borda);
-        border-radius: 8px;
-        background: var(--ui-acento);
-        color: #fff;
-        font: inherit;
-        font-weight: 700;
-        cursor: pointer;
-      }
-      [hidden] {
-        display: none !important;
+        gap: 14px;
+        padding: 14px;
+        border: 1px solid var(--ui-fio);
+        border-radius: 9px;
+        background: var(--ui-papel-claro);
       }
       .atalhos {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
-        margin-top: 8px;
       }
-      .atalhos button {
+      .painel .atalhos button {
+        min-height: 30px;
         padding: 5px 10px;
-        font-size: 13px;
+        border-color: var(--ui-fio);
+        background: transparent;
+        color: var(--ui-tinta);
+        font: 600 12.5px/1 var(--ui-mono);
       }
-      .atalhos button[aria-pressed='true'] {
-        outline: 2px solid var(--ui-acento);
+      .painel .atalhos button[aria-pressed='true'] {
+        border-color: var(--ui-magenta);
+        background: var(--ui-magenta);
+        color: #fff;
       }
+      .mos-conta {
+        font-family: var(--ui-mono);
+        font-size: 12px;
+      }
+      .opcao-foto {
+        padding: 12px;
+        border-radius: 8px;
+        background: #fbe9f0;
+        border: 1px solid #f1c4d6;
+      }
+      .opcao-foto .nota {
+        margin-top: 6px;
+        color: #7a3150;
+      }
+
       .salvamento {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: 12px;
+      }
+
+      /* Ação de gerar: sempre à mão, no pé do painel */
+      .painel__acao {
+        position: sticky;
+        bottom: 0;
+        z-index: 3;
+        margin-top: auto;
+        padding: 14px 20px 16px;
+        background: linear-gradient(to bottom, rgba(236, 238, 233, 0.6), var(--ui-papel) 30%);
+        border-top: 1px solid var(--ui-fio);
+        backdrop-filter: blur(6px);
+      }
+      .painel #gerar {
+        width: 100%;
+        min-height: 48px;
+        border-color: var(--ui-magenta);
+        background: var(--ui-magenta);
+        font: 700 16px/1 var(--ui-texto);
+        letter-spacing: 0.1px;
+      }
+      .painel #gerar:hover {
+        background: var(--ui-magenta-escuro);
+      }
+      .painel #gerar kbd {
+        padding: 3px 6px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.18);
+        font: 500 11px var(--ui-mono);
+      }
+      /* Atalho de teclado não serve no celular. */
+      @media (hover: none) {
+        .painel #gerar kbd {
+          display: none;
+        }
+      }
+
+      /* -------------------------------------------------------------- mesa */
+      .mesa {
+        position: relative;
+        min-height: 0;
+        overflow: auto;
+        color: var(--ui-mesa-tinta);
+        background-color: var(--ui-mesa);
+        background-image:
+          linear-gradient(rgba(220, 240, 230, 0.05) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(220, 240, 230, 0.05) 1px, transparent 1px),
+          linear-gradient(rgba(220, 240, 230, 0.1) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(220, 240, 230, 0.1) 1px, transparent 1px);
+        background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+        background-attachment: local;
+      }
+      .mesa__topo {
+        display: flex;
+        align-items: center;
+        gap: 14px;
         flex-wrap: wrap;
+        padding: 18px 28px 0;
       }
-      button.secundario {
-        background: #232838;
+      .mesa .resumo {
+        margin: 0;
+        font: 500 12.5px/1.5 var(--ui-mono);
+        color: var(--ui-mesa-suave);
       }
-      button:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
+      .mesa .resumo:empty {
+        display: none;
       }
 
       .avisos {
@@ -232,47 +559,163 @@
         flex-direction: column;
         gap: 6px;
         margin: 0;
-        padding: 0;
+        padding: 14px 28px 0;
         list-style: none;
-        font-size: 13px;
+      }
+      .avisos:empty {
+        display: none;
       }
       .avisos li {
-        padding: 7px 10px;
-        border-left: 3px solid;
+        max-width: 760px;
+        padding: 8px 12px;
+        border-left: 3px solid var(--ui-mesa-suave);
         border-radius: 0 6px 6px 0;
-        background: #0d0f14;
+        background: var(--ui-papel-claro);
+        color: var(--ui-tinta);
+        font-size: 13px;
       }
       .avisos li[data-nivel='erro'] {
-        border-color: #ef4444;
+        border-color: var(--ui-erro);
       }
       .avisos li[data-nivel='atencao'] {
-        border-color: #f59e0b;
-      }
-      .avisos li[data-nivel='info'] {
-        border-color: #475569;
-        color: var(--ui-suave);
-      }
-      .resumo {
-        font-size: 13px;
-        color: var(--ui-suave);
+        border-color: var(--ui-atencao);
       }
 
-      /* --------------------------------------------------------- pré-visualização */
+      /* A bandeja de fotos */
+      .fotos {
+        margin: 16px 28px 0;
+        border-radius: 10px;
+        background: var(--ui-papel);
+        color: var(--ui-tinta);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+      }
+      .fotos summary {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        padding: 13px 16px;
+        cursor: pointer;
+        list-style: none;
+      }
+      .fotos summary::-webkit-details-marker {
+        display: none;
+      }
+      .fotos summary::before {
+        content: '▸';
+        color: var(--ui-suave);
+        transition: transform 0.15s ease;
+      }
+      .fotos details[open] summary::before {
+        transform: rotate(90deg);
+      }
+      .fotos__titulo {
+        font: 800 15px var(--ui-titulo);
+      }
+      .fotos__conta {
+        font: 600 12px var(--ui-mono);
+        color: var(--ui-suave);
+      }
+      .fotos__dica {
+        margin-left: auto;
+        font-size: 12.5px;
+        color: var(--ui-suave);
+      }
+      .fotos__lista {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+        gap: 8px;
+        max-height: 330px;
+        margin: 0;
+        padding: 0 16px 16px;
+        overflow-y: auto;
+        list-style: none;
+      }
+      .foto-item {
+        display: grid;
+        grid-template-columns: 48px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 6px 6px 6px;
+        border: 1px solid var(--ui-fio);
+        border-radius: 8px;
+        background: var(--ui-papel-claro);
+      }
+      .foto-item[data-estado='naoachou'],
+      .foto-item[data-estado='falhou'] {
+        border-color: #e8b98a;
+        background: #fff6ec;
+      }
+      .foto-item__placa {
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        overflow: hidden;
+        border-radius: 6px;
+        background: #fff;
+        border: 1px solid var(--ui-fio);
+        color: #a3aaa4;
+        font: 600 18px var(--ui-mono);
+      }
+      .foto-item__placa img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      .foto-item__texto {
+        min-width: 0;
+      }
+      .foto-item__nome {
+        display: -webkit-box;
+        overflow: hidden;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        font: 600 13px/1.25 var(--ui-texto);
+      }
+      .foto-item__estado {
+        display: block;
+        margin-top: 2px;
+        font: 500 11px/1.2 var(--ui-mono);
+        color: var(--ui-suave);
+      }
+      .foto-item[data-estado='naoachou'] .foto-item__estado,
+      .foto-item[data-estado='falhou'] .foto-item__estado {
+        color: var(--ui-atencao);
+      }
+      .mesa .foto-item button {
+        min-height: 32px;
+        padding: 5px 10px;
+        font-size: 12.5px;
+      }
+
+      /* As provas */
       .palco {
-        padding: 24px;
-        overflow: auto;
         display: flex;
         flex-wrap: wrap;
         align-items: flex-start;
-        gap: 24px;
-        background: #08090c;
+        gap: 28px;
+        padding: 26px 28px 40px;
       }
-      /* A prévia tem 360px fixos; no celular a folga lateral é o que decide
-         se ela cabe na tela ou obriga a rolar de lado. */
-      @media (max-width: 860px) {
-        .palco {
-          padding: 16px 12px;
-        }
+      .palco__barra {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+        width: 100%;
+        margin-bottom: -6px;
+      }
+      .mesa #baixar-todas {
+        border-color: var(--ui-papel-claro);
+        background: var(--ui-papel-claro);
+        color: var(--ui-tinta);
+      }
+      .mesa #baixar-todas:not(:disabled):hover {
+        background: #fff;
+      }
+      .palco__dica {
+        font-size: 12.5px;
+        color: var(--ui-mesa-suave);
       }
       /*
        * Não pode se chamar `.cartao`: esse nome é do cartão de produto em
@@ -281,293 +724,658 @@
        * seguinte.
        */
       .previa {
+        position: relative;
         display: flex;
         flex-direction: column;
         gap: 8px;
+      }
+      /* Marcas de corte nos quatro cantos da prova — fora da caixa, sem ocupar espaço. */
+      .previa::before {
+        content: '';
+        position: absolute;
+        top: -11px;
+        left: -11px;
+        width: 382px;
+        height: 662px;
+        pointer-events: none;
+        --m: rgba(227, 239, 232, 0.55);
+        background:
+          linear-gradient(var(--m), var(--m)) 0 10px / 8px 1px no-repeat,
+          linear-gradient(var(--m), var(--m)) 10px 0 / 1px 8px no-repeat,
+          linear-gradient(var(--m), var(--m)) 100% 10px / 8px 1px no-repeat,
+          linear-gradient(var(--m), var(--m)) calc(100% - 10px) 0 / 1px 8px no-repeat,
+          linear-gradient(var(--m), var(--m)) 0 calc(100% - 10px) / 8px 1px no-repeat,
+          linear-gradient(var(--m), var(--m)) 10px 100% / 1px 8px no-repeat,
+          linear-gradient(var(--m), var(--m)) 100% calc(100% - 10px) / 8px 1px no-repeat,
+          linear-gradient(var(--m), var(--m)) calc(100% - 10px) 100% / 1px 8px no-repeat;
       }
       /* A página é sempre 1080x1920; encolhemos só para caber na tela. */
       .moldura {
         width: 360px;
         height: 640px;
         overflow: hidden;
-        border-radius: 10px;
-        box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+        border-radius: 3px;
+        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 40px rgba(4, 14, 10, 0.55);
       }
       .moldura .pagina {
         transform: scale(0.3333);
         transform-origin: top left;
+      }
+      /* Cartão com foto na prévia: tocar abre a troca. Medidas em px da página (×1/3 na tela). */
+      .moldura .mcard[data-chave] {
+        position: relative;
+        cursor: pointer;
+      }
+      .moldura .mcard[data-chave]:hover {
+        outline: 7px solid var(--ui-magenta);
+        outline-offset: 5px;
+      }
+      .moldura .mcard[data-chave]:hover::after {
+        content: 'Alterar foto';
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        z-index: 2;
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: var(--ui-magenta);
+        color: #fff;
+        font: 700 30px/1 var(--ui-texto);
       }
       .previa__acoes {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        font-size: 13px;
-        color: var(--ui-suave);
+        width: 360px;
+        font: 500 12px/1.3 var(--ui-mono);
+        color: var(--ui-mesa-suave);
       }
-      .previa__acoes button {
-        padding: 6px 10px;
+      .previa__acoes > span {
+        margin-right: auto;
+      }
+      .mesa .previa__acoes button {
+        min-height: 32px;
+        padding: 6px 12px;
+        border-color: var(--ui-papel-claro);
+        background: var(--ui-papel-claro);
+        color: var(--ui-tinta);
         font-size: 13px;
       }
-      .previa__acoes > span { margin-right: auto; }
       .previa__abrir {
         padding: 6px 4px;
+        font: 600 13px var(--ui-texto);
+        color: var(--ui-mesa-tinta);
+        text-underline-offset: 3px;
+      }
+
+      .vazio {
+        margin: 9vh auto 0;
+        max-width: 380px;
+        padding: 26px 26px 22px;
+        border-radius: 10px;
+        background: var(--ui-papel);
+        color: var(--ui-tinta);
+        box-shadow: 0 18px 40px rgba(4, 14, 10, 0.45);
+        text-align: left;
+      }
+      .vazio__titulo {
+        margin: 0 0 6px;
+        font: 800 20px/1.15 var(--ui-titulo);
+      }
+      .vazio p {
+        margin: 0;
+      }
+      .vazio__texto {
+        color: var(--ui-suave);
+        font-size: 14px;
+      }
+      .vazio__exemplos {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 16px;
+      }
+      .mesa .vazio__exemplos button {
+        min-height: 32px;
+        padding: 6px 11px;
+        border-color: var(--ui-fio);
+        background: var(--ui-papel-claro);
+        color: var(--ui-tinta);
+        font-size: 13px;
+      }
+      .mesa .vazio__exemplos button:hover {
+        border-color: var(--ui-tinta);
+      }
+      .vazio--carregando {
+        font: 500 13px/1.5 var(--ui-mono);
+        color: var(--ui-suave);
+      }
+      .vazio--carregando::before {
+        content: '';
+        display: block;
+        width: 100%;
+        height: 3px;
+        margin-bottom: 12px;
+        border-radius: 3px;
+        background: linear-gradient(90deg, var(--ui-magenta) var(--progresso, 0%), var(--ui-fio) 0);
+        transition: background 0.2s;
+      }
+
+      /* ------------------------------------------- troca de foto (diálogo) */
+      .dlg {
+        width: min(760px, calc(100vw - 24px));
+        max-height: min(88vh, 860px);
+        padding: 0;
+        border: 0;
+        border-radius: 12px;
+        background: var(--ui-papel);
+        color: var(--ui-tinta);
+        font: 15px/1.45 var(--ui-texto);
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+      }
+      .dlg[open] {
+        display: flex;
+        flex-direction: column;
+      }
+      .dlg::backdrop {
+        background: rgba(10, 22, 18, 0.62);
+      }
+      .dlg__cabeca {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        margin: 0;
+        padding: 18px 18px 14px 20px;
+        border-bottom: 1px solid var(--ui-fio);
+      }
+      .dlg__atual {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 64px;
+        height: 64px;
+        overflow: hidden;
+        border-radius: 8px;
+        border: 1px solid var(--ui-fio);
+        background: #fff;
+        color: #a3aaa4;
+        font: 600 20px var(--ui-mono);
+      }
+      .dlg__atual img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      .dlg__sobre {
+        margin: 0;
+        font: 600 11.5px var(--ui-mono);
+        color: var(--ui-suave);
+      }
+      .dlg__titulo {
+        margin: 2px 0 0;
+        font: 800 19px/1.15 var(--ui-titulo);
+      }
+      .dlg__cor {
+        margin: 4px 0 0;
         font-size: 13px;
         color: var(--ui-suave);
       }
-      .previa__abrir:hover { color: var(--ui-tinta); }
-      .vazio {
-        margin: auto;
-        max-width: 340px;
-        text-align: center;
+      .dlg .dlg__fechar {
+        margin-left: auto;
+        width: 36px;
+        min-height: 36px;
+        padding: 0;
+        border-color: transparent;
+        background: transparent;
         color: var(--ui-suave);
+        font-size: 18px;
+      }
+      .dlg .dlg__fechar:hover {
+        color: var(--ui-tinta);
+      }
+      .dlg__corpo {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-height: 0;
+        padding: 14px 20px;
+        overflow-y: auto;
+      }
+      .dlg__busca {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        margin: 0;
+      }
+      .dlg input:not([type='file']) {
+        width: 100%;
+        min-height: 38px;
+        padding: 8px 10px;
+        border: 1px solid var(--ui-fio);
+        border-radius: 7px;
+        background: var(--ui-papel-claro);
+        color: var(--ui-tinta);
+        font: 500 14px var(--ui-texto);
+      }
+      .dlg__estado {
+        margin: 0;
+        min-height: 18px;
+        font: 500 12.5px/1.4 var(--ui-mono);
+        color: var(--ui-suave);
+      }
+      .dlg__estado[data-tipo='erro'] {
+        color: var(--ui-erro);
+      }
+      .dlg__grade {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+        gap: 8px;
+      }
+      .dlg .candidata {
+        position: relative;
+        display: block;
+        aspect-ratio: 1;
+        min-height: 0;
+        padding: 6px;
+        border: 2px solid transparent;
+        border-radius: 8px;
+        background: #fff;
+        box-shadow: 0 0 0 1px var(--ui-fio);
+      }
+      .dlg .candidata:hover {
+        border-color: var(--ui-tinta);
+      }
+      .dlg .candidata[aria-current='true'] {
+        border-color: var(--ui-magenta);
+      }
+      .dlg .candidata[aria-current='true']::after {
+        content: 'Em uso';
+        position: absolute;
+        left: 6px;
+        bottom: 6px;
+        padding: 3px 7px;
+        border-radius: 999px;
+        background: var(--ui-magenta);
+        color: #fff;
+        font: 600 10.5px/1 var(--ui-mono);
+      }
+      .dlg .candidata[data-ocupada='sim'] {
+        opacity: 0.45;
+        pointer-events: none;
+      }
+      .dlg .candidata img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      .dlg .candidata[data-quebrada='sim'] {
+        display: none;
+      }
+      .dlg__mais {
+        align-self: center;
+      }
+      .dlg__outras {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 8px;
+        align-items: center;
+        padding-top: 12px;
+        border-top: 1px dashed var(--ui-fio);
+      }
+      .dlg__link {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        margin: 0;
+      }
+      .botao-arquivo {
+        position: relative;
+      }
+      .botao-arquivo input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+      }
+      .dlg__pe {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 12px 20px 16px;
+        border-top: 1px solid var(--ui-fio);
+      }
+
+      /* ------------------------------------------------------------ celular */
+      @media (max-width: 860px) {
+        body.app {
+          grid-template-columns: 1fr;
+          height: auto;
+        }
+        .painel {
+          overflow: visible;
+          border-right: 0;
+        }
+        .painel__topo {
+          position: static;
+        }
+        .mesa {
+          min-height: 70vh;
+          overflow: visible;
+        }
+        .mesa__topo,
+        .avisos {
+          padding-left: 14px;
+          padding-right: 14px;
+        }
+        .fotos {
+          margin-left: 12px;
+          margin-right: 12px;
+        }
+        .fotos__dica {
+          margin-left: 0;
+          width: 100%;
+        }
+        /* A prévia tem 360px fixos; a folga lateral decide se ela cabe na tela. */
+        .palco {
+          justify-content: center;
+          padding: 22px 12px 40px;
+        }
+        .dlg__outras {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .app *,
+        .app *::before,
+        .app *::after {
+          transition: none !important;
+        }
       }
     </style>
   </head>
-  <body>
-    <section class="painel">
-      <div>
-        <h1>Gerador de Catálogos</h1>
-        <p class="ajuda">
-          Cole a lista como você manda no WhatsApp. Várias mensagens de uma vez viram
-          catálogos separados.
-        </p>
+  <body class="app">
+    <aside class="painel" id="painel">
+      <div class="painel__topo">
+        <div class="marca-app">
+          <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="16" cy="16" r="8" />
+            <path d="M16 2v28M2 16h28" />
+            <path d="M16 8a8 8 0 0 1 8 8h-8z" fill="currentColor" stroke="none" />
+          </svg>
+          <div>
+            <h1 class="marca-app__titulo">Gerador de catálogos</h1>
+            <p class="marca-app__sub">lista do WhatsApp → story 9:16 em 4K</p>
+          </div>
+        </div>
+        <nav class="indice" aria-label="Seções do painel">
+          <a href="#sec-listas" class="ativo">Listas</a>
+          <a href="#sec-perfil">Perfil</a>
+          <a href="#sec-visual">Visual</a>
+          <a href="#sec-textos">Textos</a>
+          <a href="#sec-ajustes">Ajustes</a>
+        </nav>
       </div>
 
-      <div>
-        <label>Listas de produtos</label>
+      <section class="bloco" id="sec-listas" aria-labelledby="t-listas">
+        <div class="bloco__cabeca">
+          <h2 class="bloco__titulo" id="t-listas">Listas</h2>
+          <label class="mini-seletor">
+            Exemplo
+            <select id="exemplo">
+              <option value="">—</option>
+              <option value="smartphones.txt">Smartphones</option>
+              <option value="apple.txt">Apple</option>
+              <option value="tvs.txt">Smart TVs</option>
+              <option value="acessorios.txt">Acessórios</option>
+            </select>
+          </label>
+        </div>
         <div id="listas"></div>
-        <button type="button" class="secundario" id="adicionar">+ Adicionar outra lista</button>
-        <p class="ajuda">
-          Uma caixa por lista. Cada uma vira uma imagem, e todas saem de uma vez.
-          Dentro de uma caixa, mensagens coladas também viram catálogos separados.
-        </p>
-      </div>
+        <button type="button" class="secundario botao-linha" id="adicionar">+ Outra lista</button>
+        <p class="nota">Cada caixa vira uma imagem. Mensagens coladas juntas numa caixa também saem separadas.</p>
+      </section>
 
-      <div class="perfis">
-        <label for="perfil-edicao">Perfis de configuração</label>
-        <select id="perfil-edicao">
-          <option value="">— sem perfil (configuração do painel) —</option>
-        </select>
-        <input id="perfil-nome" placeholder="Nome do perfil — ex.: Atacado, Varejo" autocomplete="off" />
-        <div class="perfis__acoes">
+      <section class="bloco perfis" id="sec-perfil" aria-labelledby="t-perfil">
+        <div class="bloco__cabeca">
+          <h2 class="bloco__titulo" id="t-perfil">Perfil</h2>
+        </div>
+        <div class="campo">
+          <label for="perfil-edicao">Editando</label>
+          <select id="perfil-edicao">
+            <option value="">— sem perfil (configuração do painel) —</option>
+          </select>
+        </div>
+        <div class="perfis__linha">
+          <input id="perfil-nome" placeholder="Nome — ex.: Atacado, Varejo" autocomplete="off" aria-label="Nome do perfil" />
           <button type="button" id="perfil-salvar">Salvar</button>
+        </div>
+        <div class="perfis__acoes">
           <button type="button" class="secundario" id="perfil-novo">Salvar como novo</button>
-          <button type="button" class="secundario" id="perfil-apagar">Apagar</button>
+          <button type="button" class="secundario perigo" id="perfil-apagar">Apagar</button>
         </div>
-        <p class="ajuda perfis__estado" id="perfil-estado"></p>
-        <p class="ajuda">
-          Escolha um perfil para editar: as opções abaixo passam a ser as dele, e
-          "Salvar" grava. Cada lista escolhe o seu perfil no topo da caixa — e
-          continua com ele nas próximas vezes.
-        </p>
-      </div>
+        <p class="nota perfis__estado" id="perfil-estado"></p>
+      </section>
 
-      <div class="dupla">
-        <div>
+      <section class="bloco" id="sec-visual" aria-labelledby="t-visual">
+        <h2 class="bloco__titulo" id="t-visual">Visual</h2>
+        <div class="campo">
+          <label for="tom">Tons</label>
+          <select id="tom">
+            <option value="qualquer">Claros e escuros</option>
+            <option value="claro">Só tons claros</option>
+            <option value="escuro">Só tons escuros</option>
+          </select>
+        </div>
+        <div class="campo">
           <label for="tema">Tema</label>
-          <select id="tema"></select>
+          <div class="tema-linha">
+            <select id="tema"></select>
+            <span class="amostra" id="tema-amostra" aria-hidden="true"><i></i><i></i><i></i></span>
+          </div>
         </div>
-        <div>
-          <label for="exemplo">Carregar exemplo</label>
-          <select id="exemplo">
-            <option value="">—</option>
-            <option value="smartphones.txt">Smartphones</option>
-            <option value="apple.txt">Apple</option>
-            <option value="tvs.txt">Smart TVs</option>
-            <option value="acessorios.txt">Acessórios</option>
+        <div class="chaves">
+          <label class="chave"><input type="checkbox" id="tema-aleatorio" /> <span>Sortear um tema a cada geração</span></label>
+          <p class="nota" id="sorteio-info">Cada lista ganha uma paleta diferente, sempre longe da cor das últimas.</p>
+        </div>
+        <div class="campo">
+          <label for="layout">Layout</label>
+          <select id="layout">
+            <option value="tabela">Tabela — uma linha por produto</option>
+            <option value="duplo">Duplo — duas linhas por faixa</option>
+            <option value="grade">Grade — cartão, dois por faixa</option>
+            <option value="vitrine">Vitrine — cartão com preço em destaque</option>
+            <option value="mosaico">Mosaico — cartões em colunas × linhas</option>
           </select>
         </div>
-      </div>
 
-      <div>
-        <label for="titulo">Título</label>
-        <input id="titulo" placeholder="usa o da lista" />
-      </div>
-
-      <div class="dupla">
-        <div>
-          <label for="sobretitulo">Linha de cima</label>
-          <input id="sobretitulo" value="Lista de produtos" />
-        </div>
-        <div>
-          <label for="marca">Assinatura</label>
-          <input id="marca" placeholder="@sualoja" />
-        </div>
-      </div>
-
-      <div class="dupla">
-        <div>
-          <label for="data">Data</label>
-          <input id="data" placeholder="usa a da lista" />
-        </div>
-        <div>
-          <label for="selo">Selo de lançamento</label>
-          <input id="selo" placeholder="sai como você escreveu" />
-        </div>
-      </div>
-
-      <div class="marcadores">
-        <label><input type="checkbox" id="mostrar-data" checked /> Mostrar data</label>
-        <label><input type="checkbox" id="mostrar-subtitulo" checked /> Mostrar linha de marcas</label>
-      </div>
-
-      <div class="marcadores">
-        <label><input type="checkbox" id="tema-aleatorio" /> Tema aleatório a cada geração</label>
-        <p class="ajuda" id="sorteio-info">
-          Sorteia uma paleta inédita, sempre distante em cor das últimas usadas.
-          Ignora o tema escolhido acima.
-        </p>
-      </div>
-
-      <div>
-        <label for="tom">Tons</label>
-        <select id="tom">
-          <option value="qualquer">Claros e escuros</option>
-          <option value="claro">Só tons claros</option>
-          <option value="escuro">Só tons escuros</option>
-        </select>
-        <p class="ajuda">
-          Vale para o sorteio e para a lista de temas: com "só claros", o tema
-          aleatório nunca cai num fundo escuro.
-        </p>
-      </div>
-
-      <div>
-        <label for="layout">Layout do corpo</label>
-        <select id="layout">
-          <option value="tabela">Tabela — uma linha por produto</option>
-          <option value="duplo">Duplo — duas linhas por faixa</option>
-          <option value="grade">Grade — cartão, dois por faixa</option>
-          <option value="vitrine">Vitrine — cartão com preço em destaque</option>
-          <option value="mosaico">Mosaico — cartões em colunas × linhas</option>
-        </select>
-        <p class="ajuda">
-          Duas colunas rendem mais quando o nome é curto. Em lista de TV, com nome
-          longo, o texto quebra demais e a página cabe menos.
-        </p>
-      </div>
-
-      <div id="painel-mosaico" hidden>
-        <div class="dupla">
-          <div>
-            <label for="mos-colunas">Colunas</label>
-            <input id="mos-colunas" type="number" min="1" max="6" value="3" inputmode="numeric" />
+        <div class="mosaico-opcoes" id="painel-mosaico" hidden>
+          <div class="dupla">
+            <div class="campo">
+              <label for="mos-colunas">Colunas</label>
+              <input id="mos-colunas" type="number" min="1" max="6" value="3" inputmode="numeric" />
+            </div>
+            <div class="campo">
+              <label for="mos-linhas">Linhas</label>
+              <input id="mos-linhas" type="number" min="1" max="10" value="4" inputmode="numeric" />
+            </div>
           </div>
-          <div>
-            <label for="mos-linhas">Linhas</label>
-            <input id="mos-linhas" type="number" min="1" max="10" value="4" inputmode="numeric" />
+          <div class="atalhos" id="mos-atalhos">
+            <button type="button" data-grade="2x3">2 × 3</button>
+            <button type="button" data-grade="2x4">2 × 4</button>
+            <button type="button" data-grade="3x4">3 × 4</button>
+            <button type="button" data-grade="3x5">3 × 5</button>
+            <button type="button" data-grade="4x6">4 × 6</button>
           </div>
-        </div>
-        <div class="atalhos" id="mos-atalhos">
-          <button type="button" class="secundario" data-grade="2x3">2 × 3</button>
-          <button type="button" class="secundario" data-grade="2x4">2 × 4</button>
-          <button type="button" class="secundario" data-grade="3x4">3 × 4</button>
-          <button type="button" class="secundario" data-grade="3x5">3 × 5</button>
-          <button type="button" class="secundario" data-grade="4x6">4 × 6</button>
-        </div>
-        <p class="ajuda" id="mos-conta"></p>
-        <div class="dupla">
-          <div>
-            <label for="mos-enfase">Preço em destaque</label>
-            <select id="mos-enfase">
-              <option value="avista">Dinheiro / Pix</option>
-              <option value="cartao">Cartão</option>
+          <p class="nota mos-conta" id="mos-conta"></p>
+
+          <div class="opcao-foto">
+            <label class="chave"><input type="checkbox" id="mos-foto" /> <span>Foto do produto em cada cartão</span></label>
+            <p class="nota">Vem do banco de fotos. Para trocar, toque no cartão da prévia ou em Alterar.</p>
+          </div>
+
+          <div class="dupla">
+            <div class="campo">
+              <label for="mos-enfase">Preço grande</label>
+              <select id="mos-enfase">
+                <option value="avista">Dinheiro / Pix</option>
+                <option value="cartao">Cartão</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label for="mos-cartao">Cartão mostra</label>
+              <select id="mos-cartao">
+                <option value="total">Total</option>
+                <option value="parcelas">Parcelas</option>
+              </select>
+            </div>
+          </div>
+          <div class="campo">
+            <label for="mos-disposicao">Conteúdo do cartão</label>
+            <select id="mos-disposicao">
+              <option value="separado">Nome em cima, preço embaixo</option>
+              <option value="centro">Tudo no centro do cartão</option>
+              <option value="topo">Tudo em cima</option>
             </select>
           </div>
-          <div>
-            <label for="mos-cartao">Preço de cartão</label>
-            <select id="mos-cartao">
-              <option value="total">Total</option>
-              <option value="parcelas">Parcelas</option>
-            </select>
+          <div class="chaves">
+            <label class="chave"><input type="checkbox" id="mos-total" checked /> <span>Total embaixo da parcela</span></label>
+            <label class="chave"><input type="checkbox" id="mos-centralizar" /> <span>Centralizar linhas incompletas</span></label>
+            <label class="chave"><input type="checkbox" id="mos-contorno" /> <span>Contorno nos cartões</span></label>
           </div>
         </div>
-        <div class="marcadores">
-          <label><input type="checkbox" id="mos-total" checked /> Mostrar o total embaixo da parcela</label>
+      </section>
+
+      <section class="bloco" id="sec-textos" aria-labelledby="t-textos">
+        <h2 class="bloco__titulo" id="t-textos">Textos</h2>
+        <div class="campo">
+          <label for="titulo">Título</label>
+          <input id="titulo" placeholder="usa o da lista" />
         </div>
-        <p class="ajuda">
-          Dinheiro sempre em cima, cartão embaixo — o destaque só muda qual sai
-          grande. "Parcelas" destaca o valor da parcela de cada produto (10x de
-          <strong>94,90</strong>) e põe o total embaixo, miúdo; desmarcado,
-          fica só a parcela. Produto com um preço só mostra só ele.
-        </p>
-        <div>
-          <label for="mos-disposicao">Conteúdo do cartão</label>
-          <select id="mos-disposicao">
-            <option value="separado">Nome em cima, preço embaixo</option>
-            <option value="centro">Tudo no centro do cartão</option>
-            <option value="topo">Tudo em cima</option>
+        <div class="dupla">
+          <div class="campo">
+            <label for="sobretitulo">Linha de cima</label>
+            <input id="sobretitulo" value="Lista de produtos" />
+          </div>
+          <div class="campo">
+            <label for="marca">Assinatura</label>
+            <input id="marca" placeholder="@sualoja" />
+          </div>
+        </div>
+        <div class="dupla">
+          <div class="campo">
+            <label for="data">Data</label>
+            <input id="data" placeholder="usa a da lista" />
+          </div>
+          <div class="campo">
+            <label for="selo">Selo de lançamento</label>
+            <input id="selo" placeholder="como está na lista" />
+          </div>
+        </div>
+        <div class="chaves">
+          <label class="chave"><input type="checkbox" id="mostrar-data" checked /> <span>Mostrar a data</span></label>
+          <label class="chave"><input type="checkbox" id="mostrar-subtitulo" checked /> <span>Mostrar a linha de marcas</span></label>
+        </div>
+        <div class="campo">
+          <label for="remover">Tirar palavras do nome</label>
+          <input id="remover" placeholder="Smart TV, LANÇAMENTO" />
+          <p class="nota">Separadas por vírgula — o que se repete em toda linha e o título já diz.</p>
+        </div>
+      </section>
+
+      <section class="bloco" id="sec-ajustes" aria-labelledby="t-ajustes">
+        <h2 class="bloco__titulo" id="t-ajustes">Ajustes finos</h2>
+        <div class="campo">
+          <span class="rotulo">Alinhamento: nome · cor · preço</span>
+          <div class="tripla">
+            <select id="al-nome" aria-label="Alinhamento do nome"></select>
+            <select id="al-cor" aria-label="Alinhamento da cor"></select>
+            <select id="al-preco" aria-label="Alinhamento do preço"></select>
+          </div>
+        </div>
+        <div class="campo">
+          <label for="margens">Margem das bordas</label>
+          <select id="margens">
+            <option value="padrao">Padrão — 56 px</option>
+            <option value="stories">Stories — livra o topo e a base</option>
           </select>
+          <p class="nota">No Stories, o app cobre o topo e a base da imagem com a própria interface.</p>
         </div>
-        <div class="marcadores">
-          <label><input type="checkbox" id="mos-centralizar" /> Centralizar os cartões de linhas incompletas</label>
-          <label><input type="checkbox" id="mos-contorno" /> Contorno nos cartões</label>
+        <div class="campo">
+          <label for="fundo">Cor de fundo</label>
+          <input id="fundo" placeholder="#101820  ou  linear-gradient(...)" />
         </div>
-      </div>
-
-      <div>
-        <label for="remover">Remover palavras do nome</label>
-        <input id="remover" placeholder="Smart TV, LANÇAMENTO" />
-        <p class="ajuda">
-          Separadas por vírgula. Serve para tirar o que se repete em toda linha e o
-          título já diz.
-        </p>
-      </div>
-
-      <div>
-        <label>Alinhamento das colunas</label>
-        <div class="tripla">
-          <select id="al-nome" aria-label="Alinhamento do nome"></select>
-          <select id="al-cor" aria-label="Alinhamento da cor"></select>
-          <select id="al-preco" aria-label="Alinhamento do preço"></select>
+        <div class="campo">
+          <label for="foto">Foto de fundo da página</label>
+          <input id="foto" type="file" accept="image/*" />
         </div>
-        <p class="ajuda">
-          Nome · Cor · Preço. Com nomes curtos, alinhar o nome à direita encosta
-          ele nos preços. "Justificado" deixa retas as duas bordas do nome que
-          quebra linha — vale também nos cartões.
-        </p>
-      </div>
+        <div class="salvamento">
+          <p class="nota">As opções ficam salvas neste aparelho. O texto das listas, não.</p>
+          <button type="button" class="secundario" id="restaurar">Restaurar padrão</button>
+        </div>
+      </section>
 
-      <div>
-        <label for="margens">Margem das bordas</label>
-        <select id="margens">
-          <option value="padrao">Padrão — 56 px</option>
-          <option value="stories">Stories — reserva topo e base</option>
-        </select>
-        <p class="ajuda">
-          No Stories, a interface do app cobre o topo e a base da imagem. O preset
-          reserva essa área para o catálogo não sair cortado.
-        </p>
+      <div class="painel__acao">
+        <button type="button" id="gerar">Gerar catálogo <kbd>Ctrl ↵</kbd></button>
       </div>
+    </aside>
 
-      <div>
-        <label for="fundo">Cor de fundo (opcional)</label>
-        <input id="fundo" placeholder="#101820  ou  linear-gradient(...)" />
+    <main class="mesa" id="mesa">
+      <div class="mesa__topo">
+        <p class="resumo" id="resumo" aria-live="polite"></p>
       </div>
-
-      <div>
-        <label for="foto">Foto de fundo (opcional)</label>
-        <input id="foto" type="file" accept="image/*" />
-        <p class="ajuda">
-          Compõe o fundo da página inteira. O tema aplica um véu por cima para o
-          texto continuar legível.
-        </p>
-      </div>
-
-      <div class="salvamento">
-        <p class="ajuda">Configurações ficam salvas neste aparelho; o texto das listas, não.</p>
-        <button type="button" class="secundario" id="restaurar">Restaurar padrão</button>
-      </div>
-
-      <button id="gerar">Gerar catálogo</button>
-      <p class="resumo" id="resumo"></p>
       <ul class="avisos" id="avisos"></ul>
-    </section>
-
-    <main class="palco" id="palco">
-      <p class="vazio">Cole uma lista à esquerda e clique em <strong>Gerar catálogo</strong>.</p>
+      <section class="fotos" id="fotos" hidden></section>
+      <div class="palco" id="palco">
+        <div class="vazio">
+          <p class="vazio__titulo">Cole a lista e gere</p>
+          <p class="vazio__texto">
+            Cole a mensagem do WhatsApp numa caixa à esquerda e toque em <strong>Gerar catálogo</strong>.
+            Depois disso, cada opção que você mudar já aparece aqui.
+          </p>
+          <div class="vazio__exemplos">
+            <button type="button" data-exemplo="smartphones.txt">Ver com Smartphones</button>
+            <button type="button" data-exemplo="apple.txt">Apple</button>
+            <button type="button" data-exemplo="tvs.txt">Smart TVs</button>
+          </div>
+        </div>
+      </div>
     </main>
+
+    <dialog class="dlg" id="foto-dialogo" aria-labelledby="dlg-titulo">
+      <form method="dialog" class="dlg__cabeca">
+        <span class="dlg__atual" id="dlg-atual">?</span>
+        <div>
+          <p class="dlg__sobre">Foto do produto</p>
+          <h2 class="dlg__titulo" id="dlg-titulo"></h2>
+          <p class="dlg__cor" id="dlg-cor"></p>
+        </div>
+        <button class="dlg__fechar" value="fechar" aria-label="Fechar">✕</button>
+      </form>
+      <div class="dlg__corpo">
+        <form class="dlg__busca" id="dlg-busca">
+          <input id="dlg-termo" type="search" aria-label="Buscar foto" autocomplete="off" />
+          <button type="submit">Buscar</button>
+        </form>
+        <p class="dlg__estado" id="dlg-estado" role="status"></p>
+        <div class="dlg__grade" id="dlg-grade"></div>
+        <button type="button" class="secundario dlg__mais" id="dlg-mais" hidden>Buscar mais na internet</button>
+        <div class="dlg__outras">
+          <label class="botao-arquivo">
+            Enviar do aparelho
+            <input type="file" id="dlg-arquivo" accept="image/*" />
+          </label>
+          <form class="dlg__link" id="dlg-link-form">
+            <input id="dlg-link" type="url" placeholder="ou cole o endereço de uma imagem" aria-label="Endereço da imagem" />
+            <button type="submit" class="secundario">Usar</button>
+          </form>
+        </div>
+      </div>
+      <div class="dlg__pe">
+        <button type="button" class="secundario" id="dlg-auto">Voltar à automática</button>
+        <button type="button" class="secundario perigo" id="dlg-sem">Cartão sem foto</button>
+      </div>
+    </dialog>
 
     <script type="module">
       import { parseVarios } from './src/parser/parse.js';
@@ -577,8 +1385,16 @@
         TEMA_PADRAO,
         sortearTema,
         FAMILIAS_POR_TOM,
+        obterTema,
       } from './src/themes/temas.js';
       import { paraPng, baixar, urlDe, liberarUrls, apelido } from './src/render/export.js';
+      import {
+        AcervoDeFotos,
+        chaveDoProduto,
+        termoDoProduto,
+        buscarCandidatas,
+        urlViaProxy,
+      } from './src/render/fotos.js';
 
       const $ = (id) => document.getElementById(id);
       const palco = $('palco');
@@ -607,9 +1423,26 @@
         }
         const existe = [...seletor.options].some((o) => o.value === preferido);
         seletor.value = existe ? preferido : seletor.options[0]?.value ?? '';
+        mostrarAmostra();
       }
+
+      /** Três cores do tema ao lado do seletor: fundo, destaque e preço. */
+      function mostrarAmostra() {
+        const amostra = $('tema-amostra');
+        const sorteio = $('tema-aleatorio').checked;
+        amostra.dataset.sorteio = sorteio ? 'sim' : 'nao';
+        if (sorteio) return;
+        const vars = obterTema($('tema').value)?.vars ?? {};
+        amostra.style.background = vars['--fundo'] ?? '';
+        const [a, b, c] = amostra.querySelectorAll('i');
+        a.style.background = vars['--destaque'] ?? '';
+        b.style.background = vars['--preco-avista-fundo'] ?? '';
+        c.style.background = vars['--pilula-fundo'] ?? '';
+      }
+
       montarTemas(TEMA_PADRAO);
       $('tom').addEventListener('change', () => montarTemas());
+      $('tema').addEventListener('change', mostrarAmostra);
 
       const ALINHAMENTOS = [
         ['esquerda', 'Esquerda'],
@@ -658,11 +1491,13 @@ R$ 965 (Dinheiro)`;
         remover.type = 'button';
         remover.className = 'lista__remover';
         remover.title = 'Remover esta lista';
+        remover.setAttribute('aria-label', 'Remover esta lista');
         remover.textContent = '×';
         remover.addEventListener('click', () => {
           bloco.remove();
           arrumarListas();
           salvarPerfisDasListas();
+          agendarPrevia(300);
         });
 
         // Perfil desta lista. Vazio = usa o que está no painel.
@@ -678,6 +1513,7 @@ R$ 965 (Dinheiro)`;
         campo.spellcheck = false;
         campo.placeholder = PLACEHOLDER;
         campo.value = texto;
+        campo.setAttribute('aria-label', 'Texto da lista');
 
         bloco.append(cabeca, campo);
         $('listas').append(bloco);
@@ -705,7 +1541,7 @@ R$ 965 (Dinheiro)`;
       ];
       const MARCAS_SALVAS = [
         'mostrar-data', 'mostrar-subtitulo', 'tema-aleatorio',
-        'mos-total', 'mos-centralizar', 'mos-contorno',
+        'mos-total', 'mos-centralizar', 'mos-contorno', 'mos-foto',
       ];
 
       // Os valores de fábrica, lidos antes de qualquer restauração.
@@ -745,6 +1581,7 @@ R$ 965 (Dinheiro)`;
           if (typeof dados[id] === 'boolean') $(id).checked = dados[id];
         }
         $('tema').disabled = $('tema-aleatorio').checked;
+        mostrarAmostra();
         atualizarPainelMosaico();
       }
 
@@ -817,6 +1654,7 @@ R$ 965 (Dinheiro)`;
         $('perfil-apagar').disabled = !perfil;
         $('perfil-salvar').textContent = perfil ? 'Salvar' : 'Salvar como perfil';
         $('perfil-novo').hidden = !perfil;
+        $('perfil-apagar').hidden = !perfil;
         if (!perfil) {
           estado.dataset.sujo = 'nao';
           estado.textContent = perfis.length
@@ -850,6 +1688,7 @@ R$ 965 (Dinheiro)`;
         perfis.push(perfil);
         $('perfil-edicao').append(new Option(nome, perfil.id));
         $('perfil-edicao').value = perfil.id;
+        perfilAberto = perfil.id;
         atualizarSeletoresDePerfis();
       }
 
@@ -880,6 +1719,7 @@ R$ 965 (Dinheiro)`;
         perfis = perfis.filter((p) => p.id !== perfil.id);
         $('perfil-edicao').value = '';
         $('perfil-nome').value = '';
+        perfilAberto = '';
         atualizarSeletoresDePerfis();
       });
 
@@ -930,17 +1770,45 @@ R$ 965 (Dinheiro)`;
         $('mos-linhas').value = l;
         atualizarPainelMosaico();
         agendarSalvamento();
+        atualizarEstadoDoPerfil();
+        agendarPrevia();
       });
       for (const id of ['layout', 'mos-colunas', 'mos-linhas', 'mos-cartao']) {
         $(id).addEventListener('input', atualizarPainelMosaico);
         $(id).addEventListener('change', atualizarPainelMosaico);
       }
 
+      /* ------------------------------------------- prévia que acompanha o painel */
+
+      /*
+       * Depois da primeira geração, mudar uma opção já redesenha as prévias —
+       * sem precisar voltar ao botão. Os temas sorteados ficam os mesmos:
+       * trocar a margem não deveria trocar a cor. Só sorteiam de novo o botão
+       * Gerar, ligar o sorteio e trocar os tons.
+       */
+      let temporizadorPrevia = null;
+      function agendarPrevia(atraso = 450, { manterTemas = true } = {}) {
+        if (!palco.querySelector('.previa')) return;
+        clearTimeout(temporizadorPrevia);
+        temporizadorPrevia = setTimeout(() => gerar({ manterTemas }), atraso);
+      }
+
+      // Têm tratamento próprio (geram na hora) ou não mudam o desenho.
+      const SEM_PREVIA_AUTOMATICA = new Set(['exemplo', 'foto', 'tema-aleatorio', 'perfil-nome']);
+
       // Qualquer mudança no painel é salva, e o perfil aberto mostra se ficou diferente.
       for (const evento of ['input', 'change']) {
-        document.querySelector('.painel').addEventListener(evento, () => {
+        $('painel').addEventListener(evento, (e) => {
           agendarSalvamento();
           atualizarEstadoDoPerfil();
+          const alvo = e.target;
+          if (SEM_PREVIA_AUTOMATICA.has(alvo.id)) return;
+          // Texto e números: espera a digitação parar; seletores: na hora.
+          const digitando = evento === 'input' && alvo.matches('textarea, input:not([type="checkbox"])');
+          if (evento === 'change' && alvo.matches('textarea, input:not([type="checkbox"])')) return;
+          agendarPrevia(digitando ? (alvo.tagName === 'TEXTAREA' ? 900 : 600) : 250, {
+            manterTemas: alvo.id !== 'tom',
+          });
         });
       }
 
@@ -979,23 +1847,57 @@ R$ 965 (Dinheiro)`;
 
       // O exemplo entra na primeira caixa vazia, ou numa nova — assim carregar
       // um exemplo não apaga o que já foi colado.
-      $('exemplo').addEventListener('change', async (e) => {
-        if (!e.target.value) return;
-        const r = await fetch(`./samples/${e.target.value}`);
+      async function carregarExemplo(arquivo) {
+        if (!arquivo) return;
+        const r = await fetch(`./samples/${arquivo}`);
         const texto = await r.text();
         const vaga = caixas().find((c) => !c.value.trim());
         if (vaga) vaga.value = texto;
         else adicionarLista(texto);
         gerar();
+      }
+      $('exemplo').addEventListener('change', (e) => carregarExemplo(e.target.value));
+      palco.addEventListener('click', (e) => {
+        const botao = e.target.closest('[data-exemplo]');
+        if (!botao) return;
+        $('exemplo').value = botao.dataset.exemplo;
+        carregarExemplo(botao.dataset.exemplo);
       });
 
-      $('gerar').addEventListener('click', gerar);
+      $('gerar').addEventListener('click', () => {
+        gerar();
+        // No celular o painel fica em cima: leva até as prévias.
+        if (matchMedia('(max-width: 860px)').matches) {
+          $('mesa').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          gerar();
+        }
+      });
 
       // Com o sorteio ligado, escolher tema na lista não teria efeito.
       $('tema-aleatorio').addEventListener('change', (e) => {
         $('tema').disabled = e.target.checked;
+        mostrarAmostra();
         gerar();
       });
+
+      // O índice do painel marca a seção que está à vista.
+      const linksDoIndice = [...document.querySelectorAll('.indice a')];
+      // A ativa é a última seção cujo topo já passou da faixa do índice.
+      function marcarSecaoAtiva() {
+        const limite = $('painel').getBoundingClientRect().top + 130;
+        let ativa = linksDoIndice[0];
+        for (const a of linksDoIndice) {
+          if (document.querySelector(a.hash).getBoundingClientRect().top <= limite) ativa = a;
+        }
+        for (const a of linksDoIndice) a.classList.toggle('ativo', a === ativa);
+      }
+      $('painel').addEventListener('scroll', marcarSecaoAtiva, { passive: true });
+      addEventListener('scroll', marcarSecaoAtiva, { passive: true });
 
       // A foto fica em memória como data URI: o SVG da exportação não consegue
       // buscar arquivo externo, então ela precisa estar embutida.
@@ -1005,13 +1907,13 @@ R$ 965 (Dinheiro)`;
         const arquivo = e.target.files?.[0];
         if (!arquivo) {
           fotoDeFundo = undefined;
-          gerar();
+          gerar({ manterTemas: true });
           return;
         }
         const leitor = new FileReader();
         leitor.onload = () => {
           fotoDeFundo = leitor.result;
-          gerar();
+          gerar({ manterTemas: true });
         };
         leitor.readAsDataURL(arquivo);
       });
@@ -1088,6 +1990,7 @@ R$ 965 (Dinheiro)`;
             disposicao: c['mos-disposicao'],
             centralizar: Boolean(c['mos-centralizar']),
             contorno: Boolean(c['mos-contorno']),
+            foto: Boolean(c['mos-foto']),
           },
         };
       }
@@ -1095,6 +1998,16 @@ R$ 965 (Dinheiro)`;
       function opcoesAtuais() {
         return opcoesDe(lerPainel());
       }
+
+      /* -------------------------------------------- fotos dos produtos (mosaico) */
+
+      const acervo = new AcervoDeFotos();
+      // Os produtos com foto na geração atual, pela chave que vai no cartão.
+      let produtosComFoto = new Map();
+      const fotoDe = (produto) => {
+        const chave = chaveDoProduto(produto);
+        return { chave, src: acervo.src(chave) };
+      };
 
       /*
        * Nomes de arquivo já usados nesta geração. Duas listas podem ter o mesmo
@@ -1134,8 +2047,11 @@ R$ 965 (Dinheiro)`;
       // Cada "Gerar" começa uma rodada; a fila de uma rodada velha para sozinha.
       let rodada = 0;
       let emAndamento = Promise.resolve(); // preparar() nunca rejeita
+      // O tema sorteado de cada catálogo da última geração, na ordem.
+      let temasDaRodada = [];
 
-      async function gerar() {
+      async function gerar({ manterTemas = false } = {}) {
+        clearTimeout(temporizadorPrevia);
         await fontesProntas;
         const minhaRodada = ++rodada;
         nomesUsados = new Set();
@@ -1167,25 +2083,51 @@ R$ 965 (Dinheiro)`;
         });
 
         if (!catalogos.length) {
-          palco.innerHTML = '<p class="vazio">Nada reconhecido nas listas.</p>';
+          palco.innerHTML = '<div class="vazio"><p class="vazio__titulo">Nada reconhecido</p><p class="vazio__texto">Nenhuma caixa tem uma lista que dê para ler. Confira se os preços estão com R$ ou entre parênteses, como no WhatsApp.</p></div>';
+          $('fotos').hidden = true;
           mostrarAvisos(avisos);
           return;
         }
 
+        // Fotos: só para as listas em mosaico com a opção ligada.
+        produtosComFoto = new Map();
+        for (const { catalogo, configuracao } of catalogos) {
+          const c = { ...PADROES, ...configuracao };
+          if (c.layout !== 'mosaico' || !c['mos-foto']) continue;
+          for (const secao of catalogo.secoes) {
+            for (const produto of secao.produtos) produtosComFoto.set(chaveDoProduto(produto), produto);
+          }
+        }
+        const faltando = [...produtosComFoto.keys()].filter((k) => acervo.estado(k) === 'pendente');
+        if (faltando.length) {
+          const progresso = document.createElement('p');
+          progresso.className = 'vazio vazio--carregando';
+          palco.append(progresso);
+          await acervo.garantir([...produtosComFoto.values()], (feitos, total) => {
+            progresso.textContent = `Buscando a foto de cada produto… ${feitos} de ${total}`;
+            progresso.style.setProperty('--progresso', `${Math.round((feitos / Math.max(total, 1)) * 100)}%`);
+          });
+          if (minhaRodada !== rodada) return;
+          progresso.remove();
+        }
+
         const sorteados = [];
+        const temasNovos = [];
         let totalPaginas = 0;
         let totalProdutos = 0;
 
-        for (const { catalogo, configuracao, perfil } of catalogos) {
+        for (const [indice, { catalogo, configuracao, perfil }] of catalogos.entries()) {
           // Com o sorteio ligado, cada catálogo ganha o seu tema: cada imagem
           // vai para um post diferente, e sair tudo da mesma cor anularia o
           // motivo de sortear.
           const opcoes = opcoesDe(configuracao);
           if (configuracao['tema-aleatorio']) {
-            const tema = temaSorteado(configuracao.tom);
+            const tema = (manterTemas && temasDaRodada[indice]) || temaSorteado(configuracao.tom);
+            temasNovos[indice] = tema;
             opcoes.tema = tema;
             sorteados.push(tema.nome);
           }
+          if (opcoes.mosaico.foto) opcoes.fotoDe = fotoDe;
 
           let resultado;
           try {
@@ -1204,6 +2146,7 @@ R$ 965 (Dinheiro)`;
             palco.append(montarPrevia(nomeBase, p, i, resultado.paginas.length, perfil));
           });
         }
+        temasDaRodada = temasNovos;
 
         const barra = palco.querySelector('.moldura') ? montarBarra() : null;
         if (barra) palco.prepend(barra);
@@ -1212,7 +2155,11 @@ R$ 965 (Dinheiro)`;
         $('resumo').textContent =
           `${catalogos.length} catálogo(s), ${totalProdutos} produtos, ` +
           `${totalPaginas} página(s) · 2160×3840${usado}`;
+        if (acervo.semEspaco) {
+          avisos.push({ nivel: 'atencao', mensagem: 'O aparelho está sem espaço para guardar as fotos enviadas: elas valem agora, mas não voltam na próxima visita.' });
+        }
         mostrarAvisos(avisos);
+        montarBandejaDeFotos();
 
         /*
          * Uma de cada vez: são ~33 MB de canvas por imagem, e o celular não
@@ -1401,6 +2348,235 @@ R$ 965 (Dinheiro)`;
           ul.append(li);
         }
       }
+
+      /* ----------------------------------------------------- bandeja de fotos */
+
+      const ROTULO_ESTADO = {
+        auto: 'Automática',
+        escolhida: 'Escolhida por você',
+        enviada: 'Enviada do aparelho',
+        nenhuma: 'Sem foto (escolha sua)',
+        naoachou: 'Nenhuma foto encontrada',
+        falhou: 'A foto escolhida não abriu',
+        pendente: 'Buscando…',
+      };
+      let bandejaAberta = true;
+
+      function placaDaFoto(chave, classe) {
+        const placa = document.createElement('span');
+        placa.className = classe;
+        const src = acervo.src(chave);
+        if (src) {
+          const img = document.createElement('img');
+          img.src = src;
+          img.alt = '';
+          placa.append(img);
+        } else {
+          placa.textContent = '?';
+        }
+        return placa;
+      }
+
+      function montarBandejaDeFotos() {
+        const caixa = $('fotos');
+        caixa.replaceChildren();
+        caixa.hidden = produtosComFoto.size === 0;
+        if (caixa.hidden) return;
+
+        const detalhes = document.createElement('details');
+        detalhes.open = bandejaAberta;
+        detalhes.addEventListener('toggle', () => { bandejaAberta = detalhes.open; });
+
+        const comFoto = [...produtosComFoto.keys()].filter((k) => acervo.src(k)).length;
+        const resumo = document.createElement('summary');
+        resumo.innerHTML = '<span class="fotos__titulo">Fotos dos produtos</span>';
+        const conta = document.createElement('span');
+        conta.className = 'fotos__conta';
+        conta.textContent = `${comFoto} de ${produtosComFoto.size} com foto`;
+        const dica = document.createElement('span');
+        dica.className = 'fotos__dica';
+        dica.textContent = 'Toque num cartão da prévia ou em Alterar para trocar.';
+        resumo.append(conta, dica);
+
+        const lista = document.createElement('ul');
+        lista.className = 'fotos__lista';
+        // Os sem foto primeiro: é deles que a pessoa precisa cuidar.
+        const ordem = [...produtosComFoto.entries()].sort(
+          ([a], [b]) => Number(Boolean(acervo.src(a))) - Number(Boolean(acervo.src(b))),
+        );
+        for (const [chave, produto] of ordem) {
+          const estado = acervo.estado(chave);
+          const item = document.createElement('li');
+          item.className = 'foto-item';
+          item.dataset.estado = estado;
+          const texto = document.createElement('span');
+          texto.className = 'foto-item__texto';
+          const nome = document.createElement('span');
+          nome.className = 'foto-item__nome';
+          nome.textContent = [produto.nome, produto.cores.join(' / ')].filter(Boolean).join(' · ');
+          const situacao = document.createElement('span');
+          situacao.className = 'foto-item__estado';
+          situacao.textContent = ROTULO_ESTADO[estado] ?? '';
+          texto.append(nome, situacao);
+          const alterar = document.createElement('button');
+          alterar.type = 'button';
+          alterar.className = 'secundario';
+          alterar.textContent = 'Alterar';
+          alterar.setAttribute('aria-label', `Alterar a foto de ${produto.nome}`);
+          alterar.addEventListener('click', () => abrirTrocaDeFoto(chave));
+          item.append(placaDaFoto(chave, 'foto-item__placa'), texto, alterar);
+          lista.append(item);
+        }
+        detalhes.append(resumo, lista);
+        caixa.append(detalhes);
+      }
+
+      // Tocar num cartão da prévia abre a troca da foto daquele produto.
+      palco.addEventListener('click', (e) => {
+        const cartao = e.target.closest('.moldura .mcard[data-chave]');
+        if (cartao && produtosComFoto.has(cartao.dataset.chave)) abrirTrocaDeFoto(cartao.dataset.chave);
+      });
+
+      /* ------------------------------------------------ diálogo "Alterar foto" */
+
+      const dialogo = $('foto-dialogo');
+      let chaveEmTroca = '';
+      let buscaDoDialogo = 0;
+
+      function estadoDoDialogo(texto, tipo = '') {
+        $('dlg-estado').textContent = texto;
+        $('dlg-estado').dataset.tipo = tipo;
+      }
+
+      function mostrarFotoAtual() {
+        const atual = $('dlg-atual');
+        atual.replaceWith(placaDaFoto(chaveEmTroca, 'dlg__atual'));
+        dialogo.querySelector('.dlg__atual').id = 'dlg-atual';
+      }
+
+      function abrirTrocaDeFoto(chave) {
+        const produto = produtosComFoto.get(chave);
+        if (!produto) return;
+        chaveEmTroca = chave;
+        $('dlg-titulo').textContent = produto.nome;
+        $('dlg-cor').textContent = produto.cores.length ? `Cor: ${produto.cores.join(' / ')}` : 'Sem cor na lista';
+        $('dlg-termo').value = termoDoProduto(produto);
+        $('dlg-link').value = '';
+        $('dlg-arquivo').value = '';
+        mostrarFotoAtual();
+        if (!dialogo.open) dialogo.showModal();
+        buscarNoDialogo();
+      }
+
+      async function buscarNoDialogo({ aoVivo = false } = {}) {
+        const minha = ++buscaDoDialogo;
+        const produto = produtosComFoto.get(chaveEmTroca);
+        const termo = $('dlg-termo').value.trim();
+        const grade = $('dlg-grade');
+        if (!termo) {
+          estadoDoDialogo('Digite o nome do produto para buscar.');
+          return;
+        }
+        if (!aoVivo) grade.replaceChildren();
+        $('dlg-mais').hidden = true;
+        estadoDoDialogo(aoVivo ? 'Procurando mais fotos na internet…' : 'Buscando fotos…');
+        // A cor só vai como filtro se ainda estiver no termo: quem apagou a
+        // cor da busca quer ver as outras.
+        const cor = produto?.cores?.[0] ?? '';
+        const corNoTermo = cor && termo.toLowerCase().includes(cor.toLowerCase()) ? cor : '';
+        try {
+          const { imagens, podeAoVivo } = await buscarCandidatas(termo, { cor: corNoTermo, aoVivo });
+          if (minha !== buscaDoDialogo) return;
+          const jaNaGrade = new Set([...grade.querySelectorAll('.candidata')].map((b) => b.dataset.url));
+          const novas = imagens.filter((i) => !jaNaGrade.has(i.url));
+          const emUso = acervo.registros[chaveEmTroca]?.url ?? '';
+          for (const imagem of novas) grade.append(montarCandidata(imagem, emUso));
+          const total = grade.querySelectorAll('.candidata').length;
+          estadoDoDialogo(total
+            ? `${total} foto(s). Toque na que vai para o cartão.`
+            : 'Nenhuma foto para esse termo. Mude a busca, envie uma foto ou cole um endereço.');
+          // Depois do banco de fotos, oferece a busca na internet (mais lenta).
+          $('dlg-mais').hidden = aoVivo || !(podeAoVivo || total < 6);
+        } catch (erro) {
+          if (minha !== buscaDoDialogo) return;
+          estadoDoDialogo(`A busca falhou: ${erro.message} Tente de novo ou envie uma foto do aparelho.`, 'erro');
+        }
+      }
+
+      function montarCandidata(imagem, emUso) {
+        const botao = document.createElement('button');
+        botao.type = 'button';
+        botao.className = 'candidata';
+        botao.dataset.url = imagem.url;
+        botao.setAttribute('aria-label', 'Usar esta foto');
+        if (imagem.url === emUso) botao.setAttribute('aria-current', 'true');
+        const img = document.createElement('img');
+        img.alt = '';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        img.src = imagem.url;
+        // Site que bloqueia exibição em outro domínio: tenta pelo proxy, depois some.
+        img.addEventListener('error', () => {
+          if (img.dataset.proxy) {
+            botao.dataset.quebrada = 'sim';
+            return;
+          }
+          img.dataset.proxy = '1';
+          img.src = urlViaProxy(imagem.url, imagem.fallbackUrl);
+        });
+        botao.append(img);
+        botao.addEventListener('click', () => aplicarTroca(() => acervo.escolher(chaveEmTroca, imagem), botao));
+        return botao;
+      }
+
+      async function aplicarTroca(acao, botao = null) {
+        if (botao) botao.dataset.ocupada = 'sim';
+        estadoDoDialogo('Preparando a foto…');
+        try {
+          await acao();
+          dialogo.close();
+          gerar({ manterTemas: true });
+        } catch (erro) {
+          if (botao) botao.dataset.ocupada = 'nao';
+          estadoDoDialogo(`Essa foto não abriu (${erro.message}). Escolha outra.`, 'erro');
+        }
+      }
+
+      $('dlg-busca').addEventListener('submit', (e) => {
+        e.preventDefault();
+        buscarNoDialogo();
+      });
+      $('dlg-mais').addEventListener('click', () => buscarNoDialogo({ aoVivo: true }));
+      $('dlg-arquivo').addEventListener('change', (e) => {
+        const arquivo = e.target.files?.[0];
+        if (arquivo) aplicarTroca(() => acervo.enviar(chaveEmTroca, arquivo));
+      });
+      $('dlg-link-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const url = $('dlg-link').value.trim();
+        if (!/^https?:\/\//i.test(url)) {
+          estadoDoDialogo('Cole um endereço que comece com http:// ou https://.', 'erro');
+          return;
+        }
+        aplicarTroca(() => acervo.escolher(chaveEmTroca, { url }));
+      });
+      $('dlg-auto').addEventListener('click', () => {
+        acervo.automatica(chaveEmTroca);
+        dialogo.close();
+        gerar({ manterTemas: true });
+      });
+      $('dlg-sem').addEventListener('click', () => {
+        acervo.semFoto(chaveEmTroca);
+        dialogo.close();
+        gerar({ manterTemas: true });
+      });
+      // Tocar fora do diálogo fecha.
+      dialogo.addEventListener('click', (e) => {
+        if (e.target === dialogo) dialogo.close();
+      });
+      dialogo.addEventListener('close', () => {
+        buscaDoDialogo += 1;
+      });
     </script>
   </body>
 </html>

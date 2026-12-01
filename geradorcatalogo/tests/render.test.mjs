@@ -384,7 +384,7 @@ test('normalizarMosaico recusa valores fora da faixa em vez de aceitar calado', 
     }),
     {
       colunas: 2, linhas: 5, enfase: 'cartao', cartao: 'parcelas',
-      total: false, disposicao: 'centro', centralizar: true, contorno: true,
+      total: false, disposicao: 'centro', centralizar: true, contorno: true, foto: false,
     },
   );
 });
@@ -484,4 +484,38 @@ test('mosaico: linha incompleta centralizada não ganha vagas vazias; contorno e
   });
   assert.match(pagina, /data-mosaico-contorno="sim"/);
   assert.match(pagina, /data-mosaico-disposicao="centro"/);
+});
+
+test('mosaico com foto: a imagem entra no cartão, e a chave vai junto mesmo sem foto', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { parseVarios } = await import('../src/parser/parse.js');
+  const { posicaoDaFoto } = await import('../src/render/template.js');
+  const cat = parseVarios(readFileSync(new URL('../samples/smartphones.txt', import.meta.url), 'utf8'))[0];
+  const colunas = definirColunas(cat);
+  const produto = cat.secoes[0].produtos[0];
+  const src = 'data:image/jpeg;base64,AAAA';
+
+  // Desligada: o cartão é o de sempre, mesmo com fotoDe disponível.
+  const sem = htmlProduto(produto, colunas, { layout: 'mosaico', fotoDe: () => ({ chave: 'k', src }) });
+  assert.doesNotMatch(sem, /mcard__foto|data-chave/);
+
+  const com = htmlProduto(produto, colunas, {
+    layout: 'mosaico', mosaico: { foto: true }, fotoDe: () => ({ chave: 'realme "x"', src }),
+  });
+  assert.match(com, /class="mcard mcard--foto"/);
+  assert.match(com, /data-chave="realme &quot;x&quot;"/);
+  assert.match(com, /<div class="mcard__foto"><img src="data:image\/jpeg;base64,AAAA"/);
+
+  // Ligada, mas o produto ainda sem foto: cartão sem imagem, com a chave para trocar.
+  const pendente = htmlProduto(produto, colunas, {
+    layout: 'mosaico', mosaico: { foto: true }, fotoDe: () => ({ chave: 'k', src: '' }),
+  });
+  assert.doesNotMatch(pendente, /mcard__foto/);
+  assert.match(pendente, /data-chave="k"/);
+
+  // Cartão alto leva a foto no meio; largo e baixo, ao lado.
+  assert.equal(posicaoDaFoto({ foto: true, colunas: 3, linhas: 4 }), 'meio');
+  assert.equal(posicaoDaFoto({ foto: true, colunas: 2, linhas: 6 }), 'lado');
+  assert.equal(posicaoDaFoto({ foto: false, colunas: 2, linhas: 6 }), 'sem');
+  assert.equal(normalizarMosaico({ foto: 'sim' }).foto, false, 'só true liga a foto');
 });

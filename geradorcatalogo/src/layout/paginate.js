@@ -29,6 +29,7 @@ import {
   normalizarMosaico,
   htmlLinhaMosaico,
   htmlLinhaMosaicoVazia,
+  posicaoDaFoto,
   ALTURA,
 } from '../render/template.js';
 
@@ -217,6 +218,9 @@ function folgaExtra(indices, { alturas, margens, gap, disponivel, alturaSecao },
  */
 export const ESCALA_MAX_MOSAICO = 2.4;
 
+/** Fração mínima da altura do cartão que a foto do produto ocupa, quando fica no meio. */
+export const FOTO_MINIMA = 0.42;
+
 /**
  * Mosaico: grade fixa de colunas × linhas por imagem.
  *
@@ -228,6 +232,7 @@ export const ESCALA_MAX_MOSAICO = 2.4;
 function paginarMosaico({ documento, janela, catalogo, opcoes }) {
   const colunas = definirColunas(catalogo, opcoes);
   const { colunas: C, linhas: L, centralizar } = normalizarMosaico(opcoes.mosaico);
+  const fotoNoMeio = posicaoDaFoto(opcoes.mosaico) === 'meio';
 
   // 1. Linhas da grade. Nunca atravessam seção.
   const entradas = [];
@@ -292,6 +297,10 @@ function paginarMosaico({ documento, janela, catalogo, opcoes }) {
       if (cartao.scrollHeight > cartao.clientHeight + 1 || cartao.scrollWidth > cartao.clientWidth + 1) {
         return false;
       }
+      // Com foto no meio, a letra não pode crescer a ponto de espremer a
+      // foto: ela precisa ficar com pelo menos FOTO_MINIMA da altura do cartão.
+      const foto = cartao.querySelector('.mcard__foto');
+      if (foto && fotoNoMeio && foto.clientHeight < cartao.clientHeight * FOTO_MINIMA) return false;
     }
     return true;
   };
