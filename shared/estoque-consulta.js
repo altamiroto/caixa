@@ -45,7 +45,11 @@
         rosa: 'rosa', pink: 'rosa', rose: 'rosa',
         dourado: 'dourado', dourada: 'dourado', gold: 'dourado', golden: 'dourado',
         vermelho: 'vermelho', vermelha: 'vermelho', red: 'vermelho',
-        cinza: 'cinza', gray: 'cinza', grey: 'cinza', natural: 'cinza', desert: 'cinza', aurora: 'cinza',
+        cinza: 'cinza', gray: 'cinza', grey: 'cinza', aurora: 'cinza',
+        // iPhone: "Desert Titanium" é uma cor só, não "cinza" + "titanium" (ver juntarTitanio).
+        titaniodeserto: 'titanio deserto', desert: 'titanio deserto', deserto: 'titanio deserto',
+        titanionatural: 'titanio natural', natural: 'titanio natural',
+        titaniobranco: 'titanio branco', titaniopreto: 'titanio preto', titanioazul: 'titanio azul',
         // Titânio não é cinza: na loja são produtos diferentes (ver página de Estoque).
         titanium: 'titanium', titanio: 'titanium',
         bege: 'bege', creme: 'bege',
@@ -59,6 +63,8 @@
         preto: 'Preto', branco: 'Branco', prata: 'Prata', azul: 'Azul', verde: 'Verde', roxo: 'Roxo', lilas: 'Lilás',
         rosa: 'Rosa', dourado: 'Dourado', vermelho: 'Vermelho', cinza: 'Cinza', titanium: 'Titanium', bege: 'Bege',
         amarelo: 'Amarelo', marrom: 'Marrom', laranja: 'Laranja', vinho: 'Vinho', transparente: 'Transparente',
+        'titanio deserto': 'Titânio Deserto', 'titanio natural': 'Titânio Natural', 'titanio branco': 'Titânio Branco',
+        'titanio preto': 'Titânio Preto', 'titanio azul': 'Titânio Azul',
     };
     const MODIFICADORES_DE_COR = new Set(['claro', 'clara', 'escuro', 'escura', 'color', 'space']);
 
@@ -111,11 +117,25 @@
         ['w', 'btu', 'btus', 'v', 'cm', 'ml', 'mah', 'kg', 'mil'].includes(p) || /^\d{4,}$/.test(p);
 
     function norm(s) {
-        return String(s || '').toLowerCase()
+        return juntarTitanio(String(s || '').toLowerCase()
             .normalize('NFD').replace(/[̀-ͯ]/g, '')
             .replace(/\+/g, ' plus ')
             .replace(/[^a-z0-9\/]+/g, ' ')
-            .replace(/\s+/g, ' ').trim();
+            .replace(/\s+/g, ' ').trim());
+    }
+
+    /*
+     * "DESERT TITANIUM", "TITANIUM DESERT", "PRETO TITANIUM", "TITÂNIO NATURAL":
+     * a cor do iPhone Pro é o par. Vira uma palavra só ("titaniodeserto") para
+     * não ser lida como duas cores — e "WHITE TITANIUM" não casar com "PRETO TITANIUM".
+     */
+    const COR_DO_TITANIO = { desert: 'deserto', deserto: 'deserto', natural: 'natural', white: 'branco', branco: 'branco',
+        branca: 'branco', black: 'preto', preto: 'preto', preta: 'preto', blue: 'azul', azul: 'azul' };
+    function juntarTitanio(n) {
+        const cores = Object.keys(COR_DO_TITANIO).join('|');
+        return n
+            .replace(new RegExp(`\\b(${cores}) titani(?:um|o)\\b`, 'g'), (m, c) => 'titanio' + COR_DO_TITANIO[c])
+            .replace(new RegExp(`\\btitani(?:um|o) (${cores})\\b`, 'g'), (m, c) => 'titanio' + COR_DO_TITANIO[c]);
     }
 
     function ehAcessorio(n) {
@@ -207,8 +227,11 @@
         let anterior = '';
         const palavrasDeCor = n.replace(/\//g, ' ').split(' ');
         // No cadastro a cor vem no fim; no meio do nome, "GOLD" costuma ser marca
-        // ("FONE BLUETOOTH GOLD MODELO FN-BX3").
-        for (const p of doCadastro ? palavrasDeCor.slice(-3) : palavrasDeCor) {
+        // ("FONE BLUETOOTH GOLD MODELO FN-BX3"). O fim conta sem o que costuma vir
+        // depois da cor: "..., DESERT TITANIUM, 256GB SEMI NOVO, BATERIA 87%".
+        const RUIDO_DO_FIM = /^(\d+(gb|tb)?|semi|novo|nova|seminovo|bateria|importado|importdo|nacional|lacrado|original|todo|detalhes|na|tela|nf)$/;
+        const fimDoNome = palavrasDeCor.filter(p => !RUIDO_DO_FIM.test(p)).slice(-3);
+        for (const p of doCadastro ? fimDoNome : palavrasDeCor) {
             // "PULSEIRA EXTRA AZUL": cor de acessório que vem junto, não do produto.
             if (CORES_CANONICAS[p] && !['pulseira', 'extra'].includes(anterior) && !cores.includes(CORES_CANONICAS[p])) cores.push(CORES_CANONICAS[p]);
             if (!MODIFICADORES_DE_COR.has(p)) anterior = p;
@@ -255,7 +278,9 @@
             variantes: [...new Set(variantes)].sort().join('+'),
             palavras: new Set(todas), pares,
             acessorio: ehAcessorio(n),
-            seminovo: /\b(semi\s*nov[oa]|seminov[oa]|usad[oa])\b/.test(n),
+            // Lista de seminovos diz a bateria ("BATERIA 89%"), não "semi novo".
+            seminovo: /\b(semi\s*nov[oa]|seminov[oa]|usad[oa])\b/.test(n) || /\bbateria\s*\d{2,3}\b/.test(n),
+            bateria: Number((n.match(/\bbateria\s*(\d{2,3})\b/) || [])[1] || 0),
         };
     }
 
@@ -554,6 +579,17 @@
             aproximado = modelo.length > 0;
         }
 
+        // Nome sem modelo ("Capa silicone") que casa com produtos de modelos
+        // diferentes (capinha do iPhone 11, 13, 14...): não dá para dizer qual.
+        if (modelo.length > 1 && !lista.modelo.some(p => /\d/.test(p))) {
+            const modelos = new Set(modelo.map(p => p.pecas.digitos.slice().sort().join('|')));
+            // Se algum serve sem número a mais ("ECHO DOT" para "Echo Dot"), é ele.
+            const algumSemNumero = modelo.some(p => !p.pecas.digitos.length);
+            if (modelos.size > 1 && !algumSemNumero) {
+                return { nome, modelo: modelo.slice(0, 8).map(p => resumo(p)), cores: [], corDaLista: false, aproximado: true, ambiguo: true };
+            }
+        }
+
         // Cor só separa quando o cadastro tem cor: "PLAYSTATION 5 (... BRANCO)"
         // casa com "PLAYSTATION 5 (SONY)", que não diz cor nenhuma.
         const cadastroTemCor = modelo.some(p => p.pecas.cores.length);
@@ -565,8 +601,25 @@
         const cores = coresAlvo.map(cor => {
             const ensinado = vinculoEnsinado(semCor, cor);
             const excluidos = ensinado && Array.isArray(ensinado.excluidos) ? ensinado.excluidos.map(String) : [];
-            const daCor = modelo.filter(p => p.pecas.cores.includes(cor) && !excluidos.includes(String(p.id)));
+            let daCor = modelo.filter(p => p.pecas.cores.includes(cor) && !excluidos.includes(String(p.id)));
             let produto = daCor[0] ? resumo(daCor[0]) : null;
+            // Seminovo: cada aparelho tem cadastro próprio ("... BATERIA 87%"). O
+            // estoque da cor é a soma das unidades seminovas; o nome mostrado é o
+            // da bateria mais próxima da lista.
+            const unidades = lista.seminovo ? daCor.filter(p => p.pecas.seminovo) : [];
+            if (unidades.length) {
+                const alvo = lista.bateria;
+                unidades.sort((a, b) => (b.estoque > 0) - (a.estoque > 0) ||
+                    (alvo ? Math.abs(a.pecas.bateria - alvo) - Math.abs(b.pecas.bateria - alvo) : 0));
+                daCor = unidades;
+                const soma = unidades.reduce((t, p) => t + p.estoque, 0);
+                produto = {
+                    ...resumo(unidades[0]), estoque: soma,
+                    unidades: unidades.filter(p => p.estoque > 0).length,
+                    // Os aparelhos que entram na soma, para o detalhe mostrar um por um.
+                    lista: unidades.slice(0, 6).map(p => resumo(p)),
+                };
+            }
             if (ensinado && ensinado.id && !excluidos.includes(String(ensinado.id))) {
                 const certo = catalogo.find(p => String(p.id) === String(ensinado.id));
                 if (certo) produto = resumo(certo, true);

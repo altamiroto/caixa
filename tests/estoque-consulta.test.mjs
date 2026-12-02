@@ -181,3 +181,42 @@ test("TV: polegada, marca ou código diferentes não casam", () => {
   // Fire TV Stick "transforma TV em smart TV" e continua não sendo TV.
   assert.doesNotMatch(tvAchada("AMAZON FIRE TV STICK HD (TRANSFORMA TV EM SMART TV)"), /SMART TV/);
 });
+
+const IPHONES = E._indexar([
+  ["IPHONE 16, ROSA, 128GB ,SEMI NOVO, BATERIA 92%", 1], ["IPHONE 16, PINK, 128GB IMPORTADO", 0], ["IPHONE 16 , PINK 128GB NACIONAL", 0],
+  ["IPHONE 16, ROSA, 256GB SEMI NOVO BATERIA 89%", 0],
+  ["IPHONE 16 PRO, DESERT TITANIUM, 256GB  SEMI NOVO, BATERIA 87%", 1], ["IPHONE 16 PRO, DESERT TITANIUM,128GB - IMPORTADO", 0],
+  ["IPHONE 16 PRO, WHITE TITANIUM, 256GB, SEMI NOVO BATERIA 90%", 0],
+  ["IPHONE 16 PRO, PRETO TITANIUM, 256GB SEMI NOVO BATERIA 87%", 0], ["IPHONE 16 PRO, PRETO TITANIUM, 256GB SEMI NOVO BATERIA 99%", 1],
+  ["IPHONE 16 PRO, PRETO TITANIUM, 256GB SEMI NOVO BATERIA 89%", 2],
+  ["IPHONE 16 PRO MAX, DESERT TITANIUM,256GB - IMPORTADO", 0],
+  ["CAPINHA SILICONE IPHONE 13 - BRANCA", 0], ["CAPINHA SILICONE CASE IPHONE 14 - BRANCA", 0],
+].map(([nome, estoque], i) => ({ id: 500 + i, nome, estoque })));
+
+test("iPhone seminovo: titânio é uma cor só, e o estoque soma os aparelhos da cor", () => {
+  const rosa = E._casar("IPHONE 16 128GB (ROSA / BATERIA 89%/ TODO ORIGINAL)", IPHONES).cores;
+  assert.equal(rosa.length, 1);
+  assert.equal(rosa[0].produto.estoque, 1, "o seminovo Rosa 128 que existe, não o novo importado");
+  assert.match(rosa[0].produto.nome, /SEMI NOVO/);
+
+  const deserto = E._casar("IPHONE 16 PRO 256GB (DESERT TITANIUM / BATERIA 87%/ TODO ORIGINAL)", IPHONES).cores;
+  assert.deepEqual(deserto.map((c) => c.rotulo), ["Titânio Deserto"], "não vira Cinza + Titanium");
+  assert.match(deserto[0].produto.nome, /DESERT TITANIUM, 256GB/);
+
+  // Três aparelhos Preto Titanium cadastrados (99%, 89%, 87%): 1 + 2 + 0 = 3; o nome é o da bateria da lista.
+  const preto = E._casar("IPHONE 16 PRO 256GB (PRETO TITANIUM / BATERIA 99%/ TODO ORIGINAL)", IPHONES).cores[0];
+  assert.equal(preto.rotulo, "Titânio Preto");
+  assert.equal(preto.produto.estoque, 3);
+  assert.doesNotMatch(preto.produto.nome, /WHITE/);
+
+  // Lista de novos (sem bateria) não soma seminovo.
+  const novo = E._casar("iPhone 16 Pro Max 256gb Desert Titanium", IPHONES).cores[0];
+  assert.match(novo.produto.nome, /IMPORTADO/);
+});
+
+test("nome sem modelo que serve para vários aparelhos fica em aberto", () => {
+  const r = E._casar("Capa silicone", IPHONES);
+  assert.equal(r.ambiguo, true);
+  assert.equal(r.cores.length, 0);
+  assert.equal(r.modelo.length, 2);
+});

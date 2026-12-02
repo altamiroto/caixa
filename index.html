@@ -366,7 +366,8 @@
         .estoque-chave { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); cursor: pointer; user-select: none; }
         .estoque-chave input { width: 16px; height: 16px; margin: 0; accent-color: var(--secondary-color); }
         .estoque-tag {
-            display: inline-flex; align-items: center; gap: 3px; margin: 2px 0 0 6px; padding: 1px 8px;
+            display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px 4px; margin: 3px 0 0 0; padding: 1px 8px;
+            max-width: 100%; font-variant-numeric: tabular-nums;
             border: 1px solid var(--border-color); border-radius: 999px; background: var(--bg-primary);
             color: var(--text-secondary); font: inherit; font-size: 0.72rem; font-weight: 700; line-height: 1.5;
             white-space: nowrap; vertical-align: middle; cursor: pointer; width: auto; min-height: 0;
@@ -383,7 +384,21 @@
         }
         @keyframes estoqueGira { to { transform: rotate(360deg); } }
         @media (prefers-reduced-motion: reduce) { .estoque-tag[data-estado="carregando"]::before { animation: none; } }
+        /* Várias cores: só as pílulas, sem a cápsula em volta (que vira círculo ao quebrar linha). */
+        .estoque-tag[data-estado="multi"] { padding: 0; border: 0; border-radius: 6px; background: transparent; white-space: normal; }
+        .estq-cor { padding: 0 6px; border-radius: 999px; font-weight: 700; white-space: nowrap; }
+        .estq-cor[data-q="ok"] { background: #E6F4EA; color: #1E6B37; }
+        .estq-cor[data-q="ultima"] { background: #FFF4E0; color: #8A5300; }
+        .estq-cor[data-q="zero"] { background: #FBECEA; color: #A22D25; }
+        [data-theme="dark"] .estq-cor[data-q="ok"] { background: #12321D; color: #9BE0B0; }
+        [data-theme="dark"] .estq-cor[data-q="ultima"] { background: #3A2B10; color: #F7D48F; }
+        [data-theme="dark"] .estq-cor[data-q="zero"] { background: #3B1714; color: #F4A79F; }
+        /* Nome e selo um embaixo do outro: no celular o selo não divide linha com o texto. */
+        #productListResult td .estoque-tag { display: flex; width: fit-content; }
+        .estoque-detalhe-row td { padding: 0 8px 10px !important; background: var(--bg-primary); }
+        .estoque-detalhe-row .estoque-detalhe { margin-top: 0; }
         .estoque-detalhe {
+            text-align: left;
             margin-top: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color);
             background: var(--bg-primary); font-size: 0.78rem; line-height: 1.45; color: var(--text-primary);
         }
@@ -3386,6 +3401,7 @@ Capa silicone R$ 50,00
         function _estadoEstoque(r) {
             if (!r) return 'carregando';
             if (r.erro) return 'erro';
+            if (r.ambiguo) return 'ambiguo';
             if (!r.modelo.length || !r.cores.length) return 'naoachou';
             const qtds = r.cores.map(_qtdDaCor);
             const total = qtds.reduce((a, b) => a + b, 0);
@@ -3396,36 +3412,43 @@ Capa silicone R$ 50,00
             return 'ok';
         }
 
-        function _textoSeloEstoque(r, estado) {
-            if (estado === 'carregando') return 'estoque';
-            if (estado === 'erro') return '⚠️ estoque indisponível';
-            if (estado === 'naoachou') return 'não achei no estoque';
-            // "≈": achado pela busca aproximada (nome do cadastro bem diferente) — vale conferir.
-            const talvez = r.aproximado ? '≈ ' : '';
+        // Selo curto, para caber ao lado do nome no celular: "📦 4". Com várias
+        // cores, uma pílula por cor ("Preto 7", "Azul 0"), cada uma na cor da
+        // sua situação. "≈" = achado pela busca aproximada, vale conferir.
+        function _htmlSeloEstoque(r, estado) {
+            if (estado === 'carregando') return '📦 …';
+            if (estado === 'erro') return '📦 ⚠️';
+            if (estado === 'naoachou') return '📦 —';
+            if (estado === 'ambiguo') return '📦 ?';
+            const talvez = r.aproximado ? '≈' : '';
+            const situacao = (q) => (q <= 0 ? 'zero' : q === 1 ? 'ultima' : 'ok');
             if (r.cores.length === 1) {
                 const c = r.cores[0];
-                if (!c.produto) return `${c.rotulo} não cadastrado`;
-                const q = c.produto.estoque;
-                return talvez + (q <= 0 ? 'sem estoque' : q === 1 ? 'última unidade' : `${q} em estoque`);
+                return c.produto ? `📦 ${talvez}${c.produto.estoque}` : '📦 0';
             }
-            // Várias cores: a quantidade de cada uma ("Preto 7 · Azul 0 · Verde 1").
-            return talvez + r.cores.map(c => `${c.rotulo} ${_qtdDaCor(c)}`).join(' · ');
+            return `📦${talvez ? ' ' + talvez : ''}` + r.cores.map(c =>
+                `<span class="estq-cor" data-q="${situacao(_qtdDaCor(c))}">${_escHtml(c.rotulo)} ${_qtdDaCor(c)}</span>`).join('');
         }
 
         function _pintarSeloEstoque(idx) {
             const tag = document.getElementById(`estq_${idx}`);
             if (!tag) return;
             const r = _estoquePorIdx[idx];
-            const estado = _estadoEstoque(r);
-            tag.dataset.estado = estado;
-            tag.textContent = _textoSeloEstoque(r, estado);
-            tag.title = estado === 'erro'
+            let estado = _estadoEstoque(r);
+            tag.dataset.estado = r && r.cores && r.cores.length > 1 && !['erro', 'naoachou', 'ambiguo'].includes(estado) ? 'multi' : estado;
+            tag.innerHTML = _htmlSeloEstoque(r, estado);
+            const desc = estado === 'erro'
                 ? 'Não foi possível consultar o estoque agora. Toque para tentar de novo.'
                 : estado === 'naoachou'
-                    ? 'Nenhum produto do estoque com esse nome. Toque para detalhes.'
-                    : r && r.cores
-                        ? r.cores.map(c => `${c.rotulo ? c.rotulo + ': ' : ''}${c.produto ? `${c.produto.nome} — ${c.produto.estoque} un.` : 'não cadastrado nessa cor'}`).join('\n') + '\nToque para detalhes.'
-                        : '';
+                    ? 'Não achei esse produto no estoque. Toque para detalhes.'
+                    : estado === 'ambiguo' ? 'Vários produtos do estoque servem para esse nome. Toque para ver.'
+                    : estado === 'carregando' ? 'Consultando o estoque…'
+                        : 'Estoque: ' + r.cores.map(c => `${c.rotulo ? c.rotulo + ' ' : ''}${_qtdDaCor(c)}`).join(', ') + (r.aproximado ? ' (aproximado)' : '') + '. Toque para detalhes.';
+            tag.title = desc;
+            tag.setAttribute('aria-label', desc);
+            // Detalhe aberto acompanha a nova consulta.
+            const linha = document.getElementById(`estqRow_${idx}`);
+            if (linha) { linha.remove(); mostrarDetalheEstoque(idx); }
         }
 
         async function verificarEstoqueDoProduto(idx, forcar = false) {
@@ -3455,19 +3478,26 @@ Capa silicone R$ 50,00
             if (!tag) return;
             const r = _estoquePorIdx[idx];
             if (r && r.erro) { verificarEstoqueDoProduto(idx, true); return; }
-            const aberto = tag.parentElement.querySelector('.estoque-detalhe');
+            const aberto = document.getElementById(`estqRow_${idx}`);
             if (aberto) { aberto.remove(); return; }
             const box = document.createElement('div');
             box.className = 'estoque-detalhe';
             if (!r) {
                 box.textContent = 'Consultando o estoque…';
+            } else if (r.ambiguo) {
+                box.innerHTML = 'Vários produtos do estoque servem para esse nome — diga o modelo (ex.: "Capa silicone iPhone 13") ou confira:<ul>' +
+                    r.modelo.slice(0, 6).map(m => `<li>${_escHtml(m.nome)} — <b>${m.estoque}</b> un.</li>`).join('') + '</ul>';
             } else if (!r.modelo.length) {
                 box.innerHTML = 'Nenhum produto do estoque com esse nome. Se for um produto da loja, confira na página de Estoque — lá dá para ensinar qual é o produto certo, e a calculadora passa a usar.';
             } else {
                 const linhas = r.cores.map(c => c.produto
-                    ? `<li>${c.rotulo ? `<b>${_escHtml(c.rotulo)}</b>: ` : ''}<b>${c.produto.estoque}</b> un. — ${_escHtml(c.produto.nome)}${c.produto.aprendido ? ' (vínculo ensinado)' : ''}</li>`
-                    : `<li><b>${_escHtml(c.rotulo)}</b>: não há produto cadastrado nessa cor</li>`).join('');
-                const usados = new Set(r.cores.filter(c => c.produto).map(c => String(c.produto.id)));
+                    ? (c.produto.lista
+                        // Seminovo: a soma das unidades e cada aparelho cadastrado.
+                        ? `<li>${c.rotulo ? `<b>${_escHtml(c.rotulo)}</b>: ` : ''}<b>${c.produto.estoque}</b> un. seminova${c.produto.estoque === 1 ? '' : 's'}<ul>` +
+                            c.produto.lista.map(u => `<li>${_escHtml(u.nome)} — <b>${u.estoque}</b></li>`).join('') + '</ul></li>'
+                        : `<li>${c.rotulo ? `<b>${_escHtml(c.rotulo)}</b>: ` : ''}<b>${c.produto.estoque}</b> un. — ${_escHtml(c.produto.nome)}${c.produto.aprendido ? ' (vínculo ensinado)' : ''}</li>`)
+                    : `<li><b>${_escHtml(c.rotulo)}</b>: nenhum produto cadastrado nessa cor</li>`).join('');
+                const usados = new Set(r.cores.filter(c => c.produto).flatMap(c => [c.produto, ...(c.produto.lista || [])]).map(p => String(p.id)));
                 const outros = r.modelo.filter(m => !usados.has(String(m.id))).slice(0, 4)
                     .map(m => `<li>${_escHtml(m.nome)} — <b>${m.estoque}</b> un.</li>`).join('');
                 box.innerHTML = (r.aproximado ? 'Mais parecido no estoque — o nome no cadastro é diferente, confira:' : 'No estoque:') +
@@ -3478,14 +3508,26 @@ Capa silicone R$ 50,00
             const atualizar = document.createElement('button');
             atualizar.type = 'button';
             atualizar.textContent = '↻ Consultar de novo';
-            atualizar.onclick = () => { box.remove(); verificarEstoqueDoProduto(idx, true); };
+            atualizar.onclick = () => { linha.remove(); verificarEstoqueDoProduto(idx, true); };
             const abrir = document.createElement('button');
             abrir.type = 'button';
             abrir.textContent = '📦 Abrir o Estoque';
             abrir.onclick = () => abrirPainel('estoque');
             acoes.append(atualizar, abrir);
+            const fechar = document.createElement('button');
+            fechar.type = 'button';
+            fechar.textContent = 'Fechar';
+            fechar.onclick = () => linha.remove();
+            acoes.append(fechar);
             box.append(acoes);
-            tag.insertAdjacentElement('afterend', box);
+            const linha = document.createElement('tr');
+            linha.className = 'estoque-detalhe-row';
+            linha.id = `estqRow_${idx}`;
+            const celula = document.createElement('td');
+            celula.colSpan = 5;
+            celula.append(box);
+            linha.append(celula);
+            tag.closest('tr').insertAdjacentElement('afterend', linha);
         }
 
         function atualizarAvisoEstoque() {
@@ -3497,7 +3539,8 @@ Capa silicone R$ 50,00
             for (const p of (usando ? selectedProducts : [])) {
                 const r = _estoquePorIdx[p._idx];
                 if (!r || r.erro || !r.modelo || !r.modelo.length || !r.cores.length) continue;
-                const nome = String(p.produto).replace(/\s+/g, ' ').trim();
+                // Sem a ficha técnica entre parênteses: "XIAOMI REDMI 15C (Azul)", não a linha inteira.
+                const nome = String(p.produto).split('(')[0].replace(/\s+/g, ' ').trim() || String(p.produto).trim();
                 // Com várias cores na linha, diz quais faltam; com uma, basta o nome.
                 const quais = (filtro) => {
                     const cs = r.cores.filter(filtro);
