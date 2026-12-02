@@ -146,3 +146,38 @@ test("eletrônicos: tipo, número e BTU diferentes não casam", () => {
   assert.equal(nomeAchado("AR CONDICIONADO ELGIN (9000 BTUS)"), "AR CONDICIONADO ELGIN 9000 BTUS");
   assert.doesNotMatch(nomeAchado("PLAYSTATION 5"), /ECHO/);
 });
+
+const TVS = E._indexar([
+  "SMART TV SEMP 32\" HD TV S42", "SMART TV  SEM 43“P  43S42", "SMART TV LG 32\"  LB65 HDR10 PRO", "SMART TV HISENSE 40\" A4",
+  "SMART TV HISENSE 43\" A4", "SMART TV LG 50\"  LED TV", "SMART TV LG 55\" QNED73A", "SMART TV LG 55\" LED TV",
+  "SMART TV SAMSUNG 50“ QLED Q7F", "SMART TV SAMSUNG 50“ U8100F", "SMART TV SAMSUNG 55“ U8600F", "SMART TV SAMSUNG 55“ CU8000",
+  "SMART TV SAMSUNG 58“", "SMART TV PHILIPS 58\" 4K UHD LED", "SMART TV SAMSUNG 58\" CRYSTAL UHD U8000H", "AMAZON FIRE TV STICK HD 8GB/WIFI 5",
+].map((nome, i) => ({ id: 300 + i, nome, estoque: 1 })));
+
+function tvAchada(nome) {
+  const r = E._casar(nome, TVS);
+  return (r.aproximado ? "≈ " : "") + (r.cores[0]?.produto?.nome.replace(/\s+/g, " ") ?? "—");
+}
+
+test("TV: polegadas + marca + começo do código, nos dois formatos", () => {
+  const casos = [
+    ["SMART TV 32\" SEMP HD LED (32S42 / GOOGLE TV, 2 HDMI)", "SMART TV SEMP 32\" HD TV S42"],
+    ["Smart TV 32\" LG HD LCD AI 32LB650BPSA WebOS 26 2026", "SMART TV LG 32\" LB65 HDR10 PRO"],
+    ["Smart TVHisense FHD 40\" Polegadas 40A4NV com HDR10", "SMART TV HISENSE 40\" A4"],
+    ["SMART TV SAMSUNG 50\" (QLED ULTRA VISION AI 4K Q7F / CONTROLE POR GESTOS)", "SMART TV SAMSUNG 50“ QLED Q7F"],
+    ["SMART TV 55\" SAMSUNG (UN55U8600FGXZD / 4K UHD, TIZEN)", "SMART TV SAMSUNG 55“ U8600F"],
+    // Sem código no cadastro: marca e polegadas, marcado como aproximado.
+    ["SMART TV LG 55\" (55AU801C0SA / UHD 4K, THINQ AI)", "≈ SMART TV LG 55\" LED TV"],
+    // A IA tirou a marca: vence a TV de 58" com mais palavras em comum.
+    ["SMART TV 58\" (4K UHD LED, 58PUG7019/78 / WIFI)", "≈ SMART TV PHILIPS 58\" 4K UHD LED"],
+  ];
+  for (const [lista, esperado] of casos) assert.equal(tvAchada(lista), esperado, lista);
+});
+
+test("TV: polegada, marca ou código diferentes não casam", () => {
+  assert.equal(tvAchada("SMART TV SAMSUNG 50\" (UN50U8000)"), "—", "U8000 não é Q7F nem U8100F");
+  assert.equal(tvAchada("SMART TV 43\" LG (43UT80)"), "—");
+  assert.equal(tvAchada("SMART TV HISENSE 43\" (43A4NV)"), "SMART TV HISENSE 43\" A4");
+  // Fire TV Stick "transforma TV em smart TV" e continua não sendo TV.
+  assert.doesNotMatch(tvAchada("AMAZON FIRE TV STICK HD (TRANSFORMA TV EM SMART TV)"), /SMART TV/);
+});

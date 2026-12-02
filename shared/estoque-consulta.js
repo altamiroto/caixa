@@ -129,6 +129,58 @@
         return m ? Number(m[1]) : 0;
     }
 
+    /*
+     * TV. O cadastro escreve marca, polegadas e um código curto ("SMART TV SEMP
+     * 32" HD TV S42", "SMART TV LG 32" LB65", "SAMSUNG 55“ U8600F"); a lista traz
+     * o código do fabricante inteiro ("32S42", "32LB650BPSA", "UN55U8600FGXZD").
+     * Casa por polegadas + marca + começo do código.
+     */
+    const MARCAS_DE_TV = { samsung: 'samsung', lg: 'lg', semp: 'semp', sem: 'semp', tcl: 'tcl', hisense: 'hisense', philco: 'philco',
+        philips: 'philips', aoc: 'aoc', toshiba: 'toshiba', multi: 'multilaser', multilaser: 'multilaser', panasonic: 'panasonic', sony: 'sony' };
+    const NAO_E_CODIGO = new Set(['4k', '8k', 'hdr10', 'hdr', 'fhd', 'uhd', 'hd', 'hdmi', 'dts', 'r32', '5g', '4g']);
+
+    function dadosDeTv(bruto, n) {
+        const sujo = String(bruto || '').toLowerCase();
+        let pol = (sujo.match(/\b(\d{2})\s*(?:["“”]|''|pol\b|polegadas?)/) || sujo.match(/\btv\s*(\d{2})\b/) || [])[1] || '';
+        // Marca grudada no "TV" ("Smart TVHisense") também vale.
+        let marca = '';
+        for (const p of n.replace(/\//g, ' ').split(' ')) {
+            const limpo = p.replace(/^smart/, '').replace(/^tv/, '');
+            if (MARCAS_DE_TV[limpo]) { marca = MARCAS_DE_TV[limpo]; break; }
+        }
+        // Códigos: letras e números juntos. Tira as polegadas do começo ("32S42" → "S42",
+        // "UN55U8600FGXZD" → "U8600FGXZD", "58PUG7019/78" → "PUG7019").
+        const codigos = [];
+        for (const p of norm(sujo.replace(/\/\d+\b/g, ' ')).split(' ')) {
+            if (!/\d/.test(p) || !/[a-z]/.test(p) || NAO_E_CODIGO.has(p) || ehMedida(p)) continue;
+            const m = p.match(/^(?:un|qn|lh)?(\d{2})([a-z].*)$/);
+            if (m && Number(m[1]) >= 24) {
+                if (!pol) pol = m[1];
+                if (m[2].length >= 2) codigos.push(m[2]);
+                continue;
+            }
+            codigos.push(p);
+        }
+        return { pol, marca, codigos };
+    }
+
+    /** Nota de uma TV do cadastro para a TV da lista; 0 = não é ela. */
+    function notaTv(lista, prod) {
+        const a = lista.tv;
+        const b = prod.tv;
+        if (!a || !b || !a.pol || a.pol !== b.pol) return 0;
+        if (a.marca && b.marca && a.marca !== b.marca) return 0;
+        let codigoBate = false;
+        if (a.codigos.length && b.codigos.length) {
+            codigoBate = a.codigos.some(x => b.codigos.some(y => x.startsWith(y) || y.startsWith(x)));
+            if (!codigoBate) return 0; // códigos diferentes: outro modelo
+        }
+        // Desempate: palavras em comum no nome inteiro — a IA põe "4K UHD LED" entre parênteses.
+        let comuns = 0;
+        for (const p of lista.palavras) if (p.length >= 2 && !/^(smart|tv|de|com|e)$/.test(p) && prod.palavras.has(p)) comuns++;
+        return 1 + (codigoBate ? 3 : 0) + (a.marca && a.marca === b.marca ? 1 : 0) + Math.min(comuns, 9) * 0.1;
+    }
+
     /** As peças de um nome, para comparar lista e sistema. */
     function pecas(nome, { doCadastro = false } = {}) {
         const bruto = String(nome || '');
@@ -166,7 +218,10 @@
         for (const p of n.replace(/\//g, ' ').split(' ')) { const c = categoriaDe(p); if (c) categorias.add(c); }
         if (/\bar\s+condicionado\b/.test(n)) categorias.add('ar');
         // TV: "SMART TV", ou polegadas ('50"', "43“") — nunca casa com ar-condicionado da mesma marca.
-        if (/\bsmart\s*tv\b/.test(n) || /\b\d{2}\s*["“”]/.test(bruto) || /\bpolegadas?\b/.test(n)) categorias.add('tv');
+        if (/\bsmart\s*tv/.test(n) || /\b\d{2}\s*["“”]/.test(bruto) || /\bpolegadas?\b/.test(n)) categorias.add('tv');
+        // "Fire TV Stick (transforma TV em smart TV)" não é TV.
+        if (categorias.has('stick') || categorias.has('acessorio')) categorias.delete('tv');
+        const tv = categorias.has('tv') ? dadosDeTv(bruto, n) : null;
 
         const variantes = [];
         const modelo = [];   // 1ª tentativa: todas têm de estar no produto
@@ -196,7 +251,7 @@
         return {
             mem, armazenamento, rede, volt, cores, modelo, soltas, digitos,
             btu: categorias.has('ar') ? btuDe(bruto) : 0,
-            categorias,
+            categorias, tv,
             variantes: [...new Set(variantes)].sort().join('+'),
             palavras: new Set(todas), pares,
             acessorio: ehAcessorio(n),
@@ -468,6 +523,19 @@
     function casar(nome, catalogo) {
         const lista = pecas(nome);
         const semCor = textoSemCor(nome);
+        if (lista.tv && lista.tv.pol) {
+            const notas = catalogo
+                .map(p => ({ p, nota: notaTv(lista, p.pecas) }))
+                .filter(x => x.nota > 0)
+                .sort((a, b) => b.nota - a.nota || b.p.estoque - a.p.estoque);
+            const modelo = notas.map(x => x.p);
+            // Certeza só quando o código bateu; por marca e polegadas é o mais parecido.
+            const aproximado = notas.length > 0 && notas[0].nota < 4;
+            const cores = modelo.length
+                ? [{ chave: '', rotulo: '', produto: resumo(modelo[0]), candidatos: modelo.slice(0, 4).map(p => resumo(p)) }]
+                : [];
+            return { nome, modelo: modelo.slice(0, 8).map(p => resumo(p)), cores, corDaLista: false, aproximado };
+        }
         let modelo = catalogo
             .filter(p => casaModelo(lista, p.pecas))
             .map(p => ({ p, peso: pesoDaDiferenca(lista, p.pecas) }))
