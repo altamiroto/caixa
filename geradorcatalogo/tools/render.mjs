@@ -38,6 +38,10 @@
  *   --linhas <n>      mosaico: linhas por imagem, 1 a 10      (padrão: 4)
  *                     o que não cabe vai para a imagem seguinte
  *   --precos <t>      ambos | avista | cartao — "avista" só dinheiro/Pix, "cartao" só cartão
+ *   --ordem-precos <t> avista | cartao — no mosaico/vitrine, qual preço fica em cima
+ *   --caixa-preco <t> avista | cartao — ativa a caixa colorida no preço escolhido
+ *   --caixa-formato <t> tema | reto | suave | arredondado | capsula — formato da caixa
+ *   --caixa-cor <#hex> cor personalizada da caixa de preço (padrão: cor do tema)
  *   --enfase <t>      mosaico: avista | cartao — qual preço sai grande
  *   --cartao <t>      mosaico: total | parcelas — "parcelas" destaca o valor
  *                     da parcela de cada produto, com o total miúdo embaixo
@@ -68,7 +72,16 @@ import { dirname, join, normalize } from 'node:path';
 import { chromium } from 'playwright';
 
 import { parseVarios } from '../src/parser/parse.js';
-import { LARGURA, ALTURA, alinhamentosDe, MARGENS, LAYOUTS } from '../src/render/template.js';
+import {
+  LARGURA,
+  ALTURA,
+  alinhamentosDe,
+  MARGENS,
+  LAYOUTS,
+  ORDENS_PRECO,
+  CAIXA_PRECO_ALVOS,
+  CAIXA_PRECO_FORMATOS,
+} from '../src/render/template.js';
 import { TEMA_PADRAO, TEMAS, sortearTema, TONS, FAMILIAS_POR_TOM } from '../src/themes/temas.js';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -99,6 +112,8 @@ function lerArgumentos(argv) {
     paginasMax: undefined,
     layout: undefined,
     mosaico: {},
+    ordemPrecos: undefined,
+    caixaPreco: { ativa: false },
     remover: '',
     alinhar: {},
     margens: {},
@@ -128,7 +143,17 @@ function lerArgumentos(argv) {
     else if (a === '--colunas') opcoes.mosaico.colunas = Number(proximo());
     else if (a === '--linhas') opcoes.mosaico.linhas = Number(proximo());
     else if (a === '--precos') opcoes.precos = proximo();
-    else if (a === '--enfase') opcoes.mosaico.enfase = proximo();
+    else if (a === '--ordem-precos') opcoes.ordemPrecos = proximo();
+    else if (a === '--caixa-preco') {
+      opcoes.caixaPreco.ativa = true;
+      opcoes.caixaPreco.alvo = proximo();
+    } else if (a === '--caixa-formato') {
+      opcoes.caixaPreco.ativa = true;
+      opcoes.caixaPreco.formato = proximo();
+    } else if (a === '--caixa-cor') {
+      opcoes.caixaPreco.ativa = true;
+      opcoes.caixaPreco.cor = proximo();
+    } else if (a === '--enfase') opcoes.mosaico.enfase = proximo();
     else if (a === '--cartao') opcoes.mosaico.cartao = proximo();
     else if (a === '--sem-total') opcoes.mosaico.total = false;
     else if (a === '--disposicao') opcoes.mosaico.disposicao = proximo();
@@ -169,6 +194,17 @@ function lerArgumentos(argv) {
   }
   if (opcoes.layout && !LAYOUTS.includes(opcoes.layout)) {
     throw new Error(`Layout "${opcoes.layout}" não existe. Use: ${LAYOUTS.join(', ')}`);
+  }
+  if (opcoes.ordemPrecos && !ORDENS_PRECO.includes(opcoes.ordemPrecos)) {
+    throw new Error(`Ordem de preços "${opcoes.ordemPrecos}" inválida. Use: ${ORDENS_PRECO.join(', ')}`);
+  }
+  if (opcoes.caixaPreco.alvo && !CAIXA_PRECO_ALVOS.includes(opcoes.caixaPreco.alvo)) {
+    throw new Error(`Alvo da caixa "${opcoes.caixaPreco.alvo}" inválido. Use: ${CAIXA_PRECO_ALVOS.join(', ')}`);
+  }
+  if (opcoes.caixaPreco.formato && !CAIXA_PRECO_FORMATOS.includes(opcoes.caixaPreco.formato)) {
+    throw new Error(
+      `Formato da caixa "${opcoes.caixaPreco.formato}" inválido. Use: ${CAIXA_PRECO_FORMATOS.join(', ')}`,
+    );
   }
   if (opcoes.margens.preset && !MARGENS[opcoes.margens.preset]) {
     throw new Error(`Margem "${opcoes.margens.preset}" não existe. Use: ${Object.keys(MARGENS).join(', ')}`);
@@ -317,6 +353,8 @@ async function main() {
     layout: opcoes.layout,
     mosaico: opcoes.mosaico,
     precos: opcoes.precos,
+    ordemPrecos: opcoes.ordemPrecos,
+    caixaPreco: opcoes.caixaPreco,
     remover: opcoes.remover,
     alinhar: opcoes.alinhar,
     margens: opcoes.margens,

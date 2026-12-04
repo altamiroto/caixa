@@ -1023,3 +1023,137 @@ test('mosaico com foto: cada cartão ganha a foto, e "Alterar" troca a de um pro
   await pagina.waitForSelector('.foto-item[data-estado="nenhuma"]');
   assert.deepEqual(erros, []);
 });
+
+test('caixa de destaque no preço fora do aleatório: ativa, escolhe dinheiro ou cartão, formato e cor', async (t) => {
+  const { navegador, pagina, erros } = await abrirEstudio();
+  t.after(() => navegador.close());
+
+  await preencher(pagina, [await readFile(join(RAIZ, 'samples/acessorios-varejo.txt'), 'utf8')]);
+  await pagina.selectOption('#tema', 'limpo');
+  await pagina.selectOption('#layout', 'mosaico');
+  await pagina.click('#gerar');
+  await pagina.waitForSelector('.moldura .mcard');
+
+  const estilosPrecos = () =>
+    pagina.evaluate(() => {
+      // Escolhe um cartão que tenha os dois preços.
+      const card = [...document.querySelectorAll('.moldura .mcard')].find(
+        (c) => c.querySelector('.mcard__preco--avista') && c.querySelector('.mcard__preco--parcelado'),
+      );
+      const a = card.querySelector('.mcard__preco--avista');
+      const p = card.querySelector('.mcard__preco--parcelado');
+      const ca = getComputedStyle(a);
+      const cp = getComputedStyle(p);
+      return {
+        avistaBg: ca.backgroundColor,
+        avistaRaio: parseFloat(ca.borderTopLeftRadius),
+        cartaoBg: cp.backgroundColor,
+        cartaoRaio: parseFloat(cp.borderTopLeftRadius),
+        cartaoCorTexto: cp.color,
+        avistaTop: a.offsetTop,
+        cartaoTop: p.offsetTop,
+        estourou: card.scrollHeight > card.clientHeight + 1 || card.scrollWidth > card.clientWidth + 1,
+      };
+    });
+
+  // No tema claro "limpo" sem a caixa ligada, os dois preços são transparentes.
+  let e = await estilosPrecos();
+  assert.equal(e.avistaBg, 'rgba(0, 0, 0, 0)');
+  assert.equal(e.cartaoBg, 'rgba(0, 0, 0, 0)');
+  assert.ok(e.avistaTop < e.cartaoTop, 'padrão: dinheiro em cima, cartão embaixo');
+
+  // Ativa a caixa no dinheiro (padrão) com cor do tema.
+  await pagina.check('#caixa-ativa');
+  assert.equal(await pagina.isVisible('#painel-caixa'), true);
+  await pagina.click('#gerar');
+  await pagina.waitForSelector('.moldura .pagina[data-caixa-preco="avista"]');
+  e = await estilosPrecos();
+  assert.notEqual(e.avistaBg, 'rgba(0, 0, 0, 0)', 'dinheiro deveria ganhar caixa colorida');
+  assert.equal(e.cartaoBg, 'rgba(0, 0, 0, 0)', 'cartão deve continuar discreto');
+  assert.equal(e.estourou, false);
+
+  // Move a caixa para o cartão, quinas vivas, cor verde, e põe cartão em cima.
+  await pagina.selectOption('#caixa-alvo', 'cartao');
+  await pagina.selectOption('#caixa-formato', 'reto');
+  await pagina.selectOption('#caixa-cor-modo', '#15803d');
+  await pagina.selectOption('#ordem-precos', 'cartao');
+  await pagina.selectOption('#mos-enfase', 'cartao');
+  await pagina.click('#gerar');
+  await pagina.waitForSelector('.moldura .pagina[data-caixa-preco="cartao"][data-ordem-precos="cartao"]');
+
+  e = await estilosPrecos();
+  assert.equal(e.cartaoBg, 'rgb(21, 128, 61)', 'cartão deveria receber a cor verde');
+  assert.equal(e.avistaBg, 'rgba(0, 0, 0, 0)', 'dinheiro deveria perder a caixa');
+  assert.equal(e.cartaoRaio, 0, 'quinas vivas = raio 0');
+  assert.ok(e.cartaoTop < e.avistaTop, 'cartão deveria ficar acima do dinheiro');
+  assert.equal(e.estourou, false);
+
+  // Formato cápsula + cor personalizada amarela (texto escuro para contraste).
+  await pagina.selectOption('#caixa-formato', 'capsula');
+  await pagina.selectOption('#caixa-cor-modo', 'personalizada');
+  assert.equal(await pagina.isVisible('#caixa-cor'), true);
+  await pagina.fill('#caixa-cor', '#eab308');
+  await pagina.click('#gerar');
+  await pagina.waitForSelector('.moldura .pagina[data-caixa-formato="capsula"]');
+
+  e = await estilosPrecos();
+  assert.equal(e.cartaoBg, 'rgb(234, 179, 8)');
+  assert.ok(e.cartaoRaio > 8, `esperava raio arredondado na cápsula, veio ${e.cartaoRaio}`);
+  assert.equal(e.cartaoCorTexto, 'rgb(17, 17, 17)', 'amarelo precisa de texto escuro');
+  assert.equal(e.estourou, false);
+
+  // Persistência ao recarregar e volta ao padrão em "Restaurar padrão".
+  await pagina.waitForTimeout(500);
+  await pagina.reload({ waitUntil: 'networkidle' });
+  await pagina.waitForSelector('#listas textarea');
+  assert.equal(await pagina.isChecked('#caixa-ativa'), true);
+  assert.equal(await pagina.inputValue('#caixa-alvo'), 'cartao');
+  assert.equal(await pagina.inputValue('#caixa-formato'), 'capsula');
+  assert.equal(await pagina.inputValue('#caixa-cor-modo'), 'personalizada');
+  assert.equal(await pagina.inputValue('#caixa-cor'), '#eab308');
+  assert.equal(await pagina.inputValue('#ordem-precos'), 'cartao');
+
+  await pagina.click('#restaurar');
+  assert.equal(await pagina.isChecked('#caixa-ativa'), false);
+  assert.equal(await pagina.isVisible('#painel-caixa'), false);
+  assert.equal(await pagina.inputValue('#ordem-precos'), 'avista');
+  assert.deepEqual(erros, []);
+});
+
+test('tema aleatório com caixa no cartão mantém as cores sorteadas no preço de cartão', async (t) => {
+  const { navegador, pagina, erros } = await abrirEstudio();
+  t.after(() => navegador.close());
+
+  await pagina.evaluate(() => localStorage.removeItem('gc:sorteio'));
+  await preencher(pagina, [await readFile(join(RAIZ, 'samples/acessorios-varejo.txt'), 'utf8')]);
+  await pagina.selectOption('#layout', 'mosaico');
+  await pagina.check('#tema-aleatorio');
+  await pagina.check('#caixa-ativa');
+  await pagina.selectOption('#caixa-alvo', 'cartao');
+
+  const lerFundoCartao = () =>
+    pagina.evaluate(() => {
+      const card = [...document.querySelectorAll('.moldura .mcard')].find(
+        (c) => c.querySelector('.mcard__preco--avista') && c.querySelector('.mcard__preco--parcelado'),
+      );
+      const p = card.querySelector('.mcard__preco--parcelado');
+      const a = card.querySelector('.mcard__preco--avista');
+      return {
+        cartaoImg: getComputedStyle(p).backgroundImage,
+        avistaImg: getComputedStyle(a).backgroundImage,
+      };
+    });
+
+  await pagina.click('#gerar');
+  await pagina.waitForSelector('.moldura .pagina[data-caixa-preco="cartao"]');
+  const g1 = await lerFundoCartao();
+  assert.match(g1.cartaoImg, /gradient/, 'cartão deveria receber o gradiente sorteado');
+  assert.equal(g1.avistaImg, 'none', 'dinheiro não deveria ficar com o gradiente');
+
+  await pagina.click('#gerar');
+  await pagina.waitForSelector('.moldura .pagina[data-caixa-preco="cartao"]');
+  const g2 = await lerFundoCartao();
+  assert.match(g2.cartaoImg, /gradient/);
+  assert.notEqual(g2.cartaoImg, g1.cartaoImg, 'a cor da caixa sorteada deve mudar a cada geração');
+  assert.deepEqual(erros, []);
+});

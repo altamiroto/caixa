@@ -56,6 +56,10 @@ npx serve .        # ou: python3 -m http.server
 | `--layout` | `tabela` | `tabela`, `duplo`, `grade`, `vitrine` ou `mosaico` |
 | `--colunas` / `--linhas` | `3` / `4` | Mosaico: cartões por linha (1–6) e linhas por imagem (1–10) |
 | `--precos` | `ambos` | `avista` só dinheiro/Pix, `cartao` só cartão — em todos os layouts |
+| `--ordem-precos` | `avista` | Mosaico e vitrine: `avista` (dinheiro em cima) ou `cartao` (cartão em cima) |
+| `--caixa-preco` | do tema | `avista` ou `cartao` — ativa a caixa colorida de destaque no preço escolhido |
+| `--caixa-formato` | `tema` | Formato da caixa: `tema`, `reto` (quinas vivas), `suave`, `arredondado` ou `capsula` |
+| `--caixa-cor` | do tema | Cor personalizada em hex (`#15803d`) para a caixa de preço |
 | `--enfase` | `avista` | Mosaico: `avista` ou `cartao` — qual preço sai grande |
 | `--cartao` | `total` | Mosaico: `total` ou `parcelas` (destaca o valor da parcela de cada produto) |
 | `--sem-total` | — | Mosaico/parcelas: só a parcela, sem o total miúdo embaixo |
@@ -85,8 +89,9 @@ linhas que faltam com vagas vazias, para o cartão ter o mesmo tamanho em todas.
 Cada cartão traz o nome no topo, a cor, e embaixo o preço de dinheiro/pix com
 o de cartão abaixo dele:
 
-- **Preço em destaque** escolhe qual sai grande (dinheiro ou cartão); a ordem
-  não muda.
+- **Preço em destaque** escolhe qual sai grande (dinheiro ou cartão).
+- **Ordem dos preços** escolhe qual fica em cima e qual fica embaixo (dinheiro em cima ou cartão em cima).
+- **Caixa de destaque no preço** ativa a caixa colorida mesmo fora do tema aleatório, escolhendo se fica no dinheiro ou no cartão, o formato (quinas vivas, cantos suaves, arredondado, cápsula ou do tema) e a cor.
 - **Preço de cartão: "Parcelas"** destaca o valor da parcela de cada produto,
   como está na lista: "10x de" pequeno, "94,90" grande, sem cifrão. O total
   vai embaixo bem miúdo — ou some, desmarcando "Mostrar o total", para o

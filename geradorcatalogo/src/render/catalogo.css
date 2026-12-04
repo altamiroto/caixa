@@ -346,7 +346,7 @@
 
 .linha__preco {
   padding: calc(5px * var(--escala)) calc(12px * var(--escala));
-  border-radius: calc(10px * var(--escala));
+  border-radius: var(--caixa-preco-raio, calc(10px * var(--escala)));
   font-size: var(--fonte-preco);
   font-weight: 900;
   line-height: 1.1;
@@ -461,7 +461,7 @@
 
 .cartao__preco {
   padding: calc(5px * var(--escala)) calc(9px * var(--escala));
-  border-radius: calc(10px * var(--escala) * var(--raio-mult, 1));
+  border-radius: var(--caixa-preco-raio, calc(10px * var(--escala) * var(--raio-mult, 1)));
   font-size: max(calc(31px * var(--escala)), 18px);
   font-weight: 900;
   line-height: 1.05;
@@ -599,10 +599,14 @@
   flex-direction: column;
   align-items: center;
   padding: calc(6px * var(--escala)) calc(10px * var(--escala));
-  border-radius: calc(10px * var(--escala) * var(--raio-mult, 1));
+  border-radius: var(--caixa-preco-raio, calc(10px * var(--escala) * var(--raio-mult, 1)));
   line-height: 1.05;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+.pagina[data-caixa-formato='capsula'] .mcard__preco {
+  padding-inline: calc(14px * var(--escala));
 }
 
 .mcard__preco--avista {
@@ -769,7 +773,7 @@
 .cartao--vitrine .cartao__heroi {
   margin-top: auto;
   padding: calc(6px * var(--escala)) calc(10px * var(--escala));
-  border-radius: calc(12px * var(--escala) * var(--raio-mult, 1));
+  border-radius: var(--caixa-preco-raio, calc(12px * var(--escala) * var(--raio-mult, 1)));
   background: var(--preco-avista-fundo);
   color: var(--preco-avista-tinta);
   font-size: max(calc(46px * var(--escala)), 26px);
@@ -780,11 +784,31 @@
   font-variant-numeric: tabular-nums;
 }
 
+.pagina[data-caixa-preco='avista'] .cartao--vitrine .cartao__heroi--parcelado,
+.pagina[data-caixa-preco='cartao'] .cartao--vitrine .cartao__heroi--parcelado {
+  background: var(--preco-parcelado-fundo);
+  color: var(--preco-parcelado-tinta);
+}
+
 .cartao--vitrine .cartao__nota {
   font-size: max(calc(16px * var(--escala)), 10px);
   font-weight: 700;
   text-align: center;
   color: var(--linha-tinta-suave, var(--tinta-suave));
+}
+
+.pagina[data-caixa-preco='cartao'] .cartao--vitrine .cartao__nota--parcelado {
+  padding: calc(4px * var(--escala)) calc(10px * var(--escala));
+  border-radius: var(--caixa-preco-raio, calc(10px * var(--escala) * var(--raio-mult, 1)));
+  background: var(--preco-parcelado-fundo);
+  color: var(--preco-parcelado-tinta);
+}
+
+.pagina[data-caixa-preco='avista'] .cartao--vitrine .cartao__nota--avista {
+  padding: calc(4px * var(--escala)) calc(10px * var(--escala));
+  border-radius: var(--caixa-preco-raio, calc(10px * var(--escala) * var(--raio-mult, 1)));
+  background: var(--preco-avista-fundo);
+  color: var(--preco-avista-tinta);
 }
 
 /* ------------------------------------------------------- alinhamento das colunas */

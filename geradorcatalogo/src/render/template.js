@@ -7,6 +7,7 @@
 
 import { formatarValor } from '../parser/precos.js';
 import { varsCss, obterTema } from '../themes/temas.js';
+import { coresDe, razao } from '../themes/cor.js';
 import { removerTermos } from './limpeza.js';
 
 export const LARGURA = 1080;
@@ -118,6 +119,114 @@ export const PRECOS_MOSTRADOS = ['ambos', 'avista', 'cartao'];
 
 export function normalizarPrecos(valor) {
   return PRECOS_MOSTRADOS.includes(valor) ? valor : 'ambos';
+}
+
+/**
+ * Ordem vertical dos preços nos layouts empilhados (mosaico e vitrine):
+ * dinheiro em cima (padrão) ou cartão em cima.
+ */
+export const ORDENS_PRECO = ['avista', 'cartao'];
+
+export function normalizarOrdemPrecos(valor) {
+  return ORDENS_PRECO.includes(valor) ? valor : 'avista';
+}
+
+/**
+ * Caixa colorida de destaque no preço: pode ser ativada mesmo fora do tema
+ * aleatório, escolhida no dinheiro ou no cartão, com formato e cor próprios.
+ */
+export const CAIXA_PRECO_ALVOS = ['avista', 'cartao'];
+export const CAIXA_PRECO_FORMATOS = ['tema', 'reto', 'suave', 'arredondado', 'capsula'];
+export const CAIXA_PRECO_PADRAO = {
+  ativa: false,
+  alvo: 'avista',
+  formato: 'tema',
+  cor: '',
+};
+
+const COR_HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+const BRANCO_RGB = { r: 255, g: 255, b: 255 };
+const ESCURO_RGB = { r: 17, g: 17, b: 17 };
+const PRETO_RGB = { r: 0, g: 0, b: 0 };
+
+const RAIO_CAIXA_FORMATO = {
+  reto: '0px',
+  suave: 'calc(5px * var(--escala))',
+  arredondado: 'calc(12px * var(--escala))',
+  capsula: 'calc(22px * var(--escala))',
+};
+
+export function normalizarCaixaPreco(c = {}) {
+  if (!c || typeof c !== 'object') return { ...CAIXA_PRECO_PADRAO };
+  const corBruta = typeof c.cor === 'string' ? c.cor.trim() : '';
+  return {
+    ativa: c.ativa === true,
+    alvo: CAIXA_PRECO_ALVOS.includes(c.alvo) ? c.alvo : CAIXA_PRECO_PADRAO.alvo,
+    formato: CAIXA_PRECO_FORMATOS.includes(c.formato) ? c.formato : CAIXA_PRECO_PADRAO.formato,
+    cor: COR_HEX.test(corBruta) ? corBruta.toLowerCase() : '',
+  };
+}
+
+/** Tinta de alto contraste sobre uma cor sólida (garante razão >= 4.5). */
+function tintaContraste(corCss) {
+  const rgb = coresDe(corCss)[0];
+  if (!rgb) return '#ffffff';
+  const rBranco = razao(BRANCO_RGB, rgb);
+  const rPreto = razao(PRETO_RGB, rgb);
+  if (rBranco >= rPreto) return '#ffffff';
+  return razao(ESCURO_RGB, rgb) >= 4.5 ? '#111111' : '#000000';
+}
+
+/**
+ * Variáveis CSS que ativam/movem a caixa colorida de destaque no preço.
+ * Desligada, não sobrescreve nada — preserva integralmente o tema atual.
+ */
+export function varsCaixaPreco(temaOuId, caixaPreco) {
+  const cfg = normalizarCaixaPreco(caixaPreco);
+  if (!cfg.ativa) return {};
+
+  const tema = obterTema(temaOuId);
+  const v = tema.vars ?? {};
+  const semFundo = (valor) => !valor || /^(transparent|none)$/i.test(String(valor).trim());
+
+  let caixaFundo;
+  let caixaTinta;
+  if (cfg.cor) {
+    caixaFundo = cfg.cor;
+    caixaTinta = tintaContraste(cfg.cor);
+  } else if (!semFundo(v['--preco-avista-fundo'])) {
+    caixaFundo = v['--preco-avista-fundo'];
+    caixaTinta = v['--preco-avista-tinta'];
+  } else {
+    // Temas claros curados (limpo, rose, menta...) têm preço à vista transparente:
+    // derivamos a caixa da cor de destaque do próprio tema, com tinta legível.
+    caixaFundo = v['--destaque'] || '#2563eb';
+    caixaTinta = tintaContraste(caixaFundo);
+  }
+
+  // O outro preço fica discreto, usando o par secundário do próprio tema.
+  const discretoFundo = v['--preco-parcelado-fundo'] ?? 'transparent';
+  const discretoTinta = v['--preco-parcelado-tinta'] ?? v['--linha-tinta'] ?? v['--tinta'];
+
+  const saida =
+    cfg.alvo === 'cartao'
+      ? {
+          '--preco-parcelado-fundo': caixaFundo,
+          '--preco-parcelado-tinta': caixaTinta,
+          '--preco-avista-fundo': discretoFundo,
+          '--preco-avista-tinta': discretoTinta,
+        }
+      : {
+          '--preco-avista-fundo': caixaFundo,
+          '--preco-avista-tinta': caixaTinta,
+          '--preco-parcelado-fundo': discretoFundo,
+          '--preco-parcelado-tinta': discretoTinta,
+        };
+
+  if (RAIO_CAIXA_FORMATO[cfg.formato]) {
+    saida['--caixa-preco-raio'] = RAIO_CAIXA_FORMATO[cfg.formato];
+  }
+  return saida;
 }
 
 /**
@@ -322,7 +431,7 @@ function htmlCartao(produto, colunas, opcoes, pecas) {
   </div>`;
 }
 
-/** Vitrine: o preço à vista vira o herói, e o parcelado desce para nota. */
+/** Vitrine: um preço vira o herói em cima, e o outro desce para nota. */
 function htmlVitrine(produto, colunas, opcoes, pecas) {
   const cor = pecas.cores
     ? `<div class="cartao__cor">${escapar(pecas.cores)}</div>`
@@ -330,26 +439,39 @@ function htmlVitrine(produto, colunas, opcoes, pecas) {
 
   const n = colunas.parcelasDominante;
   const mostrar = colunas.mostrarPrecos ?? 'ambos';
-  // "Só cartão": o herói é o preço de cartão, quando o produto tem um.
-  const heroiNoCartao = mostrar === 'cartao' && Boolean(produto.parcelado);
+  const ordem = normalizarOrdemPrecos(opcoes.ordemPrecos ?? opcoes.mosaico?.ordem);
+  // "Só cartão" ou ordem "cartão em cima": o herói é o preço de cartão, quando o produto tem um.
+  const heroiNoCartao =
+    (mostrar === 'cartao' || (mostrar === 'ambos' && ordem === 'cartao')) && Boolean(produto.parcelado);
   const heroi = heroiNoCartao
     ? produto.parcelado
     : pecas.precoDe('avista') ?? pecas.precoDe('parcelado');
+  const heroiTipo = heroiNoCartao ? 'parcelado' : produto.avista ? 'avista' : 'parcelado';
   const rotuloHeroi = heroiNoCartao
     ? `em até ${produto.parcelado.parcelas ?? n ?? 10}x`
     : 'à vista';
-  const outro = pecas.precoDe('parcelado');
-  const nota =
-    mostrar === 'ambos' && outro && heroi && outro.valor !== heroi.valor
-      ? `<div class="cartao__nota">ou ${escapar(formatarValor(outro.valor))} em ${
+
+  let nota = '';
+  if (mostrar === 'ambos' && heroi) {
+    if (heroiNoCartao) {
+      const outro = pecas.precoDe('avista');
+      if (outro && outro.valor !== heroi.valor) {
+        nota = `<div class="cartao__nota cartao__nota--avista">ou ${escapar(formatarValor(outro.valor))} à vista</div>`;
+      }
+    } else {
+      const outro = pecas.precoDe('parcelado');
+      if (outro && outro.valor !== heroi.valor) {
+        nota = `<div class="cartao__nota cartao__nota--parcelado">ou ${escapar(formatarValor(outro.valor))} em ${
           outro.parcelas ?? n ?? 10
-        }x</div>`
-      : '';
+        }x</div>`;
+      }
+    }
+  }
 
   return `<div class="cartao cartao--vitrine">
     <div class="cartao__nome">${pecas.selo}${escapar(pecas.nome)}${pecas.obs}</div>
     ${cor}
-    <div class="cartao__heroi">
+    <div class="cartao__heroi cartao__heroi--${heroiTipo}">
       ${heroi ? escapar(formatarValor(heroi.valor)) : '—'}
       <span class="cartao__rotulo">${escapar(rotuloHeroi)}</span>
     </div>
@@ -404,8 +526,11 @@ function htmlCartaoMosaico(produto, colunas, opcoes, pecas) {
     }
   }
 
+  const ordem = normalizarOrdemPrecos(opcoes.ordemPrecos ?? opcoes.mosaico?.ordem);
   const precos = blocoAvista || blocoCartao
-    ? `${blocoAvista}${blocoCartao}`
+    ? ordem === 'cartao'
+      ? `${blocoCartao}${blocoAvista}`
+      : `${blocoAvista}${blocoCartao}`
     : '<div class="mcard__preco mcard__preco--vazio">—</div>';
 
   // A chave vai no cartão mesmo sem foto: é por ela que a prévia sabe de qual
@@ -543,8 +668,11 @@ export function htmlRodape(opcoes, numero, total) {
  */
 export function htmlPagina({ catalogo, colunas, blocos, numero, total, escala, opcoes = {} }) {
   const margens = normalizarMargens(opcoes.margens);
+  const caixa = normalizarCaixaPreco(opcoes.caixaPreco);
+  const ordemPrecos = normalizarOrdemPrecos(opcoes.ordemPrecos ?? opcoes.mosaico?.ordem);
+  const sobrescritas = { ...varsCaixaPreco(opcoes.tema, caixa), ...opcoes.varsExtras };
   const estilo = [
-    varsCss(opcoes.tema, opcoes.varsExtras),
+    varsCss(opcoes.tema, sobrescritas),
     `--escala:${escala}`,
     // O cabeçalho encolhe bem menos que a tabela: numa lista longa a tabela
     // fica compacta, mas o título continua sendo a chamada do story.
@@ -585,6 +713,9 @@ export function htmlPagina({ catalogo, colunas, blocos, numero, total, escala, o
     data-mosaico-disposicao="${normalizarMosaico(opcoes.mosaico).disposicao}"
     data-mosaico-contorno="${normalizarMosaico(opcoes.mosaico).contorno ? 'sim' : 'nao'}"
     data-mosaico-foto="${posicaoDaFoto(opcoes.mosaico)}"
+    data-caixa-preco="${caixa.ativa ? caixa.alvo : 'tema'}"
+    data-caixa-formato="${caixa.ativa ? caixa.formato : 'tema'}"
+    data-ordem-precos="${ordemPrecos}"
     data-cabecalho="${cabecalho}"
     data-pagina="${numero}">
     ${foto}

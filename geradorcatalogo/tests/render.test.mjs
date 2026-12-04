@@ -26,7 +26,13 @@ import {
   normalizarMosaico,
   MOSAICO_PADRAO,
   normalizarLayout,
+  normalizarOrdemPrecos,
+  normalizarCaixaPreco,
+  CAIXA_PRECO_PADRAO,
+  varsCaixaPreco,
 } from '../src/render/template.js';
+import { piorRazao, baseOpaca } from './contraste.mjs';
+import { TEMAS, sortearTema } from '../src/themes/temas.js';
 
 const catalogoFalso = {
   titulo: 'Teste',
@@ -550,4 +556,119 @@ test('preços: "só dinheiro" e "só cartão" tiram o outro, sem deixar produto 
   // Atacado tem um preço só: "só cartão" não pode esvaziar a página.
   const atacado = parseVarios(readFileSync(new URL('../samples/atacado-celulares.txt', import.meta.url), 'utf8'))[0];
   assert.equal(definirColunas(atacado, { precos: 'cartao' }).precos.length, 1);
+});
+
+// ------------------------------------------------ ordem dos preços e caixa
+
+test('normalizarOrdemPrecos e normalizarCaixaPreco recusam valores inválidos', () => {
+  assert.equal(normalizarOrdemPrecos(), 'avista');
+  assert.equal(normalizarOrdemPrecos('cartao'), 'cartao');
+  assert.equal(normalizarOrdemPrecos('invalido'), 'avista');
+
+  assert.deepEqual(normalizarCaixaPreco(), CAIXA_PRECO_PADRAO);
+  assert.deepEqual(
+    normalizarCaixaPreco({ ativa: 'sim', alvo: 'outro', formato: 'estrela', cor: 'azul' }),
+    CAIXA_PRECO_PADRAO,
+  );
+  assert.deepEqual(
+    normalizarCaixaPreco({ ativa: true, alvo: 'cartao', formato: 'reto', cor: ' #15803D ' }),
+    { ativa: true, alvo: 'cartao', formato: 'reto', cor: '#15803d' },
+  );
+});
+
+test('varsCaixaPreco ativa caixa em temas claros, move para o cartão e garante contraste', () => {
+  // Desligada: não altera nada.
+  assert.deepEqual(varsCaixaPreco('limpo', { ativa: false, alvo: 'cartao', formato: 'reto', cor: '#15803d' }), {});
+
+  // Todos os temas claros curados (que têm preço transparente) ganham caixa legível.
+  for (const id of ['limpo', 'rose', 'menta', 'coral', 'verao', 'sepia']) {
+    const base = baseOpaca(TEMAS[id].vars['--fundo']);
+    const noDinheiro = varsCaixaPreco(id, { ativa: true, alvo: 'avista' });
+    assert.notEqual(noDinheiro['--preco-avista-fundo'], 'transparent', `${id}: caixa não ativou`);
+    assert.equal(noDinheiro['--preco-parcelado-fundo'], 'transparent');
+    assert.ok(
+      piorRazao(noDinheiro['--preco-avista-tinta'], noDinheiro['--preco-avista-fundo'], base) >= 4.5,
+      `${id}: contraste baixo na caixa de dinheiro`,
+    );
+
+    const noCartao = varsCaixaPreco(id, { ativa: true, alvo: 'cartao' });
+    assert.notEqual(noCartao['--preco-parcelado-fundo'], 'transparent', `${id}: caixa não foi para o cartão`);
+    assert.equal(noCartao['--preco-avista-fundo'], 'transparent');
+    assert.ok(
+      piorRazao(noCartao['--preco-parcelado-tinta'], noCartao['--preco-parcelado-fundo'], base) >= 4.5,
+      `${id}: contraste baixo na caixa de cartão`,
+    );
+  }
+
+  // Tema escuro e tema sorteado: mover para o cartão transfere o gradiente e deixa dinheiro discreto.
+  for (const tema of ['noite', sortearTema({ contador: 11 })]) {
+    const original = typeof tema === 'string' ? TEMAS[tema] : tema;
+    const noCartao = varsCaixaPreco(tema, { ativa: true, alvo: 'cartao', formato: 'tema' });
+    assert.equal(noCartao['--preco-parcelado-fundo'], original.vars['--preco-avista-fundo']);
+    assert.equal(noCartao['--preco-parcelado-tinta'], original.vars['--preco-avista-tinta']);
+    assert.equal(noCartao['--preco-avista-fundo'], original.vars['--preco-parcelado-fundo']);
+    assert.equal(noCartao['--caixa-preco-raio'], undefined, 'formato "tema" não trava o raio do sorteio');
+  }
+
+  // Qualquer cor personalizada fecha contraste >= 4.5.
+  for (const cor of ['#eab308', '#15803d', '#1d4ed8', '#ffffff', '#000000', '#22d3ee', '#be185d']) {
+    const v = varsCaixaPreco('limpo', { ativa: true, alvo: 'cartao', cor });
+    assert.equal(v['--preco-parcelado-fundo'], cor);
+    const r = piorRazao(v['--preco-parcelado-tinta'], cor, { r: 255, g: 255, b: 255 });
+    assert.ok(r >= 4.5, `cor ${cor} com contraste ${r.toFixed(2)}`);
+  }
+
+  // Formatos explícitos publicam --caixa-preco-raio.
+  assert.equal(varsCaixaPreco('limpo', { ativa: true, formato: 'reto' })['--caixa-preco-raio'], '0px');
+  assert.match(varsCaixaPreco('limpo', { ativa: true, formato: 'suave' })['--caixa-preco-raio'], /5px/);
+  assert.match(varsCaixaPreco('limpo', { ativa: true, formato: 'arredondado' })['--caixa-preco-raio'], /12px/);
+  assert.match(varsCaixaPreco('limpo', { ativa: true, formato: 'capsula' })['--caixa-preco-raio'], /22px/);
+});
+
+test('ordem dos preços: cartão em cima e dinheiro embaixo no mosaico e na vitrine', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { parseVarios } = await import('../src/parser/parse.js');
+  const cat = parseVarios(readFileSync(new URL('../samples/acessorios-varejo.txt', import.meta.url), 'utf8'))[0];
+  const colunas = definirColunas(cat);
+  const aiwa = cat.secoes[0].produtos.find((p) => p.nome.startsWith('Caixa de Som Boombox Plus AIWA'));
+
+  // Mosaico com cartão em cima (total e parcelas).
+  const cartaoEmCima = htmlProduto(aiwa, colunas, {
+    layout: 'mosaico',
+    ordemPrecos: 'cartao',
+    mosaico: { enfase: 'cartao', cartao: 'parcelas' },
+  });
+  assert.ok(
+    cartaoEmCima.indexOf('mcard__preco--parcelado') < cartaoEmCima.indexOf('mcard__preco--avista'),
+    'cartão deveria vir antes do dinheiro',
+  );
+  assert.match(cartaoEmCima, /mcard__preco--parcelado mcard__preco--parcelas mcard__preco--forte/);
+
+  // Vitrine com cartão em cima: cartão vira herói e dinheiro vai para a nota.
+  const vitrineCartao = htmlProduto(aiwa, colunas, { layout: 'vitrine', ordemPrecos: 'cartao' });
+  assert.match(vitrineCartao, /cartao__heroi--parcelado/);
+  assert.match(vitrineCartao, /1\.320/);
+  assert.match(vitrineCartao, /em até 10x/);
+  assert.match(vitrineCartao, /cartao__nota--avista">ou 1\.169 à vista/);
+
+  // htmlPagina publica atributos e variáveis da caixa.
+  const pag = htmlPagina({
+    catalogo: cat,
+    colunas,
+    blocos: [],
+    numero: 1,
+    total: 1,
+    escala: 1,
+    opcoes: {
+      tema: 'limpo',
+      layout: 'mosaico',
+      ordemPrecos: 'cartao',
+      caixaPreco: { ativa: true, alvo: 'cartao', formato: 'reto', cor: '#15803d' },
+    },
+  });
+  assert.match(pag, /data-caixa-preco="cartao"/);
+  assert.match(pag, /data-caixa-formato="reto"/);
+  assert.match(pag, /data-ordem-precos="cartao"/);
+  assert.match(pag, /--preco-parcelado-fundo:#15803d/);
+  assert.match(pag, /--caixa-preco-raio:0px/);
 });

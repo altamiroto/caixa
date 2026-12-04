@@ -194,6 +194,12 @@
       .painel input[type='number'] {
         font-family: var(--ui-mono);
       }
+      .painel input[type='color'] {
+        width: 44px;
+        height: 38px;
+        padding: 3px;
+        cursor: pointer;
+      }
       .painel :is(input, select, textarea, button, a, summary):focus-visible,
       .mesa :is(button, a, summary, input):focus-visible,
       .dlg :is(button, input, label):focus-visible {
@@ -436,6 +442,30 @@
       }
       .amostra[data-sorteio='sim'] i {
         display: none;
+      }
+
+      /* Caixa de destaque no preço */
+      .caixa-opcoes {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px 14px;
+        border: 1px solid var(--ui-fio);
+        border-radius: 9px;
+        background: var(--ui-papel-claro);
+      }
+      .caixa-opcoes__campos {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding-top: 10px;
+        border-top: 1px dashed var(--ui-fio);
+      }
+      .cor-linha {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        align-items: center;
       }
 
       /* Mosaico */
@@ -1187,6 +1217,49 @@
           </select>
           <p class="nota">Produto que não tem o preço escolhido mostra o que tiver, para não sair sem valor.</p>
         </div>
+        <div class="caixa-opcoes">
+          <label class="chave"><input type="checkbox" id="caixa-ativa" /> <span>Caixa de destaque no preço</span></label>
+          <p class="nota">Ativa a caixa colorida no preço mesmo fora do tema aleatório, escolhendo onde fica, o formato e a cor.</p>
+          <div class="caixa-opcoes__campos" id="painel-caixa" hidden>
+            <div class="dupla">
+              <div class="campo">
+                <label for="caixa-alvo">Onde fica</label>
+                <select id="caixa-alvo">
+                  <option value="avista">Dinheiro / Pix</option>
+                  <option value="cartao">Cartão</option>
+                </select>
+              </div>
+              <div class="campo">
+                <label for="caixa-formato">Formato</label>
+                <select id="caixa-formato">
+                  <option value="tema">Do tema</option>
+                  <option value="reto">Quinas vivas</option>
+                  <option value="suave">Cantos suaves</option>
+                  <option value="arredondado">Arredondado</option>
+                  <option value="capsula">Cápsula</option>
+                </select>
+              </div>
+            </div>
+            <div class="campo">
+              <label for="caixa-cor-modo">Cor da caixa</label>
+              <div class="cor-linha">
+                <select id="caixa-cor-modo">
+                  <option value="tema">Cor do tema</option>
+                  <option value="#15803d">Verde</option>
+                  <option value="#1d4ed8">Azul</option>
+                  <option value="#b91c1c">Vermelho</option>
+                  <option value="#c2410c">Laranja</option>
+                  <option value="#eab308">Amarelo</option>
+                  <option value="#7c3aed">Roxo</option>
+                  <option value="#be185d">Rosa</option>
+                  <option value="#111827">Preto</option>
+                  <option value="personalizada">Personalizada…</option>
+                </select>
+                <input id="caixa-cor" type="color" value="#15803d" aria-label="Cor personalizada da caixa" hidden />
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="campo">
           <label for="layout">Layout</label>
           <select id="layout">
@@ -1195,6 +1268,13 @@
             <option value="grade">Grade — cartão, dois por faixa</option>
             <option value="vitrine">Vitrine — cartão com preço em destaque</option>
             <option value="mosaico">Mosaico — cartões em colunas × linhas</option>
+          </select>
+        </div>
+        <div class="campo" id="campo-ordem-precos" hidden>
+          <label for="ordem-precos">Ordem dos preços</label>
+          <select id="ordem-precos">
+            <option value="avista">Dinheiro em cima, cartão embaixo</option>
+            <option value="cartao">Cartão em cima, dinheiro embaixo</option>
           </select>
         </div>
 
@@ -1544,12 +1624,13 @@ R$ 965 (Dinheiro)`;
       // Uma versão anterior guardava o texto das listas aqui; apagado ao abrir.
       const CHAVE_LISTAS_ANTIGA = 'gc:listas';
       const CAMPOS_SALVOS = [
-        'tom', 'tema', 'sobretitulo', 'marca', 'selo', 'layout', 'precos', 'remover',
+        'tom', 'tema', 'sobretitulo', 'marca', 'selo', 'layout', 'precos', 'ordem-precos',
+        'caixa-alvo', 'caixa-formato', 'caixa-cor-modo', 'caixa-cor', 'remover',
         'al-nome', 'al-cor', 'al-preco', 'margens', 'fundo',
         'mos-colunas', 'mos-linhas', 'mos-enfase', 'mos-cartao', 'mos-disposicao',
       ];
       const MARCAS_SALVAS = [
-        'mostrar-data', 'mostrar-subtitulo', 'tema-aleatorio',
+        'mostrar-data', 'mostrar-subtitulo', 'tema-aleatorio', 'caixa-ativa',
         'mos-total', 'mos-centralizar', 'mos-contorno', 'mos-foto',
       ];
 
@@ -1591,6 +1672,7 @@ R$ 965 (Dinheiro)`;
         }
         $('tema').disabled = $('tema-aleatorio').checked;
         mostrarAmostra();
+        atualizarPainelCaixa();
         atualizarPainelMosaico();
       }
 
@@ -1654,8 +1736,11 @@ R$ 965 (Dinheiro)`;
         atualizarEstadoDoPerfil();
       }
 
-      const mesmaConfiguracao = (a, b) =>
-        [...CAMPOS_SALVOS, ...MARCAS_SALVAS].every((id) => String(a[id]) === String(b[id]));
+      const mesmaConfiguracao = (a, b) => {
+        const ca = { ...PADROES, ...a };
+        const cb = { ...PADROES, ...b };
+        return [...CAMPOS_SALVOS, ...MARCAS_SALVAS].every((id) => String(ca[id]) === String(cb[id]));
+      };
 
       function atualizarEstadoDoPerfil() {
         const perfil = perfilPorId($('perfil-edicao').value);
@@ -1743,7 +1828,7 @@ R$ 965 (Dinheiro)`;
         const perfil = perfilPorId(e.target.value);
         perfilAberto = e.target.value;
         $('perfil-nome').value = perfil?.nome ?? '';
-        if (perfil) aplicarConfiguracao(perfil.config);
+        if (perfil) aplicarConfiguracao({ ...PADROES, ...perfil.config });
         guardar(CHAVE_PERFIL_EM_EDICAO, e.target.value);
         salvarConfiguracao();
         atualizarEstadoDoPerfil();
@@ -1755,14 +1840,27 @@ R$ 965 (Dinheiro)`;
         temporizadorSalvar = setTimeout(salvarConfiguracao, 300);
       }
 
-      /* ------------------------------------------------------ painel do mosaico */
+      /* ------------------------------------------------------ painel da caixa e mosaico */
+
+      function atualizarPainelCaixa() {
+        $('painel-caixa').hidden = !$('caixa-ativa').checked;
+        $('caixa-cor').hidden = $('caixa-cor-modo').value !== 'personalizada';
+      }
+
+      for (const id of ['caixa-ativa', 'caixa-cor-modo']) {
+        $(id).addEventListener('change', atualizarPainelCaixa);
+      }
 
       function atualizarPainelMosaico() {
-        const ativo = $('layout').value === 'mosaico';
+        const layout = $('layout').value;
+        const ativo = layout === 'mosaico';
         $('painel-mosaico').hidden = !ativo;
+        // Ordem vertical dos preços (em cima / embaixo) existe no mosaico e na vitrine.
+        const precos = $('precos').value;
+        $('campo-ordem-precos').hidden = layout !== 'mosaico' && layout !== 'vitrine';
+        $('ordem-precos').disabled = precos !== 'ambos';
         // O total embaixo só existe no modo parcelas; o destaque, com os dois
         // preços; e o jeito de mostrar o cartão, quando o cartão aparece.
-        const precos = $('precos').value;
         $('mos-enfase').disabled = precos !== 'ambos';
         $('mos-cartao').disabled = precos === 'avista';
         $('mos-total').disabled = $('mos-cartao').value !== 'parcelas' || precos === 'avista';
@@ -1982,6 +2080,12 @@ R$ 965 (Dinheiro)`;
       function opcoesDe(configuracao) {
         const c = { ...PADROES, ...configuracao };
         const texto = (v) => String(v ?? '').trim();
+        const corCaixa =
+          c['caixa-cor-modo'] === 'personalizada'
+            ? c['caixa-cor']
+            : c['caixa-cor-modo'] === 'tema'
+              ? ''
+              : c['caixa-cor-modo'];
         return {
           tema: c.tema,
           marca: texto(c.marca),
@@ -1995,6 +2099,13 @@ R$ 965 (Dinheiro)`;
           fundoImagem: fotoDeFundo,
           layout: c.layout,
           precos: c.precos,
+          ordemPrecos: c['ordem-precos'],
+          caixaPreco: {
+            ativa: Boolean(c['caixa-ativa']),
+            alvo: c['caixa-alvo'],
+            formato: c['caixa-formato'],
+            cor: corCaixa,
+          },
           remover: String(c.remover ?? ''),
           alinhar: { nome: c['al-nome'], cor: c['al-cor'], preco: c['al-preco'] },
           margens: { preset: c.margens },
