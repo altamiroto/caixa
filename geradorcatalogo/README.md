@@ -56,6 +56,7 @@ npx serve .        # ou: python3 -m http.server
 | `--layout` | `tabela` | `tabela`, `duplo`, `grade`, `vitrine` ou `mosaico` |
 | `--colunas` / `--linhas` | `3` / `4` | Mosaico: cartões por linha (1–6) e linhas por imagem (1–10) |
 | `--precos` | `ambos` | `avista` só dinheiro/Pix, `cartao` só cartão — em todos os layouts |
+| `--centavos-menores` | — | Deixa os centavos (`,99`, `,00`) menores que o valor em reais |
 | `--ordem-precos` | `avista` | Mosaico e vitrine: `avista` (dinheiro em cima) ou `cartao` (cartão em cima) |
 | `--caixa-preco` | do tema | `avista` ou `cartao` — ativa a caixa colorida de destaque no preço escolhido |
 | `--caixa-formato` | `tema` | Formato da caixa: `tema`, `reto` (quinas vivas), `suave`, `arredondado` ou `capsula` |

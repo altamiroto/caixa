@@ -1217,6 +1217,7 @@
           </select>
           <p class="nota">Produto que não tem o preço escolhido mostra o que tiver, para não sair sem valor.</p>
         </div>
+        <label class="chave"><input type="checkbox" id="centavos-menores" /> <span>Centavos menores que o valor (ex.: 172,00)</span></label>
         <div class="caixa-opcoes">
           <label class="chave"><input type="checkbox" id="caixa-ativa" /> <span>Caixa de destaque no preço</span></label>
           <p class="nota">Ativa a caixa colorida no preço mesmo fora do tema aleatório, escolhendo onde fica, o formato e a cor.</p>
@@ -1630,7 +1631,7 @@ R$ 965 (Dinheiro)`;
         'mos-colunas', 'mos-linhas', 'mos-enfase', 'mos-cartao', 'mos-disposicao',
       ];
       const MARCAS_SALVAS = [
-        'mostrar-data', 'mostrar-subtitulo', 'tema-aleatorio', 'caixa-ativa',
+        'mostrar-data', 'mostrar-subtitulo', 'tema-aleatorio', 'caixa-ativa', 'centavos-menores',
         'mos-total', 'mos-centralizar', 'mos-contorno', 'mos-foto',
       ];
 
@@ -2100,6 +2101,7 @@ R$ 965 (Dinheiro)`;
           layout: c.layout,
           precos: c.precos,
           ordemPrecos: c['ordem-precos'],
+          centavosMenores: Boolean(c['centavos-menores']),
           caixaPreco: {
             ativa: Boolean(c['caixa-ativa']),
             alvo: c['caixa-alvo'],

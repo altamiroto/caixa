@@ -1157,3 +1157,52 @@ test('tema aleatório com caixa no cartão mantém as cores sorteadas no preço 
   assert.notEqual(g2.cartaoImg, g1.cartaoImg, 'a cor da caixa sorteada deve mudar a cada geração');
   assert.deepEqual(erros, []);
 });
+
+test('centavos menores encolhe a parte decimal no navegador, persiste ao recarregar e volta ao padrão', async (t) => {
+  const { navegador, pagina, erros } = await abrirEstudio();
+  t.after(() => navegador.close());
+
+  await preencher(pagina, [await readFile(join(RAIZ, 'samples/acessorios-varejo.txt'), 'utf8')]);
+  await pagina.selectOption('#layout', 'mosaico');
+  await pagina.selectOption('#mos-cartao', 'parcelas');
+  await pagina.click('#gerar');
+  await pagina.waitForSelector('.moldura .mcard');
+
+  // Desligado por padrão: nenhum span de centavos.
+  assert.equal(await pagina.locator('.moldura .preco__centavos').count(), 0);
+
+  // Ligado: centavos aparecem menores que a parte inteira, sem estourar nenhum cartão.
+  await pagina.check('#centavos-menores');
+  await pagina.click('#gerar');
+  await pagina.waitForSelector('.moldura .pagina[data-centavos-menores="sim"]');
+
+  const medida = await pagina.evaluate(() => {
+    const cent = document.querySelector('.moldura .mcard__parcela .preco__centavos');
+    const pai = cent?.parentElement;
+    const estouros = [...document.querySelectorAll('.moldura .mcard:not(.mcard--vazio)')].filter(
+      (c) => c.scrollHeight > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1,
+    ).length;
+    return {
+      texto: cent?.textContent ?? '',
+      fonteCent: cent ? parseFloat(getComputedStyle(cent).fontSize) : 0,
+      fontePai: pai ? parseFloat(getComputedStyle(pai).fontSize) : 0,
+      estouros,
+    };
+  });
+  assert.match(medida.texto, /^,\d{2}$/);
+  assert.ok(
+    medida.fonteCent > 0 && medida.fonteCent < medida.fontePai * 0.7,
+    `centavos deveriam ser menores que os reais: ${medida.fonteCent} vs ${medida.fontePai}`,
+  );
+  assert.equal(medida.estouros, 0);
+
+  // Salva ao recarregar e desmarca no "Restaurar padrão".
+  await pagina.waitForTimeout(500);
+  await pagina.reload({ waitUntil: 'networkidle' });
+  await pagina.waitForSelector('#listas textarea');
+  assert.equal(await pagina.isChecked('#centavos-menores'), true);
+
+  await pagina.click('#restaurar');
+  assert.equal(await pagina.isChecked('#centavos-menores'), false);
+  assert.deepEqual(erros, []);
+});

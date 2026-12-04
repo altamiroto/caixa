@@ -38,6 +38,7 @@
  *   --linhas <n>      mosaico: linhas por imagem, 1 a 10      (padrão: 4)
  *                     o que não cabe vai para a imagem seguinte
  *   --precos <t>      ambos | avista | cartao — "avista" só dinheiro/Pix, "cartao" só cartão
+ *   --centavos-menores deixa os centavos (",99", ",00") menores que os reais
  *   --ordem-precos <t> avista | cartao — no mosaico/vitrine, qual preço fica em cima
  *   --caixa-preco <t> avista | cartao — ativa a caixa colorida no preço escolhido
  *   --caixa-formato <t> tema | reto | suave | arredondado | capsula — formato da caixa
@@ -113,6 +114,7 @@ function lerArgumentos(argv) {
     layout: undefined,
     mosaico: {},
     ordemPrecos: undefined,
+    centavosMenores: false,
     caixaPreco: { ativa: false },
     remover: '',
     alinhar: {},
@@ -143,6 +145,7 @@ function lerArgumentos(argv) {
     else if (a === '--colunas') opcoes.mosaico.colunas = Number(proximo());
     else if (a === '--linhas') opcoes.mosaico.linhas = Number(proximo());
     else if (a === '--precos') opcoes.precos = proximo();
+    else if (a === '--centavos-menores') opcoes.centavosMenores = true;
     else if (a === '--ordem-precos') opcoes.ordemPrecos = proximo();
     else if (a === '--caixa-preco') {
       opcoes.caixaPreco.ativa = true;
@@ -354,6 +357,7 @@ async function main() {
     mosaico: opcoes.mosaico,
     precos: opcoes.precos,
     ordemPrecos: opcoes.ordemPrecos,
+    centavosMenores: opcoes.centavosMenores,
     caixaPreco: opcoes.caixaPreco,
     remover: opcoes.remover,
     alinhar: opcoes.alinhar,

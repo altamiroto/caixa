@@ -263,16 +263,30 @@ function rotuloParcelado(colunas) {
   return { titulo: 'Cartão', sub: n ? `em até ${n}x` : '' };
 }
 
-function htmlPreco(preco, classe, mostrarParcela) {
+function htmlPreco(preco, classe, mostrarParcela, centavosMenores = false) {
   if (!preco) return `<div class="linha__preco linha__preco--${classe} linha__preco--vazio">—</div>`;
-  const valor = formatarValor(preco.valor);
+  const valor = htmlValor(preco.valor, { centavosMenores });
   const parcela =
     mostrarParcela && preco.parcelas && preco.valorParcela
-      ? `<span class="linha__parcela">${preco.parcelas}x ${formatarValor(preco.valorParcela, {
-          comCentavos: true,
-        })}</span>`
+      ? `<span class="linha__parcela">${preco.parcelas}x ${escapar(
+          formatarValor(preco.valorParcela, {
+            comCentavos: true,
+          }),
+        )}</span>`
       : '';
-  return `<div class="linha__preco linha__preco--${classe}">${escapar(valor)}${parcela}</div>`;
+  return `<div class="linha__preco linha__preco--${classe}">${valor}${parcela}</div>`;
+}
+
+/**
+ * Formata um valor em HTML. Quando `centavosMenores` está ligado e há parte
+ * decimal (",99", ",00"), envolve os centavos num span próprio para o CSS
+ * deixá-los menores que a parte inteira.
+ */
+export function htmlValor(valor, { comCentavos = 'auto', centavosMenores = false } = {}) {
+  const texto = formatarValor(valor, { comCentavos });
+  if (!centavosMenores || !texto.includes(',')) return escapar(texto);
+  const [inteiro, centavos] = texto.split(',');
+  return `${escapar(inteiro)}<span class="preco__centavos">,${escapar(centavos)}</span>`;
 }
 
 /**
@@ -413,13 +427,14 @@ function htmlCartao(produto, colunas, opcoes, pecas) {
     : '';
 
   const rotulos = { parcelado: rotuloParcelado(colunas).titulo, avista: (colunas.rotuloAvista ?? { curto: 'Dinheiro / Pix' }).curto };
+  const centavosMenores = opcoes.centavosMenores === true;
   const precos = colunas.precos
     .map((tipo) => {
       const preco = pecas.precoDe(tipo);
       if (!preco) return '';
       return `<div class="cartao__preco cartao__preco--${tipo}">
         <span class="cartao__rotulo">${escapar(rotulos[tipo])}</span>
-        ${escapar(formatarValor(preco.valor))}
+        ${htmlValor(preco.valor, { centavosMenores })}
       </div>`;
     })
     .join('');
@@ -468,11 +483,12 @@ function htmlVitrine(produto, colunas, opcoes, pecas) {
     }
   }
 
+  const centavosMenores = opcoes.centavosMenores === true;
   return `<div class="cartao cartao--vitrine">
     <div class="cartao__nome">${pecas.selo}${escapar(pecas.nome)}${pecas.obs}</div>
     ${cor}
     <div class="cartao__heroi cartao__heroi--${heroiTipo}">
-      ${heroi ? escapar(formatarValor(heroi.valor)) : '—'}
+      ${heroi ? htmlValor(heroi.valor, { centavosMenores }) : '—'}
       <span class="cartao__rotulo">${escapar(rotuloHeroi)}</span>
     </div>
     ${nota}
@@ -493,10 +509,11 @@ function htmlCartaoMosaico(produto, colunas, opcoes, pecas) {
   const cor = pecas.cores ? `<div class="mcard__cor">${escapar(pecas.cores)}</div>` : '';
   const rotuloAvista = (colunas.rotuloAvista ?? { curto: 'Dinheiro / Pix' }).curto;
 
+  const centavosMenores = opcoes.centavosMenores === true;
   const blocoAvista = avista
     ? `<div class="mcard__preco mcard__preco--avista${mosaico.enfase === 'avista' || !parcelado ? ' mcard__preco--forte' : ''}">
         <span class="mcard__rotulo">${escapar(rotuloAvista)}</span>
-        <span class="mcard__valor">${escapar(formatarValor(avista.valor))}</span>
+        <span class="mcard__valor">${htmlValor(avista.valor, { centavosMenores })}</span>
       </div>`
     : '';
 
@@ -515,13 +532,13 @@ function htmlCartaoMosaico(produto, colunas, opcoes, pecas) {
         : '';
       blocoCartao = `<div class="mcard__preco mcard__preco--parcelado mcard__preco--parcelas${forte}">
         <span class="mcard__rotulo">Cartão</span>
-        <span class="mcard__parcelas"><span class="mcard__vezes">${n}x de</span> <span class="mcard__parcela">${escapar(formatarValor(parcela, { comCentavos: true }))}</span></span>
+        <span class="mcard__parcelas"><span class="mcard__vezes">${n}x de</span> <span class="mcard__parcela">${htmlValor(parcela, { comCentavos: true, centavosMenores })}</span></span>
         ${total}
       </div>`;
     } else {
       blocoCartao = `<div class="mcard__preco mcard__preco--parcelado${forte}">
         <span class="mcard__rotulo">Cartão${n ? ` · até ${n}x` : ''}</span>
-        <span class="mcard__valor">${escapar(formatarValor(parcelado.valor))}</span>
+        <span class="mcard__valor">${htmlValor(parcelado.valor, { centavosMenores })}</span>
       </div>`;
     }
   }
@@ -590,8 +607,9 @@ export function htmlProduto(produto, colunas, opcoes = {}) {
       ? `<div class="linha__cor">${escapar(pecas.cores)}</div>`
       : `<div class="linha__cor linha__cor--vazio"></div>`
     : '';
+  const centavosMenores = opcoes.centavosMenores === true;
   const precos = colunas.precos
-    .map((tipo) => htmlPreco(pecas.precoDe(tipo), tipo, pecas.mostrarParcela))
+    .map((tipo) => htmlPreco(pecas.precoDe(tipo), tipo, pecas.mostrarParcela, centavosMenores))
     .join('');
 
   return `<div class="linha grade">${nome}${cor}${precos}</div>`;
@@ -716,6 +734,7 @@ export function htmlPagina({ catalogo, colunas, blocos, numero, total, escala, o
     data-caixa-preco="${caixa.ativa ? caixa.alvo : 'tema'}"
     data-caixa-formato="${caixa.ativa ? caixa.formato : 'tema'}"
     data-ordem-precos="${ordemPrecos}"
+    data-centavos-menores="${opcoes.centavosMenores === true ? 'sim' : 'nao'}"
     data-cabecalho="${cabecalho}"
     data-pagina="${numero}">
     ${foto}

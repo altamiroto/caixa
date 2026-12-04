@@ -372,6 +372,13 @@
   font-size: calc(24px * var(--escala));
 }
 
+/* Parte decimal menor que os reais (opção "centavos menores"). */
+.preco__centavos {
+  font-size: 0.56em;
+  font-weight: 800;
+  vertical-align: baseline;
+}
+
 .linha__parcela {
   display: block;
   font-size: max(calc(13px * var(--escala)), 9px);

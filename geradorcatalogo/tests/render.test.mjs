@@ -30,6 +30,7 @@ import {
   normalizarCaixaPreco,
   CAIXA_PRECO_PADRAO,
   varsCaixaPreco,
+  htmlValor,
 } from '../src/render/template.js';
 import { piorRazao, baseOpaca } from './contraste.mjs';
 import { TEMAS, sortearTema } from '../src/themes/temas.js';
@@ -671,4 +672,45 @@ test('ordem dos preços: cartão em cima e dinheiro embaixo no mosaico e na vitr
   assert.match(pag, /data-ordem-precos="cartao"/);
   assert.match(pag, /--preco-parcelado-fundo:#15803d/);
   assert.match(pag, /--caixa-preco-raio:0px/);
+});
+
+test('centavos menores envolve a parte decimal nos preços principais sem mexer em inteiros ou sublinhas', async () => {
+  assert.equal(htmlValor(172.0, { comCentavos: true }), '172,00');
+  assert.equal(
+    htmlValor(172.0, { comCentavos: true, centavosMenores: true }),
+    '172<span class="preco__centavos">,00</span>',
+  );
+  assert.equal(htmlValor(1520, { centavosMenores: true }), '1.520');
+
+  const { readFileSync } = await import('node:fs');
+  const { parseVarios } = await import('../src/parser/parse.js');
+  const cat = parseVarios(readFileSync(new URL('../samples/acessorios-varejo.txt', import.meta.url), 'utf8'))[0];
+  const colunas = definirColunas(cat);
+  const alexa = cat.secoes[0].produtos.find((p) => p.nome.startsWith('Alexa Echo Dot'));
+  const haylou = cat.secoes[0].produtos.find((p) => p.nome.startsWith('SmartWatch/Relógio Xiaomi Haylou Watch S6'));
+
+  // Mosaico (parcelas e à vista com centavos): parcela e valor à vista ganham span; "Total" miúdo não.
+  const mos = htmlProduto(haylou, colunas, {
+    layout: 'mosaico',
+    centavosMenores: true,
+    mosaico: { cartao: 'parcelas' },
+  });
+  assert.match(mos, /179<span class="preco__centavos">,99<\/span>/);
+  assert.match(mos, /20<span class="preco__centavos">,40<\/span>/);
+
+  const mosAlexa = htmlProduto(alexa, colunas, {
+    layout: 'mosaico',
+    centavosMenores: true,
+    mosaico: { cartao: 'parcelas' },
+  });
+  assert.match(mosAlexa, /82<span class="preco__centavos">,99<\/span>/);
+  assert.match(mosAlexa, /<span class="mcard__total">Total 497,94<\/span>/, 'total miúdo não encolhe centavos');
+
+  // Tabela, grade e vitrine também aplicam no preço principal.
+  const tab = htmlProduto(haylou, colunas, { layout: 'tabela', centavosMenores: true });
+  assert.match(tab, /179<span class="preco__centavos">,99<\/span>/);
+  const grade = htmlProduto(haylou, colunas, { layout: 'grade', centavosMenores: true });
+  assert.match(grade, /179<span class="preco__centavos">,99<\/span>/);
+  const vitrine = htmlProduto(haylou, colunas, { layout: 'vitrine', centavosMenores: true });
+  assert.match(vitrine, /179<span class="preco__centavos">,99<\/span>/);
 });
