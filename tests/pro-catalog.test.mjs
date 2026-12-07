@@ -314,3 +314,136 @@ test("E2E Playwright: Modo Profissional funciona na Calculadora, em Listas, no E
 
   assert.deepEqual(pageErrors, [], `Não deve haver erros de JS em nenhuma página: ${pageErrors.join(" | ")}`);
 });
+
+test("Responsividade E2E: iPhone SE (375×667), Tablet (768×1024) e Desktop reduzido (960×640) sem overflow nem perda de funções", async (t) => {
+  const { chromium } = require("playwright");
+  const { server, baseUrl } = await startStaticServer(CAIXA_ROOT);
+  t.after(() => server.close());
+
+  const executablePath = process.env.CHROMIUM_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
+  const browser = await chromium.launch({ executablePath, headless: true });
+  t.after(() => browser.close());
+
+  const pngBuf = await (async () => {
+    const p = await browser.newPage();
+    const b64 = await p.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 80;
+      c.height = 120;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, 80, 120);
+      ctx.fillStyle = "#1d4ed8";
+      ctx.fillRect(16, 12, 48, 96);
+      return c.toDataURL("image/png").split(",")[1];
+    });
+    await p.close();
+    return Buffer.from(b64, "base64");
+  })();
+
+  const viewports = [
+    { name: "iPhone SE", width: 375, height: 667, isMobile: true, hasTouch: true, expectTabs: true },
+    { name: "Tablet", width: 768, height: 1024, isMobile: false, hasTouch: true, expectTabs: true },
+    { name: "Desktop reduzido", width: 960, height: 640, isMobile: false, hasTouch: false, expectTabs: false },
+  ];
+
+  for (const vp of viewports) {
+    const ctx = await browser.newContext({
+      viewport: { width: vp.width, height: vp.height },
+      isMobile: vp.isMobile,
+      hasTouch: vp.hasTouch,
+    });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on("pageerror", (e) => errs.push(e.message));
+
+    await page.route("https://fotos.teste/**", (r) =>
+      r.fulfill({ body: pngBuf, contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" } })
+    );
+    await page.route("https://caixa-kal3.vercel.app/api/product-images**", (r) => {
+      if (r.request().method() === "OPTIONS") {
+        return r.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type" } });
+      }
+      const u = new URL(r.request().url());
+      if (u.searchParams.get("proxyUrl")) {
+        return r.fulfill({ body: pngBuf, contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" } });
+      }
+      const slug = String((r.request().postDataJSON() || {}).query || "p").replace(/[^a-z0-9]/gi, "").toLowerCase();
+      return r.fulfill({
+        contentType: "application/json",
+        headers: { "Access-Control-Allow-Origin": "*" },
+        body: JSON.stringify({
+          ok: true,
+          provider: "api-ponte",
+          images: [
+            { url: `https://fotos.teste/${slug}-1.png` },
+            { url: `https://fotos.teste/${slug}-2.png` },
+          ],
+        }),
+      });
+    });
+
+    await page.goto(`${baseUrl}/index.html`, { waitUntil: "domcontentloaded" });
+    await page.check("#toggleProductList");
+    await page.fill("#productList", "iPhone 14 128gb - Branco R$ 2.100\nRedmi 15C 4/128gb - Preto R$ 830");
+    await page.evaluate(() => processList());
+    await page.click("#btnCatalogoPro");
+    await page.waitForSelector("#pcOverlay.open");
+    await page.waitForSelector("#pcStage canvas");
+
+    const metrics = await page.evaluate(() => {
+      const modal = document.getElementById("pcModal");
+      const body = modal.querySelector(".pc-body");
+      const canvas = document.querySelector("#pcStage canvas");
+      const rC = canvas.getBoundingClientRect();
+      const tabsVisible = getComputedStyle(document.getElementById("pcMobileTabs")).display !== "none";
+      return {
+        modalOverflowX: modal.scrollWidth > modal.clientWidth + 1,
+        bodyOverflowX: body.scrollWidth > body.clientWidth + 1,
+        canvasVisible: rC.width > 80 && rC.height > 120 && rC.top < window.innerHeight - 60,
+        tabsVisible,
+      };
+    });
+
+    assert.equal(metrics.modalOverflowX, false, `${vp.name}: modal não deve estourar na horizontal`);
+    assert.equal(metrics.bodyOverflowX, false, `${vp.name}: corpo não deve estourar na horizontal`);
+    assert.equal(metrics.canvasVisible, true, `${vp.name}: prévia deve aparecer imediatamente na tela`);
+    assert.equal(metrics.tabsVisible, vp.expectTabs, `${vp.name}: abas mobile/tablet conforme esperado`);
+
+    if (vp.expectTabs) {
+      // Testa troca para Personalizar, verifica fonte >= 16px (sem zoom no iPhone) e zero overflow
+      await page.click("#pcTabConfig");
+      const cfg = await page.evaluate(() => {
+        const sb = document.querySelector("#pcModal .pc-sidebar");
+        const smallInputs = [...sb.querySelectorAll('input[type="text"], select')].filter(
+          (el) => parseFloat(getComputedStyle(el).fontSize) < 16
+        ).length;
+        return { overflowX: sb.scrollWidth > sb.clientWidth + 1, smallInputs };
+      });
+      assert.equal(cfg.overflowX, false, `${vp.name}: aba Personalizar sem overflow horizontal`);
+      assert.equal(cfg.smallInputs, 0, `${vp.name}: inputs >= 16px para evitar auto-zoom no iOS Safari`);
+      await page.click("#pcShuffleBtn");
+      await page.click("#pcTabPreview");
+    }
+
+    // Toca/clica no cartão do produto e escolhe a 2ª foto
+    await page.click('.pc-card-hit[data-item-idx="0"]');
+    await page.waitForSelector("#pcPhotoOverlay.open");
+    await page.waitForSelector("#pcPhotoGrid .pc-photo-opt");
+    const photoOk = await page.evaluate(() => {
+      const m = document.getElementById("pcPhotoModal");
+      const foot = m.querySelector(".pc-photo-foot");
+      return {
+        overflowX: m.scrollWidth > m.clientWidth + 1,
+        footVisible: foot.getBoundingClientRect().bottom <= window.innerHeight + 1,
+      };
+    });
+    assert.equal(photoOk.overflowX, false, `${vp.name}: seletor de foto sem overflow horizontal`);
+    assert.equal(photoOk.footVisible, true, `${vp.name}: rodapé do seletor de foto visível`);
+    await page.locator("#pcPhotoGrid .pc-photo-opt").nth(1).click();
+    await page.waitForSelector("#pcPhotoOverlay:not(.open)", { state: "attached" });
+
+    assert.deepEqual(errs, [], `${vp.name}: sem erros de JS`);
+    await ctx.close();
+  }
+});

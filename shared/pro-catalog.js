@@ -1338,30 +1338,52 @@
     background: rgba(9, 13, 22, 0.72); backdrop-filter: blur(4px);
     display: none; align-items: center; justify-content: center; padding: 14px;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    box-sizing: border-box;
 }
+.pc-overlay *, .pc-overlay *::before, .pc-overlay *::after { box-sizing: border-box; }
 .pc-overlay.open { display: flex; }
 .pc-modal {
-    width: min(1140px, 100%); max-height: calc(100vh - 28px);
+    width: min(1140px, 100%); max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px);
     background: #ffffff; color: #0f172a; border-radius: 16px;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
     display: flex; flex-direction: column; overflow: hidden;
 }
 .pc-head {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 14px 18px; border-bottom: 1px solid #e2e8f0; background: #f8fafc;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 16px; border-bottom: 1px solid #e2e8f0; background: #f8fafc;
+    flex-shrink: 0;
 }
-.pc-head-title { font-weight: 800; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.pc-head-title {
+    font-weight: 800; font-size: 15.5px; display: flex; align-items: center; gap: 8px;
+    min-width: 0; flex-wrap: nowrap;
+}
+.pc-head-title > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-badge {
     font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
     background: #dbeafe; color: #1d4ed8; text-transform: uppercase; letter-spacing: .04em;
+    flex-shrink: 0; white-space: nowrap;
 }
-.pc-head-actions { display: flex; align-items: center; gap: 8px; }
+.pc-head-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .pc-close {
-    width: 34px; height: 34px; border-radius: 9px; border: 1px solid #cbd5e1;
-    background: #fff; color: #334155; font-size: 18px; cursor: pointer;
-    display: inline-flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; border-radius: 9px; border: 1px solid #cbd5e1;
+    background: #fff; color: #334155; font-size: 20px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
 .pc-close:hover { background: #f1f5f9; }
+.pc-mobile-tabs {
+    display: none; grid-template-columns: 1fr 1fr; gap: 6px;
+    padding: 8px 12px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0;
+    flex-shrink: 0;
+}
+.pc-mobile-tab {
+    padding: 9px 10px; border-radius: 9px; border: 1px solid transparent;
+    background: transparent; color: #475569; font-size: 13.5px; font-weight: 700;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.pc-mobile-tab.active {
+    background: #ffffff; color: #0f172a; border-color: #cbd5e1;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
 .pc-body {
     display: grid; grid-template-columns: 330px minmax(0, 1fr);
     min-height: 0; flex: 1; overflow: hidden;
@@ -1369,14 +1391,15 @@
 .pc-sidebar {
     padding: 14px 16px; border-right: 1px solid #e2e8f0; overflow-y: auto;
     display: flex; flex-direction: column; gap: 12px; background: #fcfdff;
+    min-width: 0; max-width: 100%; -webkit-overflow-scrolling: touch;
 }
-.pc-field { display: flex; flex-direction: column; gap: 4px; }
+.pc-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pc-field label { font-size: 12px; font-weight: 700; color: #475569; }
 .pc-field input[type="text"], .pc-field select {
-    width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px;
+    width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px;
     font-size: 13px; background: #fff; color: #0f172a; box-sizing: border-box;
 }
-.pc-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pc-row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .pc-themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .pc-theme-btn {
     border: 2px solid transparent; border-radius: 9px; padding: 6px 4px;
@@ -1412,16 +1435,19 @@
 .pc-btn-accent:hover:not(:disabled) { background: #1e40af; }
 .pc-btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 7px; }
 .pc-stage-wrap {
-    display: flex; flex-direction: column; min-height: 0; background: #1e293b; color: #f8fafc;
+    display: flex; flex-direction: column; min-height: 0; min-width: 0; max-width: 100%;
+    background: #1e293b; color: #f8fafc; overflow: hidden;
 }
 .pc-stage-bar {
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.10); background: #0f172a;
+    flex-shrink: 0;
 }
 .pc-status { font-size: 12.5px; color: #cbd5e1; }
 .pc-stage {
-    flex: 1; overflow: auto; padding: 18px; display: flex; gap: 18px;
+    flex: 1; min-height: 0; overflow: auto; padding: 16px; display: flex; gap: 18px;
     align-items: flex-start; justify-content: center; flex-wrap: wrap;
+    -webkit-overflow-scrolling: touch;
 }
 .pc-page-card {
     display: flex; flex-direction: column; align-items: center; gap: 8px;
@@ -1458,13 +1484,21 @@
 .pc-card-hit:hover::after, .pc-card-hit:focus-visible::after {
     opacity: 1; transform: translateY(0);
 }
+@media (hover: none) {
+    .pc-card-hit::after {
+        content: '📷';
+        padding: 4px 6px; font-size: 11px;
+        opacity: 0.88; transform: none;
+    }
+}
 .pc-page-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .pc-items-strip {
     border-top: 1px solid rgba(255,255,255,0.12); background: #0f172a;
     padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;
+    flex-shrink: 0; min-width: 0; max-width: 100%;
 }
 .pc-items-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #cbd5e1; }
-.pc-items-list { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.pc-items-list { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; max-width: 100%; -webkit-overflow-scrolling: touch; }
 .pc-item-chip {
     flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
     background: #1e293b; border: 1px solid rgba(255,255,255,0.14); border-radius: 9px;
@@ -1545,13 +1579,55 @@
 }
 .pc-btn-danger { color: #b91c1c; border-color: #fecaca; background: #fff5f5; }
 .pc-btn-danger:hover:not(:disabled) { background: #fee2e2; }
+@media (max-width: 1040px) and (min-width: 861px) {
+    .pc-body { grid-template-columns: 300px minmax(0, 1fr); }
+    .pc-page-card canvas { max-height: calc(100dvh - 240px); }
+}
 @media (max-width: 860px) {
     .pc-overlay { padding: 0; }
-    .pc-modal { border-radius: 0; max-height: 100vh; height: 100vh; }
-    .pc-body { grid-template-columns: 1fr; overflow-y: auto; }
-    .pc-sidebar { border-right: none; border-bottom: 1px solid #e2e8f0; overflow: visible; }
-    .pc-page-card canvas { max-height: 440px; }
-    .pc-photo-grid { grid-template-columns: repeat(3, 1fr); }
+    .pc-modal {
+        border-radius: 0; width: 100%;
+        height: 100vh; max-height: 100vh;
+        height: 100dvh; max-height: 100dvh;
+        padding-top: env(safe-area-inset-top, 0px);
+    }
+    .pc-head { padding: 10px 12px; }
+    .pc-head-title { font-size: 14.5px; }
+    .pc-mobile-tabs { display: grid; }
+    .pc-body {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        overflow: hidden;
+    }
+    .pc-modal[data-tab="preview"] .pc-sidebar { display: none; }
+    .pc-modal[data-tab="config"] .pc-stage-wrap { display: none; }
+    .pc-sidebar {
+        border-right: none; border-bottom: none;
+        overflow-y: auto; padding: 14px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+    }
+    .pc-stage-wrap { height: 100%; }
+    .pc-stage { padding: 12px; }
+    .pc-page-card canvas { max-height: calc(100dvh - 300px); min-height: 240px; }
+    .pc-items-strip { padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)); }
+    /* Evita auto-zoom do Safari no iPhone ao focar inputs/selects */
+    .pc-field input[type="text"],
+    .pc-field select,
+    .pc-photo-search input,
+    .pc-photo-link input { font-size: 16px; min-height: 40px; }
+    .pc-btn { min-height: 38px; }
+    .pc-btn-sm { min-height: 36px; }
+    .pc-photo-overlay { padding: 10px; }
+    .pc-photo-modal { max-height: calc(100dvh - 20px); }
+    .pc-photo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .pc-photo-foot { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 480px) {
+    .pc-badge { display: none; }
+    .pc-open-full-long { display: none; }
+    .pc-stage-bar { padding: 7px 10px; gap: 6px; }
+    .pc-stage-bar .pc-btn-sm { padding: 5px 8px; font-size: 12px; }
+    .pc-status { font-size: 11.5px; width: 100%; }
+    .pc-page-card canvas { max-height: calc(100dvh - 285px); }
 }
         `;
         document.head.appendChild(style);
@@ -1563,16 +1639,20 @@
         overlay.setAttribute('aria-modal', 'true');
         overlay.setAttribute('aria-label', 'Catálogo Profissional');
         overlay.innerHTML = `
-<div class="pc-modal" id="pcModal">
+<div class="pc-modal" id="pcModal" data-tab="preview">
     <div class="pc-head">
         <div class="pc-head-title">
-            <span>✨ Catálogo Profissional</span>
+            <span>✨ Catálogo Pro</span>
             <span class="pc-badge" id="pcCountBadge">0 produtos</span>
         </div>
         <div class="pc-head-actions">
-            <button type="button" class="pc-btn pc-btn-sm" id="pcOpenFullBtn" title="Abre o Gerador de Catálogos completo já preenchido com esses produtos">🎨 Gerador completo ↗</button>
+            <button type="button" class="pc-btn pc-btn-sm" id="pcOpenFullBtn" title="Abre o Gerador de Catálogos completo já preenchido com esses produtos">🎨 Gerador<span class="pc-open-full-long"> completo</span> ↗</button>
             <button type="button" class="pc-close" id="pcCloseBtn" aria-label="Fechar">×</button>
         </div>
+    </div>
+    <div class="pc-mobile-tabs" id="pcMobileTabs" role="tablist" aria-label="Alternar entre prévia e personalização">
+        <button type="button" class="pc-mobile-tab active" id="pcTabPreview" data-pc-tab="preview" role="tab" aria-selected="true">👁️ Prévia &amp; Salvar</button>
+        <button type="button" class="pc-mobile-tab" id="pcTabConfig" data-pc-tab="config" role="tab" aria-selected="false">⚙️ Personalizar</button>
     </div>
     <div class="pc-body">
         <aside class="pc-sidebar">
@@ -1634,7 +1714,7 @@
                 <div class="pc-field">
                     <label for="pcCardMode">Cartão mostra</label>
                     <select id="pcCardMode">
-                        <option value="parcelas">Parcelas (ex: 10x)</option>
+                        <option value="parcelas">Parcelas (10x)</option>
                         <option value="total">Valor total</option>
                     </select>
                 </div>
@@ -1662,7 +1742,7 @@
             <div class="pc-stage-bar">
                 <span class="pc-status" id="pcStatus">Preparando catálogo...</span>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <button type="button" class="pc-btn pc-btn-sm" id="pcRefreshPhotosBtn">🔄 Rebuscar fotos</button>
+                    <button type="button" class="pc-btn pc-btn-sm" id="pcRefreshPhotosBtn">🔄 Rebuscar<span class="pc-open-full-long"> fotos</span></button>
                     <button type="button" class="pc-btn pc-btn-sm pc-btn-primary" id="pcDownloadAllBtn">💾 Baixar PNG</button>
                     <button type="button" class="pc-btn pc-btn-sm pc-btn-accent" id="pcShareAllBtn" style="display:none;">📤 Compartilhar</button>
                 </div>
@@ -1727,6 +1807,9 @@
         });
         document.getElementById('pcCloseBtn').addEventListener('click', close);
         document.getElementById('pcPhotoCloseBtn').addEventListener('click', _closePhotoModal);
+        document.querySelectorAll('[data-pc-tab]').forEach((btn) => {
+            btn.addEventListener('click', () => _setMobileTab(btn.dataset.pcTab));
+        });
         document.addEventListener('keydown', (e) => {
             if (e.key !== 'Escape') return;
             if (photoOverlay.classList.contains('open')) {
@@ -1896,6 +1979,17 @@
             _closePhotoModal();
             _renderItemsStrip();
             _renderAllPages();
+        });
+    }
+
+    function _setMobileTab(tab) {
+        const active = tab === 'config' ? 'config' : 'preview';
+        const modal = document.getElementById('pcModal');
+        if (modal) modal.dataset.tab = active;
+        document.querySelectorAll('[data-pc-tab]').forEach((btn) => {
+            const isSel = btn.dataset.pcTab === active;
+            btn.classList.toggle('active', isSel);
+            btn.setAttribute('aria-selected', String(isSel));
         });
     }
 
@@ -2502,6 +2596,7 @@
         _syncLogoUi();
         _renderItemsStrip();
         _renderAllPages();
+        _setMobileTab('preview');
 
         const overlay = document.getElementById('pcOverlay');
         overlay.classList.add('open');
