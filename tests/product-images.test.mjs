@@ -596,3 +596,51 @@ test("Busca assertiva: busca envia nome bruto + productId ao banco e devolve met
     }
   );
 });
+
+test("Resiliência a timeout 4500ms: repete automaticamente quando api-ponte devolve HTTP 200 vazio com Timeout", async () => {
+  let ponteCalls = 0;
+  await withMockEnvAndFetch(
+    {
+      CATALOG_API_URL: undefined,
+      CATALOG_TOKEN: undefined,
+      GROQ_API_KEY: undefined,
+      GEMINI_API_KEY: undefined,
+      APIPONTVPSORC_URL: "https://ponte.example.com",
+      APIPONTVPSORC_ACESS: "tok_ponte",
+      API_PONTE_RETRY_DELAY_MS: "0",
+    },
+    async (url) => {
+      assert.equal(String(url), "https://ponte.example.com/preview");
+      ponteCalls += 1;
+      if (ponteCalls === 1) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            provider: "api-ponte",
+            images: [],
+            error: "Timeout após 4500ms",
+            latencyMs: 4500,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify(makeLivePreview(["https://cdn.example.com/cached-1.jpg", "https://cdn.example.com/cached-2.jpg"])),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    },
+    async () => {
+      const res = createMockRes();
+      await handler({ method: "POST", body: { query: "iPhone 13 128 Verde", source: "all" } }, res);
+      assert.equal(res.result.statusCode, 200);
+      assert.equal(ponteCalls, 2, "deve repetir automaticamente após Timeout após 4500ms");
+      assert.equal(res.result.body.ok, true);
+      assert.equal(res.result.body.totalFound, 2);
+      assert.equal(res.result.body.images[0].url, "https://cdn.example.com/cached-1.jpg");
+    }
+  );
+
+  // Valida também sintaxe JS de shared/share-queue.js
+  const shareQueueJs = await fs.readFile(path.join(CAIXA_ROOT, "shared", "share-queue.js"), "utf8");
+  assert.doesNotThrow(() => new vm.Script(shareQueueJs, { filename: "shared/share-queue.js" }));
+});

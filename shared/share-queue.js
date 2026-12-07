@@ -162,7 +162,7 @@
                 signal: controller.signal,
             });
             const data = await resp.json().catch(() => ({}));
-            return { ok: resp.ok, data };
+            return { ok: resp.ok, status: resp.status, data };
         } finally {
             clearTimeout(timer);
         }
@@ -192,7 +192,7 @@
         // 2) Busca das fotos pelo nome exato, priorizando o banco próprio.
         const color = nameColors.length === 1 ? nameColors[0] : '';
         const q = searchQuery;
-        const r2 = await _post({
+        const payloadFotos = {
             productName: q,
             query: q,
             baseModel,
@@ -204,8 +204,19 @@
             source: 'all',
             onlyOlx: false,
             handsOn: false,
-        });
-        const images = Array.isArray(r2.data && r2.data.images) ? r2.data.images.slice(0, MAX_OPCOES) : [];
+        };
+        let r2 = await _post(payloadFotos);
+        let images = Array.isArray(r2.data && r2.data.images) ? r2.data.images.slice(0, MAX_OPCOES) : [];
+        const deuTimeoutVazio = !images.length && (
+            r2.status === 503 ||
+            r2.status === 504 ||
+            /timeout|timed\s*out|esgotad|ocupad/i.test(String((r2.data && r2.data.error) || ''))
+        );
+        if (deuTimeoutVazio) {
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+            r2 = await _post(payloadFotos);
+            images = Array.isArray(r2.data && r2.data.images) ? r2.data.images.slice(0, MAX_OPCOES) : [];
+        }
         if (!r2.ok && !images.length) throw new Error((r2.data && r2.data.error) || 'Falha ao buscar fotos');
         const out = { images, color, searchQuery };
         if (images.length) _resolveCache.set(chave, out);

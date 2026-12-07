@@ -305,3 +305,23 @@ test('AcervoDeFotos.limparAutomaticas limpa só auto/falhas da lista atual e pre
   assert.equal(acervo.registros['sem-foto | branco']?.estado, 'nenhuma', 'cartão sem foto deve permanecer');
   assert.equal(acervo.registros['auto-outra-lista | verde']?.estado, 'auto', 'foto de outra lista não deve ser apagada');
 });
+
+test('buscarCandidatas trata HTTP 200 vazio com erro de Timeout como transitório e repete automaticamente', async (t) => {
+  let chamadas = 0;
+  comFetchSimulado(async () => {
+    chamadas += 1;
+    if (chamadas === 1) {
+      return jsonResp(200, { ok: false, images: [], error: 'Timeout após 4500ms' });
+    }
+    return jsonResp(200, {
+      ok: true,
+      provider: 'api-ponte',
+      images: [{ url: 'https://exemplo.com/cache-hit.jpg' }],
+    });
+  }, t);
+
+  const r = await buscarCandidatas('iPhone 13 128 Verde', { tentativas: 2, atrasoRetryMs: 0 });
+  assert.equal(chamadas, 2, 'deveria repetir após HTTP 200 vazio com Timeout');
+  assert.equal(r.imagens.length, 1);
+  assert.equal(r.imagens[0].url, 'https://exemplo.com/cache-hit.jpg');
+});

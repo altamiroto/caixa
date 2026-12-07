@@ -132,6 +132,18 @@ export async function buscarCandidatas(
           fallbackUrl: i.fallbackUrl || '',
           externa: ehBuscaAoVivo && i.domain !== 'catálogo' && i.domain !== 'loja',
         }));
+      // O api-ponte pode responder HTTP 200 com 0 imagens e erro de timeout (ex.: "Timeout após 4500ms")
+      // enquanto o ms-searxng ainda está gravando o resultado em cache: tratar como erro transitório
+      // aciona retry/repescagem automática em vez de marcar o item como "não achou".
+      if (
+        imagens.length === 0 &&
+        dados.ok === false &&
+        /timeout|timed\s*out|esgotad|ocupad/i.test(String(dados.error || ''))
+      ) {
+        const erro = new Error(dados.error || 'Tempo esgotado na busca de fotos.');
+        erro.status = 504;
+        throw erro;
+      }
       return { imagens, podeAoVivo: Boolean(dados.canEnrichLive) };
     } catch (erro) {
       ultimoErro = erro;

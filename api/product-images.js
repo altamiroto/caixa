@@ -1032,7 +1032,21 @@ export async function queryCatalogPlanA({
   }
 }
 
-async function queryApiPontePreview({ baseUrl, accessToken, queryText, includeBase64, deadlineMs }) {
+const API_PONTE_TIMEOUT_RETRY_DELAY_MS = 1400;
+
+function isEmptyApiPonteTimeout(result) {
+  if (!result) return false;
+  if (result.status === 503 || result.status === 504) return true;
+  if (!result.ok || !result.data || typeof result.data !== "object") return false;
+  const hasImages =
+    (Array.isArray(result.data.images) && result.data.images.length > 0) ||
+    Boolean(typeof result.data.imageUrl === "string" && result.data.imageUrl.trim());
+  if (hasImages) return false;
+  const errText = String(result.data.error || "");
+  return /timeout|timed\s*out|esgotad|ocupad/i.test(errText);
+}
+
+async function fetchApiPonteOnce({ baseUrl, accessToken, queryText, includeBase64, deadlineMs }) {
   const upstreamRes = await fetch(`${baseUrl}/preview`, {
     method: "POST",
     headers: {
@@ -1060,6 +1074,34 @@ async function queryApiPontePreview({ baseUrl, accessToken, queryText, includeBa
   }
 
   return { ok: upstreamRes.ok, status: upstreamRes.status, data };
+}
+
+async function queryApiPontePreview({ baseUrl, accessToken, queryText, includeBase64, deadlineMs }) {
+  const startedAt = Date.now();
+  const first = await fetchApiPonteOnce({ baseUrl, accessToken, queryText, includeBase64, deadlineMs });
+  if (!isEmptyApiPonteTimeout(first)) {
+    return first;
+  }
+
+  // O api-ponte pode cortar o ms-searxng em ~4,5s antes de os motores externos
+  // terminarem, mas o ms-searxng conclui em seguida e grava em cache. Uma breve
+  // pausa + repetição recupera esse cache na própria primeira busca.
+  const elapsed = Date.now() - startedAt;
+  if (elapsed >= Math.max(8500, deadlineMs - 1500)) {
+    return first;
+  }
+
+  const rawDelay = Number.parseInt(process.env.API_PONTE_RETRY_DELAY_MS ?? "", 10);
+  const retryDelayMs = Number.isFinite(rawDelay) && rawDelay >= 0 ? Math.min(3000, rawDelay) : API_PONTE_TIMEOUT_RETRY_DELAY_MS;
+  if (retryDelayMs > 0) {
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+  }
+
+  try {
+    return await fetchApiPonteOnce({ baseUrl, accessToken, queryText, includeBase64, deadlineMs });
+  } catch {
+    return first;
+  }
 }
 
 export default async function handler(req, res) {

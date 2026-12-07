@@ -1201,25 +1201,45 @@
         try {
             const baseModel = _state.selectedColor === '__manual__' ? '' : (_state.aiBaseModel || '');
             const activeColor = (_state.selectedColor && _state.selectedColor !== '__manual__') ? _state.selectedColor : '';
-            const resp = await fetch(API_PRODUCT_IMAGES_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    productName: q,
-                    query: q,
-                    baseModel,
-                    color: activeColor,
-                    rawName: _state.rawName || '',
-                    catalogProductId: _state.catalogProductId || null,
-                    forceLive: Boolean(forceLive),
-                    includeBase64: false,
-                    source: src,
-                    onlyOlx,
-                    handsOn,
-                }),
+            const payload = JSON.stringify({
+                productName: q,
+                query: q,
+                baseModel,
+                color: activeColor,
+                rawName: _state.rawName || '',
+                catalogProductId: _state.catalogProductId || null,
+                forceLive: Boolean(forceLive),
+                includeBase64: false,
+                source: src,
+                onlyOlx,
+                handsOn,
             });
-            const data = await resp.json().catch(() => ({}));
+            const executarBusca = async () => {
+                const r = await fetch(API_PRODUCT_IMAGES_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: payload,
+                });
+                const d = await r.json().catch(() => ({}));
+                return { resp: r, data: d };
+            };
+
+            let { resp, data } = await executarBusca();
             if (token !== _state.searchToken) return;
+
+            const temTimeoutSemImagem = (r, d) => {
+                const lista = Array.isArray(d && d.images) ? d.images : [];
+                if (lista.length > 0) return false;
+                if (r.status === 503 || r.status === 504) return true;
+                return /timeout|timed\s*out|esgotad|ocupad/i.test(String((d && d.error) || ''));
+            };
+            if (temTimeoutSemImagem(resp, data)) {
+                _setStatus('', '⏳ A busca demorou um pouco, concluindo...');
+                await new Promise((resolve) => setTimeout(resolve, 1500));
+                if (token !== _state.searchToken) return;
+                ({ resp, data } = await executarBusca());
+                if (token !== _state.searchToken) return;
+            }
             _applyCatalogMeta(data.catalog);
 
             if (!resp.ok) {
