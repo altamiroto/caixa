@@ -269,6 +269,7 @@
     let _injected = false;
     let _token = 0;
     let _pickerIdx = -1;
+    let _photoSearchToken = 0;
     let _state = null;
 
     // ───────────────────────── utilidades puras ─────────────────────────
@@ -591,20 +592,23 @@
         return `${API_URL}?${p.toString()}`;
     }
 
-    async function _searchCandidatesForItem(item, forceRefresh) {
-        const key = item.searchQuery.toLowerCase();
-        if (!forceRefresh && _searchCache.has(key)) {
-            return _searchCache.get(key);
+    async function _searchImagesRaw({ query, baseModel = '', color = '', forceLive = false, forceRefresh = false, max = MAX_CANDIDATAS }) {
+        const cleanQ = String(query || '').trim();
+        if (cleanQ.length < 2) return { images: [], canEnrichLive: false };
+        const cacheKey = `${forceLive ? 'live:' : ''}${cleanQ.toLowerCase()}|${String(color || '').toLowerCase()}`;
+        if (!forceRefresh && !forceLive && _searchCache.has(cacheKey)) {
+            const hit = _searchCache.get(cacheKey);
+            return { images: hit.images.slice(0, max), canEnrichLive: hit.canEnrichLive };
         }
         const payload = JSON.stringify({
-            productName: item.searchQuery,
-            query: item.searchQuery,
-            baseModel: item.name,
-            color: item.color || '',
-            rawName: item.searchQuery,
+            productName: cleanQ,
+            query: cleanQ,
+            baseModel: baseModel || '',
+            color: color || '',
+            rawName: cleanQ,
             includeBase64: false,
             source: 'all',
-            forceLive: false,
+            forceLive: Boolean(forceLive),
         });
 
         const callApi = async () => {
@@ -628,19 +632,38 @@
             await new Promise((r) => setTimeout(r, 1400));
             ({ resp, data } = await callApi());
         }
-        if (!resp.ok) return [];
+        if (!resp.ok) {
+            throw new Error((data && data.error) || `Erro HTTP ${resp.status}`);
+        }
         const provider = String((data && data.provider) || '').toLowerCase();
         const isLive = Boolean(provider && provider !== 'catalog');
         const list = (Array.isArray(data && data.images) ? data.images : [])
             .filter((i) => i && typeof i.url === 'string' && /^https?:\/\//i.test(i.url))
-            .slice(0, MAX_CANDIDATAS)
             .map((i) => ({
                 url: i.url,
                 fallbackUrl: typeof i.fallbackUrl === 'string' ? i.fallbackUrl : '',
+                domain: typeof i.domain === 'string' ? i.domain : '',
                 external: isLive && i.domain !== 'catálogo' && i.domain !== 'loja',
             }));
-        if (list.length) _searchCache.set(key, list);
-        return list;
+        const canEnrichLive = Boolean(data && data.canEnrichLive);
+        if (list.length) _searchCache.set(cacheKey, { images: list, canEnrichLive });
+        return { images: list.slice(0, max), canEnrichLive };
+    }
+
+    async function _searchCandidatesForItem(item, forceRefresh) {
+        try {
+            const r = await _searchImagesRaw({
+                query: item.searchQuery,
+                baseModel: item.name,
+                color: item.color || '',
+                forceLive: false,
+                forceRefresh,
+                max: MAX_CANDIDATAS,
+            });
+            return r.images;
+        } catch (e) {
+            return [];
+        }
     }
 
     async function _fetchImageBlob(url, fallbackUrl) {
@@ -960,6 +983,7 @@
 
         const usedRows = Math.ceil(pageItems.length / cols);
         const extraRowsOffset = usedRows < rows ? ((rows - usedRows) * (cardH + gap)) / 2 : 0;
+        const cardBoxes = [];
 
         for (let i = 0; i < pageItems.length; i++) {
             const item = pageItems[i];
@@ -970,6 +994,15 @@
             const rowStartX = padX + (gridW - rowWidth) / 2;
             const cx = rowStartX + col * (cardW + gap);
             const cy = gridTop + extraRowsOffset + row * (cardH + gap);
+
+            cardBoxes.push({
+                localIndex: i,
+                itemIndex: pageIndex * opts.grid.perPage + i,
+                x: cx,
+                y: cy,
+                w: cardW,
+                h: cardH,
+            });
 
             _drawProductCard(ctx, item, {
                 x: cx,
@@ -982,6 +1015,9 @@
                 fontFamily,
             });
         }
+        canvas._cardBoxes = cardBoxes;
+        canvas._logicalW = W;
+        canvas._logicalH = H;
 
         // 4. Rodapé
         const footerY = H - footerH / 2;
@@ -1390,9 +1426,37 @@
 .pc-page-card {
     display: flex; flex-direction: column; align-items: center; gap: 8px;
 }
-.pc-page-card canvas {
-    max-height: 520px; width: auto; max-width: 100%; border-radius: 10px;
+.pc-canvas-wrap {
+    position: relative; display: inline-block; line-height: 0; border-radius: 10px; overflow: hidden;
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45); background: #0b1220;
+}
+.pc-page-card canvas {
+    display: block; max-height: 520px; width: auto; max-width: 100%;
+}
+.pc-hit-layer {
+    position: absolute; inset: 0; pointer-events: none;
+}
+.pc-card-hit {
+    position: absolute; pointer-events: auto; cursor: pointer;
+    border: 2px solid transparent; border-radius: 10px; background: transparent;
+    padding: 0; margin: 0; transition: border-color .15s ease, background-color .15s ease;
+}
+.pc-card-hit:hover, .pc-card-hit:focus-visible {
+    border-color: #38bdf8; background: rgba(56, 189, 248, 0.08); outline: none;
+}
+.pc-card-hit::after {
+    content: '📷 Alterar foto';
+    position: absolute; top: 6px; right: 6px;
+    padding: 4px 8px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.88); color: #f8fafc;
+    border: 1px solid rgba(56, 189, 248, 0.65);
+    font: 700 10.5px/1 system-ui, -apple-system, sans-serif;
+    opacity: 0; transform: translateY(-2px);
+    transition: opacity .15s ease, transform .15s ease;
+    pointer-events: none; white-space: nowrap;
+}
+.pc-card-hit:hover::after, .pc-card-hit:focus-visible::after {
+    opacity: 1; transform: translateY(0);
 }
 .pc-page-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .pc-items-strip {
@@ -1413,24 +1477,81 @@
     display: inline-flex; align-items: center; justify-content: center; color: #64748b; font-size: 14px;
 }
 .pc-item-chip span { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pc-picker {
-    display: none; background: #1e293b; border: 1px solid rgba(255,255,255,0.16);
-    border-radius: 10px; padding: 10px; gap: 8px; flex-direction: column;
+.pc-photo-overlay {
+    position: fixed; inset: 0; z-index: 10060;
+    background: rgba(9, 13, 22, 0.68); backdrop-filter: blur(3px);
+    display: none; align-items: center; justify-content: center; padding: 14px;
 }
-.pc-picker.open { display: flex; }
-.pc-picker-grid { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0; }
-.pc-picker-opt {
-    flex: 0 0 62px; height: 62px; border-radius: 8px; border: 2px solid transparent;
-    background: #fff; padding: 3px; cursor: pointer; overflow: hidden;
+.pc-photo-overlay.open { display: flex; }
+.pc-photo-modal {
+    width: min(720px, 100%); max-height: min(88vh, 780px);
+    background: #ffffff; color: #0f172a; border-radius: 14px;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.42);
+    display: flex; flex-direction: column; overflow: hidden;
 }
-.pc-picker-opt.selected { border-color: #38bdf8; }
-.pc-picker-opt img { width: 100%; height: 100%; object-fit: contain; }
+.pc-photo-head {
+    display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+    border-bottom: 1px solid #e2e8f0; background: #f8fafc;
+}
+.pc-photo-current {
+    width: 48px; height: 48px; border-radius: 8px; border: 1px solid #cbd5e1;
+    background: #fff; display: grid; place-items: center; overflow: hidden; flex-shrink: 0;
+    color: #94a3b8; font-weight: 700; font-size: 18px;
+}
+.pc-photo-current img { width: 100%; height: 100%; object-fit: contain; }
+.pc-photo-meta { min-width: 0; flex: 1; }
+.pc-photo-over { margin: 0; font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .04em; }
+.pc-photo-title { margin: 2px 0 0; font-size: 15px; font-weight: 800; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-photo-color { margin: 2px 0 0; font-size: 12px; color: #475569; }
+.pc-photo-body {
+    padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; flex: 1;
+}
+.pc-photo-search { display: flex; gap: 8px; }
+.pc-photo-search input {
+    flex: 1; min-width: 0; padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 9px;
+    font-size: 13.5px; color: #0f172a; background: #fff;
+}
+.pc-photo-status { margin: 0; font-size: 12.5px; color: #475569; min-height: 18px; }
+.pc-photo-status[data-tipo="erro"] { color: #b91c1c; font-weight: 600; }
+.pc-photo-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px;
+}
+.pc-photo-opt {
+    position: relative; aspect-ratio: 1; border-radius: 10px;
+    border: 2px solid #e2e8f0; background: #fff; padding: 6px;
+    cursor: pointer; overflow: hidden; transition: border-color .15s, transform .15s;
+}
+.pc-photo-opt:hover { border-color: #2563eb; transform: translateY(-1px); }
+.pc-photo-opt[aria-current="true"] { border-color: #16a34a; box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.22); }
+.pc-photo-opt[aria-current="true"]::after {
+    content: '✓'; position: absolute; top: 5px; right: 5px;
+    width: 20px; height: 20px; border-radius: 999px;
+    background: #16a34a; color: #fff; font: 800 12px/20px system-ui, sans-serif; text-align: center;
+}
+.pc-photo-opt[data-ocupada="sim"] { opacity: 0.55; pointer-events: none; }
+.pc-photo-opt img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pc-photo-extras {
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    padding-top: 8px; border-top: 1px solid #e2e8f0;
+}
+.pc-photo-link { display: flex; gap: 6px; flex: 1 1 240px; }
+.pc-photo-link input {
+    flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 8px;
+    font-size: 12.5px; color: #0f172a;
+}
+.pc-photo-foot {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 11px 16px; border-top: 1px solid #e2e8f0; background: #f8fafc;
+}
+.pc-btn-danger { color: #b91c1c; border-color: #fecaca; background: #fff5f5; }
+.pc-btn-danger:hover:not(:disabled) { background: #fee2e2; }
 @media (max-width: 860px) {
     .pc-overlay { padding: 0; }
     .pc-modal { border-radius: 0; max-height: 100vh; height: 100vh; }
     .pc-body { grid-template-columns: 1fr; overflow-y: auto; }
     .pc-sidebar { border-right: none; border-bottom: 1px solid #e2e8f0; overflow: visible; }
     .pc-page-card canvas { max-height: 440px; }
+    .pc-photo-grid { grid-template-columns: repeat(3, 1fr); }
 }
         `;
         document.head.appendChild(style);
@@ -1549,35 +1670,71 @@
             <div class="pc-stage" id="pcStage"></div>
             <div class="pc-items-strip" id="pcItemsStrip">
                 <div class="pc-items-head">
-                    <span>Toque em um produto para trocar a foto:</span>
+                    <span>Clique num produto da prévia ou abaixo para escolher a imagem:</span>
                     <span id="pcPhotoProgress"></span>
                 </div>
                 <div class="pc-items-list" id="pcItemsList"></div>
-                <div class="pc-picker" id="pcPicker">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                        <strong id="pcPickerTitle" style="font-size:12.5px;"></strong>
-                        <div style="display:flex;gap:6px;">
-                            <label class="pc-btn pc-btn-sm" style="cursor:pointer;">📁 Enviar foto<input type="file" id="pcPickerFile" accept="image/*" style="display:none;"></label>
-                            <button type="button" class="pc-btn pc-btn-sm" id="pcPickerNoneBtn">Sem foto</button>
-                            <button type="button" class="pc-btn pc-btn-sm" id="pcPickerCloseBtn">Fechar</button>
-                        </div>
-                    </div>
-                    <div class="pc-picker-grid" id="pcPickerGrid"></div>
-                </div>
             </div>
         </section>
+    </div>
+</div>
+<div class="pc-photo-overlay" id="pcPhotoOverlay" role="dialog" aria-modal="true" aria-labelledby="pcPhotoTitle">
+    <div class="pc-photo-modal" id="pcPhotoModal">
+        <div class="pc-photo-head">
+            <span class="pc-photo-current" id="pcPhotoCurrent">📷</span>
+            <div class="pc-photo-meta">
+                <p class="pc-photo-over">Escolher imagem do produto</p>
+                <h3 class="pc-photo-title" id="pcPhotoTitle"></h3>
+                <p class="pc-photo-color" id="pcPhotoColor"></p>
+            </div>
+            <button type="button" class="pc-close" id="pcPhotoCloseBtn" aria-label="Fechar seletor de foto">×</button>
+        </div>
+        <div class="pc-photo-body">
+            <form class="pc-photo-search" id="pcPhotoSearchForm">
+                <input type="search" id="pcPhotoQuery" placeholder="Digite ou ajuste o termo de busca..." autocomplete="off">
+                <button type="submit" class="pc-btn pc-btn-accent">Buscar</button>
+            </form>
+            <p class="pc-photo-status" id="pcPhotoStatus" role="status"></p>
+            <div class="pc-photo-grid" id="pcPhotoGrid"></div>
+            <button type="button" class="pc-btn" id="pcPhotoMoreBtn" style="display:none;align-self:center;">🌐 Buscar mais na internet</button>
+            <div class="pc-photo-extras">
+                <label class="pc-btn pc-btn-sm" style="cursor:pointer;">
+                    📁 Enviar do aparelho
+                    <input type="file" id="pcPhotoFile" accept="image/*" style="display:none;">
+                </label>
+                <form class="pc-photo-link" id="pcPhotoLinkForm">
+                    <input type="url" id="pcPhotoLink" placeholder="ou cole o endereço (https://...) de uma imagem" aria-label="Endereço da imagem">
+                    <button type="submit" class="pc-btn pc-btn-sm">Usar</button>
+                </form>
+            </div>
+        </div>
+        <div class="pc-photo-foot">
+            <button type="button" class="pc-btn pc-btn-sm" id="pcPhotoAutoBtn">🔄 Voltar à automática</button>
+            <button type="button" class="pc-btn pc-btn-sm pc-btn-danger" id="pcPhotoNoneBtn">🚫 Cartão sem foto</button>
+        </div>
     </div>
 </div>
         `;
         document.body.appendChild(overlay);
 
-        // Eventos do modal
+        // Eventos do modal principal e sub-modal de escolha de foto
+        const photoOverlay = document.getElementById('pcPhotoOverlay');
         overlay.addEventListener('click', (e) => {
             if (e.target === overlay) close();
         });
+        photoOverlay.addEventListener('click', (e) => {
+            if (e.target === photoOverlay) _closePhotoModal();
+        });
         document.getElementById('pcCloseBtn').addEventListener('click', close);
+        document.getElementById('pcPhotoCloseBtn').addEventListener('click', _closePhotoModal);
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && overlay.classList.contains('open')) close();
+            if (e.key !== 'Escape') return;
+            if (photoOverlay.classList.contains('open')) {
+                e.stopPropagation();
+                _closePhotoModal();
+                return;
+            }
+            if (overlay.classList.contains('open')) close();
         });
 
         const bindPref = (id, key, isCheck) => {
@@ -1664,11 +1821,70 @@
         document.getElementById('pcShareAllBtn').addEventListener('click', () => _exportAllPages('share'));
         document.getElementById('pcOpenFullBtn').addEventListener('click', _openInFullGenerator);
 
-        document.getElementById('pcPickerCloseBtn').addEventListener('click', () => {
-            _pickerIdx = -1;
-            _renderItemsStrip();
+        document.getElementById('pcPhotoSearchForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            _searchInPhotoModal({ forceLive: false, forceRefresh: true });
         });
-        document.getElementById('pcPickerNoneBtn').addEventListener('click', () => {
+        document.getElementById('pcPhotoMoreBtn').addEventListener('click', () => {
+            _searchInPhotoModal({ forceLive: true, forceRefresh: true });
+        });
+        document.getElementById('pcPhotoFile').addEventListener('change', async (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file || !_state || _pickerIdx < 0) return;
+            const it = _state.items[_pickerIdx];
+            _setPhotoModalStatus('Preparando imagem do aparelho...');
+            try {
+                const img = await _decodeImage(file);
+                it.photoCanvas = _trimWhiteBorders(img);
+                it.photoUrl = 'custom:file';
+                it.photoState = 'ready';
+                it.customPhoto = true;
+                _closePhotoModal();
+                _renderItemsStrip();
+                _renderAllPages();
+            } catch (err) {
+                _setPhotoModalStatus('Não foi possível ler essa imagem. Tente outro arquivo.', 'erro');
+            }
+            e.target.value = '';
+        });
+        document.getElementById('pcPhotoLinkForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!_state || _pickerIdx < 0) return;
+            const url = (document.getElementById('pcPhotoLink').value || '').trim();
+            if (!/^https?:\/\//i.test(url)) {
+                _setPhotoModalStatus('Cole um endereço que comece com http:// ou https://.', 'erro');
+                return;
+            }
+            const it = _state.items[_pickerIdx];
+            _setPhotoModalStatus('Carregando imagem do endereço...');
+            try {
+                const trimmed = await _loadTrimmedPhoto(url, '');
+                it.photoCanvas = trimmed;
+                it.photoUrl = url;
+                it.photoState = 'ready';
+                it.customPhoto = true;
+                _closePhotoModal();
+                _renderItemsStrip();
+                _renderAllPages();
+            } catch (err) {
+                _setPhotoModalStatus('Não foi possível abrir esse endereço de imagem. Tente outro link.', 'erro');
+            }
+        });
+        document.getElementById('pcPhotoAutoBtn').addEventListener('click', () => {
+            if (!_state || _pickerIdx < 0) return;
+            const it = _state.items[_pickerIdx];
+            if (!it) return;
+            it.photoCanvas = null;
+            it.photoUrl = '';
+            it.photoIndex = -1;
+            it.photoState = 'pending';
+            it.customPhoto = false;
+            _closePhotoModal();
+            _renderItemsStrip();
+            _renderAllPages();
+            _fetchMissingPhotos(true);
+        });
+        document.getElementById('pcPhotoNoneBtn').addEventListener('click', () => {
             if (!_state || _pickerIdx < 0) return;
             const it = _state.items[_pickerIdx];
             if (!it) return;
@@ -1677,25 +1893,9 @@
             it.photoIndex = -1;
             it.photoState = 'none';
             it.customPhoto = true;
-            _pickerIdx = -1;
+            _closePhotoModal();
             _renderItemsStrip();
             _renderAllPages();
-        });
-        document.getElementById('pcPickerFile').addEventListener('change', async (e) => {
-            const file = e.target.files && e.target.files[0];
-            if (!file || !_state || _pickerIdx < 0) return;
-            const it = _state.items[_pickerIdx];
-            try {
-                const img = await _decodeImage(file);
-                it.photoCanvas = _trimWhiteBorders(img);
-                it.photoUrl = 'custom:file';
-                it.photoState = 'ready';
-                it.customPhoto = true;
-                _pickerIdx = -1;
-                _renderItemsStrip();
-                _renderAllPages();
-            } catch (err) {}
-            e.target.value = '';
         });
     }
 
@@ -1769,7 +1969,38 @@
 
             const wrap = document.createElement('div');
             wrap.className = 'pc-page-card';
-            wrap.appendChild(canvas);
+
+            const canvasWrap = document.createElement('div');
+            canvasWrap.className = 'pc-canvas-wrap';
+            canvasWrap.appendChild(canvas);
+
+            // Cartões clicáveis sobre a prévia (idêntico ao Gerador de Catálogos),
+            // sem sujar o canvas exportado em PNG.
+            if (opts.showPhotos && Array.isArray(canvas._cardBoxes) && canvas._cardBoxes.length) {
+                const hitLayer = document.createElement('div');
+                hitLayer.className = 'pc-hit-layer';
+                const logW = canvas._logicalW || fmt.w;
+                const logH = canvas._logicalH || fmt.h;
+                canvas._cardBoxes.forEach((box) => {
+                    const targetItem = _state.items[box.itemIndex];
+                    if (!targetItem) return;
+                    const hit = document.createElement('button');
+                    hit.type = 'button';
+                    hit.className = 'pc-card-hit';
+                    hit.dataset.itemIdx = String(box.itemIndex);
+                    hit.style.left = `${(box.x / logW) * 100}%`;
+                    hit.style.top = `${(box.y / logH) * 100}%`;
+                    hit.style.width = `${(box.w / logW) * 100}%`;
+                    hit.style.height = `${(box.h / logH) * 100}%`;
+                    hit.title = `Alterar imagem de ${targetItem.name}`;
+                    hit.setAttribute('aria-label', `Alterar imagem de ${targetItem.name}`);
+                    hit.addEventListener('click', () => _openPhotoModal(box.itemIndex));
+                    hitLayer.appendChild(hit);
+                });
+                canvasWrap.appendChild(hitLayer);
+            }
+
+            wrap.appendChild(canvasWrap);
 
             const actions = document.createElement('div');
             actions.className = 'pc-page-actions';
@@ -1820,9 +2051,8 @@
 
     function _renderItemsStrip() {
         const listEl = document.getElementById('pcItemsList');
-        const pickerEl = document.getElementById('pcPicker');
         const stripEl = document.getElementById('pcItemsStrip');
-        if (!listEl || !pickerEl || !_state) return;
+        if (!listEl || !_state) return;
 
         if (stripEl) stripEl.style.display = _state.prefs.showPhotos ? 'flex' : 'none';
 
@@ -1845,64 +2075,158 @@
             const nameEl = document.createElement('span');
             nameEl.textContent = it.color ? `${it.name} · ${it.color}` : it.name;
             btn.appendChild(nameEl);
-            btn.addEventListener('click', () => {
-                _pickerIdx = _pickerIdx === idx ? -1 : idx;
-                _renderItemsStrip();
-            });
+            btn.addEventListener('click', () => _openPhotoModal(idx));
             listEl.appendChild(btn);
         });
+    }
 
-        if (_pickerIdx < 0 || !_state.items[_pickerIdx]) {
-            pickerEl.classList.remove('open');
-            return;
-        }
+    function _setPhotoModalStatus(text, tipo = '') {
+        const el = document.getElementById('pcPhotoStatus');
+        if (!el) return;
+        el.textContent = text || '';
+        el.dataset.tipo = tipo;
+    }
 
-        const active = _state.items[_pickerIdx];
-        pickerEl.classList.add('open');
-        document.getElementById('pcPickerTitle').textContent = `Foto: ${active.name}${active.color ? ' · ' + active.color : ''}`;
-        const gridEl = document.getElementById('pcPickerGrid');
-        gridEl.innerHTML = '';
-
-        if (!active.candidates.length) {
-            gridEl.innerHTML = '<span style="font-size:12px;color:#94a3b8;">Sem opções automáticas ainda. Use "Enviar foto" ou "Rebuscar fotos".</span>';
-            return;
-        }
-
-        active.candidates.forEach((cand, cIdx) => {
-            const opt = document.createElement('button');
-            opt.type = 'button';
-            opt.className = 'pc-picker-opt' + (active.photoUrl === cand.url ? ' selected' : '');
+    function _renderPhotoModalCurrent(item) {
+        const curEl = document.getElementById('pcPhotoCurrent');
+        if (!curEl) return;
+        curEl.innerHTML = '';
+        if (item && item.photoCanvas) {
             const img = document.createElement('img');
-            img.src = cand.url;
-            img.referrerPolicy = 'no-referrer';
-            img.alt = `Opção ${cIdx + 1}`;
-            img.onerror = () => {
-                if (!img.dataset.proxied) {
-                    img.dataset.proxied = '1';
-                    img.src = _proxyUrl(cand.url, cand.fallbackUrl);
-                } else {
-                    opt.style.display = 'none';
+            img.src = item.photoCanvas.toDataURL('image/jpeg', 0.8);
+            img.alt = '';
+            curEl.appendChild(img);
+        } else {
+            curEl.textContent = '📷';
+        }
+    }
+
+    function _appendPhotoOption(gridEl, cand, item) {
+        const opt = document.createElement('button');
+        opt.type = 'button';
+        opt.className = 'pc-photo-opt';
+        opt.dataset.url = cand.url;
+        opt.setAttribute('aria-label', 'Usar esta imagem');
+        if (item.photoUrl === cand.url) opt.setAttribute('aria-current', 'true');
+        const img = document.createElement('img');
+        img.src = cand.url;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        img.onerror = () => {
+            if (!img.dataset.proxied) {
+                img.dataset.proxied = '1';
+                img.src = _proxyUrl(cand.url, cand.fallbackUrl);
+            } else {
+                opt.style.display = 'none';
+            }
+        };
+        opt.appendChild(img);
+        opt.addEventListener('click', async () => {
+            opt.dataset.ocupada = 'sim';
+            _setPhotoModalStatus('Preparando imagem selecionada...');
+            try {
+                const trimmed = await _loadTrimmedPhoto(cand.url, cand.fallbackUrl);
+                item.photoCanvas = trimmed;
+                item.photoUrl = cand.url;
+                item.photoState = 'ready';
+                item.customPhoto = true;
+                if (!item.candidates.some((c) => c.url === cand.url)) {
+                    item.candidates.unshift(cand);
                 }
-            };
-            opt.appendChild(img);
-            opt.addEventListener('click', async () => {
-                try {
-                    opt.disabled = true;
-                    const trimmed = await _loadTrimmedPhoto(cand.url, cand.fallbackUrl);
-                    active.photoCanvas = trimmed;
-                    active.photoUrl = cand.url;
-                    active.photoIndex = cIdx;
-                    active.photoState = 'ready';
-                    active.customPhoto = true;
-                    _pickerIdx = -1;
-                    _renderItemsStrip();
-                    _renderAllPages();
-                } catch (e) {
-                    opt.style.display = 'none';
-                }
-            });
-            gridEl.appendChild(opt);
+                _closePhotoModal();
+                _renderItemsStrip();
+                _renderAllPages();
+            } catch (err) {
+                opt.dataset.ocupada = 'nao';
+                opt.style.display = 'none';
+                _setPhotoModalStatus('Essa foto não abriu. Escolha outra opção.', 'erro');
+            }
         });
+        gridEl.appendChild(opt);
+    }
+
+    function _openPhotoModal(idx) {
+        if (!_state || !_state.items[idx]) return;
+        _pickerIdx = idx;
+        const item = _state.items[idx];
+        _renderItemsStrip();
+
+        document.getElementById('pcPhotoTitle').textContent = item.name;
+        document.getElementById('pcPhotoColor').textContent = item.color ? `Cor: ${item.color}` : 'Sem cor informada';
+        document.getElementById('pcPhotoQuery').value = item.searchQuery || item.name;
+        document.getElementById('pcPhotoLink').value = '';
+        document.getElementById('pcPhotoFile').value = '';
+        _renderPhotoModalCurrent(item);
+
+        const overlay = document.getElementById('pcPhotoOverlay');
+        overlay.classList.add('open');
+
+        // Mostra na hora o que já veio na busca inicial e já carrega opções completas
+        const gridEl = document.getElementById('pcPhotoGrid');
+        gridEl.innerHTML = '';
+        if (item.candidates && item.candidates.length) {
+            item.candidates.forEach((c) => _appendPhotoOption(gridEl, c, item));
+        }
+        _searchInPhotoModal({ forceLive: false, forceRefresh: false });
+    }
+
+    function _closePhotoModal() {
+        _photoSearchToken += 1;
+        _pickerIdx = -1;
+        const overlay = document.getElementById('pcPhotoOverlay');
+        if (overlay) overlay.classList.remove('open');
+        _renderItemsStrip();
+    }
+
+    async function _searchInPhotoModal({ forceLive = false, forceRefresh = false } = {}) {
+        if (!_state || _pickerIdx < 0 || !_state.items[_pickerIdx]) return;
+        const mySearch = ++_photoSearchToken;
+        const item = _state.items[_pickerIdx];
+        const query = (document.getElementById('pcPhotoQuery').value || '').trim();
+        const gridEl = document.getElementById('pcPhotoGrid');
+        const moreBtn = document.getElementById('pcPhotoMoreBtn');
+
+        if (query.length < 2) {
+            _setPhotoModalStatus('Digite pelo menos 2 caracteres para buscar.', 'erro');
+            return;
+        }
+        if (!forceLive) gridEl.innerHTML = '';
+        moreBtn.style.display = 'none';
+        _setPhotoModalStatus(forceLive ? 'Procurando mais fotos na internet...' : 'Buscando imagens...');
+
+        const colorInQuery = item.color && query.toLowerCase().includes(item.color.toLowerCase()) ? item.color : '';
+        const baseModel = query === item.searchQuery ? item.name : '';
+
+        try {
+            const { images, canEnrichLive } = await _searchImagesRaw({
+                query,
+                baseModel,
+                color: colorInQuery,
+                forceLive,
+                forceRefresh,
+                max: 18,
+            });
+            if (mySearch !== _photoSearchToken) return;
+            const existing = new Set([...gridEl.querySelectorAll('.pc-photo-opt')].map((b) => b.dataset.url));
+            for (const cand of images) {
+                if (!existing.has(cand.url)) {
+                    existing.add(cand.url);
+                    _appendPhotoOption(gridEl, cand, item);
+                }
+            }
+            const total = gridEl.querySelectorAll('.pc-photo-opt').length;
+            _setPhotoModalStatus(
+                total
+                    ? `${total} foto(s) encontrada(s). Clique na que deseja usar no cartão.`
+                    : 'Nenhuma foto encontrada para esse termo. Tente ajustar a busca, enviar do aparelho ou colar um link.'
+            );
+            moreBtn.style.display = (!forceLive && (canEnrichLive || total < 6)) ? 'inline-flex' : 'none';
+        } catch (err) {
+            if (mySearch !== _photoSearchToken) return;
+            _setPhotoModalStatus(`Falha na busca: ${err && err.message ? err.message : 'tente novamente'}.`, 'erro');
+            moreBtn.style.display = 'inline-flex';
+        }
     }
 
     async function _fetchMissingPhotos(forceRefresh) {
@@ -2191,7 +2515,10 @@
 
     function close() {
         _token += 1;
+        _photoSearchToken += 1;
         _pickerIdx = -1;
+        const photoOverlay = document.getElementById('pcPhotoOverlay');
+        if (photoOverlay) photoOverlay.classList.remove('open');
         const overlay = document.getElementById('pcOverlay');
         if (overlay) overlay.classList.remove('open');
     }

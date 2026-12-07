@@ -191,7 +191,10 @@ test("E2E Playwright: Modo Profissional funciona na Calculadora, em Listas, no E
       body: JSON.stringify({
         ok: true,
         provider: "api-ponte",
-        images: [{ url: `https://fotos.teste/${slug}.png` }],
+        images: [
+          { url: `https://fotos.teste/${slug}-1.png` },
+          { url: `https://fotos.teste/${slug}-2.png` },
+        ],
       }),
     });
   });
@@ -223,6 +226,42 @@ test("E2E Playwright: Modo Profissional funciona na Calculadora, em Listas, no E
   await page.click("#pcShuffleBtn");
   const canvasDims = await page.$eval("#pcStage canvas", (c) => ({ w: c.width, h: c.height }));
   assert.deepEqual(canvasDims, { w: 1080, h: 1350 });
+
+  // Clica diretamente sobre o 1º produto na prévia para abrir o seletor profissional de imagem
+  const hitCount = await page.$$eval(".pc-card-hit", (els) => els.length);
+  assert.equal(hitCount, 3, "cada produto da prévia deve ser clicável para trocar a imagem");
+  await page.click('.pc-card-hit[data-item-idx="0"]');
+  await page.waitForSelector("#pcPhotoOverlay.open");
+  await page.waitForSelector("#pcPhotoGrid .pc-photo-opt");
+  const optCount = await page.$$eval("#pcPhotoGrid .pc-photo-opt", (els) => els.length);
+  assert.ok(optCount >= 2, "deve listar as opções de imagem para escolher");
+  assert.equal(
+    await page.getAttribute("#pcPhotoGrid .pc-photo-opt >> nth=0", "aria-current"),
+    "true",
+    "a imagem atual deve aparecer marcada"
+  );
+
+  // Escolhe a 2ª imagem -> fecha só o seletor de foto e mantém o catálogo aberto
+  await page.locator("#pcPhotoGrid .pc-photo-opt").nth(1).click();
+  await page.waitForSelector("#pcPhotoOverlay:not(.open)", { state: "attached" });
+  assert.equal(await page.isVisible("#pcOverlay.open"), true);
+
+  // Abre novamente no 2º produto, busca um termo customizado e fecha com Escape sem fechar o catálogo
+  await page.click('.pc-card-hit[data-item-idx="1"]');
+  await page.waitForSelector("#pcPhotoOverlay.open");
+  await page.fill("#pcPhotoQuery", "Redmi 15C Oficial");
+  await page.click('#pcPhotoSearchForm button[type="submit"]');
+  await page.waitForSelector('#pcPhotoGrid .pc-photo-opt[data-url*="redmi15coficial-1.png"]');
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#pcPhotoOverlay:not(.open)", { state: "attached" });
+  assert.equal(await page.isVisible("#pcOverlay.open"), true, "Esc no seletor de foto não deve fechar o catálogo");
+
+  // Testa "Cartão sem foto" no 3º produto
+  await page.click('.pc-card-hit[data-item-idx="2"]');
+  await page.waitForSelector("#pcPhotoOverlay.open");
+  await page.click("#pcPhotoNoneBtn");
+  await page.waitForSelector("#pcPhotoOverlay:not(.open)", { state: "attached" });
+  assert.match(await page.textContent("#pcStatus"), /2\/3 fotos/);
 
   // Testa o handoff para o Gerador Completo (/geradorcatalogo/?handoff=1)
   await page.evaluate(() => {
