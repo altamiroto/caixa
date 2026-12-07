@@ -621,7 +621,7 @@
       }
       .fotos summary {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         flex-wrap: wrap;
         gap: 6px 14px;
         padding: 13px 16px;
@@ -650,6 +650,11 @@
         margin-left: auto;
         font-size: 12.5px;
         color: var(--ui-suave);
+      }
+      .mesa .fotos__rebuscar {
+        min-height: 30px;
+        padding: 4px 10px;
+        font-size: 12.5px;
       }
       .fotos__lista {
         display: grid;
@@ -2525,6 +2530,10 @@ R$ 965 (Dinheiro)`;
         detalhes.addEventListener('toggle', () => { bandejaAberta = detalhes.open; });
 
         const comFoto = [...produtosComFoto.keys()].filter((k) => acervo.src(k)).length;
+        const qtdRebuscaveis = [...produtosComFoto.keys()].filter((k) => {
+          const st = acervo.estado(k);
+          return st === 'auto' || st === 'naoachou' || st === 'errobusca';
+        }).length;
         const resumo = document.createElement('summary');
         resumo.innerHTML = '<span class="fotos__titulo">Fotos dos produtos</span>';
         const conta = document.createElement('span');
@@ -2533,7 +2542,23 @@ R$ 965 (Dinheiro)`;
         const dica = document.createElement('span');
         dica.className = 'fotos__dica';
         dica.textContent = 'Toque num cartão da prévia ou em Alterar para trocar.';
-        resumo.append(conta, dica);
+        const rebuscar = document.createElement('button');
+        rebuscar.type = 'button';
+        rebuscar.id = 'fotos-rebuscar';
+        rebuscar.className = 'secundario fotos__rebuscar';
+        rebuscar.textContent = 'Rebuscar automáticas';
+        rebuscar.disabled = qtdRebuscaveis === 0;
+        rebuscar.title = qtdRebuscaveis
+          ? 'Limpa o cache das fotos automáticas desta lista e busca novamente (mantém as escolhidas por você)'
+          : 'Todas as fotos desta lista foram escolhidas manualmente.';
+        rebuscar.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!acervo.limparAutomaticas(produtosComFoto.keys())) return;
+          rebuscar.disabled = true;
+          gerar({ manterTemas: true });
+        });
+        resumo.append(conta, dica, rebuscar);
 
         const lista = document.createElement('ul');
         lista.className = 'fotos__lista';

@@ -12,6 +12,7 @@ import {
   buscarCandidatas,
   AcervoDeFotos,
   chaveDoProduto,
+  identidadeVisual,
 } from '../src/render/fotos.js';
 
 function comFetchSimulado(fn, t) {
@@ -184,4 +185,123 @@ test('AcervoDeFotos marca falha persistente como errobusca e limpa para nova ger
   await acervo.garantir([produto]);
   assert.equal(acervo.estado(chave), 'auto');
   assert.equal(acervo.src(chave), 'data:image/jpeg;base64,JBL');
+});
+
+test('identidadeVisual agrupa capacidades do mesmo modelo+cor e separa modelos/cores diferentes', () => {
+  assert.equal(
+    identidadeVisual({ nome: 'iPhone 13 128', cores: ['Verde'] }),
+    identidadeVisual({ nome: 'iPhone 13 256gb', cores: ['Verde'] }),
+  );
+  assert.equal(
+    identidadeVisual({ nome: 'Redmi 15C 4/128GB', cores: ['Preto'] }),
+    identidadeVisual({ nome: 'Redmi 15C 8/256GB', cores: ['Preto'] }),
+  );
+  assert.notEqual(
+    identidadeVisual({ nome: 'iPhone 13 128', cores: ['Verde'] }),
+    identidadeVisual({ nome: 'iPhone 13 128', cores: ['Preto'] }),
+  );
+  assert.notEqual(
+    identidadeVisual({ nome: 'iPhone 16 128gb', cores: ['Rosa'] }),
+    identidadeVisual({ nome: 'iPhone 13 128gb', cores: ['Rosa'] }),
+  );
+  assert.match(identidadeVisual({ nome: 'Smart TV 32" HD', cores: [] }), /32/);
+});
+
+test('AcervoDeFotos evita repetir a mesma URL em modelos diferentes e permite no mesmo modelo+cor', async (t) => {
+  const p1 = { nome: 'iPhone 13 128', cores: ['Verde'] };
+  const p2 = { nome: 'iPhone 16 128gb', cores: ['Rosa'] };
+  const p3 = { nome: 'iPhone 13 256gb', cores: ['Verde'] };
+
+  comFetchSimulado(async (_url, init) => {
+    const corpo = JSON.parse(init.body);
+    if (corpo.query.includes('iPhone 16')) {
+      return jsonResp(200, {
+        ok: true,
+        provider: 'api-ponte',
+        images: [
+          { url: 'https://exemplo.com/generica-roxa.jpg' },
+          { url: 'https://exemplo.com/iphone-16-rosa.jpg' },
+        ],
+      });
+    }
+    return jsonResp(200, {
+      ok: true,
+      provider: 'api-ponte',
+      images: [
+        { url: 'https://exemplo.com/generica-roxa.jpg' },
+        { url: 'https://exemplo.com/outra-13.jpg' },
+      ],
+    });
+  }, t);
+
+  const acervo = new AcervoDeFotos({ atrasoRetryMs: 0 });
+  acervo.carregar = async (url) => {
+    const dataUrl = `data:image/jpeg;base64,${encodeURIComponent(url)}`;
+    acervo.imagens.set(url, dataUrl);
+    return dataUrl;
+  };
+
+  await acervo.garantir([p1, p2, p3]);
+
+  const url1 = acervo.registros[chaveDoProduto(p1)]?.url;
+  const url2 = acervo.registros[chaveDoProduto(p2)]?.url;
+  const url3 = acervo.registros[chaveDoProduto(p3)]?.url;
+
+  assert.equal(url1, 'https://exemplo.com/generica-roxa.jpg');
+  assert.equal(url2, 'https://exemplo.com/iphone-16-rosa.jpg', 'modelo diferente deve pular URL já usada e pegar a próxima candidata');
+  assert.equal(url3, 'https://exemplo.com/generica-roxa.jpg', 'mesmo modelo+cor em outra capacidade pode reutilizar a foto');
+});
+
+test('AcervoDeFotos usa URL repetida apenas como último recurso quando nenhuma outra abre', async (t) => {
+  const p1 = { nome: 'iPhone 13 128', cores: ['Verde'] };
+  const p2 = { nome: 'iPhone 16e 128gb', cores: ['Branco'] };
+
+  comFetchSimulado(async () => jsonResp(200, {
+    ok: true,
+    provider: 'api-ponte',
+    images: [{ url: 'https://exemplo.com/unica.jpg' }],
+  }), t);
+
+  const acervo = new AcervoDeFotos({ atrasoRetryMs: 0 });
+  acervo.carregar = async (url) => {
+    acervo.imagens.set(url, 'data:image/jpeg;base64,UNICA');
+    return 'data:image/jpeg;base64,UNICA';
+  };
+
+  await acervo.garantir([p1, p2]);
+
+  assert.equal(acervo.estado(chaveDoProduto(p1)), 'auto');
+  assert.equal(acervo.estado(chaveDoProduto(p2)), 'auto', 'não deve deixar sem foto quando só existe uma candidata válida');
+  assert.equal(acervo.registros[chaveDoProduto(p2)]?.url, 'https://exemplo.com/unica.jpg');
+});
+
+test('AcervoDeFotos.limparAutomaticas limpa só auto/falhas da lista atual e preserva escolhas manuais', async () => {
+  const acervo = new AcervoDeFotos({ atrasoRetryMs: 0 });
+  acervo.carregar = async (url) => {
+    acervo.imagens.set(url, `data:image/jpeg;base64,${encodeURIComponent(url)}`);
+    return acervo.imagens.get(url);
+  };
+
+  acervo.registros['auto-lista | azul'] = { estado: 'auto', url: 'https://exemplo.com/auto.jpg' };
+  acervo.registros['auto-outra-lista | verde'] = { estado: 'auto', url: 'https://exemplo.com/outra.jpg' };
+  await acervo.escolher('escolhida | preto', { url: 'https://exemplo.com/manual.jpg' });
+  acervo.semFoto('sem-foto | branco');
+  acervo.semResultado.add('nao-achou | cinza');
+  acervo.falhaBusca.add('erro-busca | roxo');
+
+  const liberadas = acervo.limparAutomaticas([
+    'auto-lista | azul',
+    'escolhida | preto',
+    'sem-foto | branco',
+    'nao-achou | cinza',
+    'erro-busca | roxo',
+  ]);
+
+  assert.equal(liberadas, 3);
+  assert.equal(acervo.registros['auto-lista | azul'], undefined, 'foto auto da lista atual deve ser limpa');
+  assert.equal(acervo.estado('nao-achou | cinza'), 'pendente');
+  assert.equal(acervo.estado('erro-busca | roxo'), 'pendente');
+  assert.equal(acervo.registros['escolhida | preto']?.estado, 'escolhida', 'foto escolhida deve permanecer');
+  assert.equal(acervo.registros['sem-foto | branco']?.estado, 'nenhuma', 'cartão sem foto deve permanecer');
+  assert.equal(acervo.registros['auto-outra-lista | verde']?.estado, 'auto', 'foto de outra lista não deve ser apagada');
 });

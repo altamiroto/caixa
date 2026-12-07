@@ -1317,3 +1317,106 @@ R$ 830 (Dinheiro)`;
     [],
   );
 });
+
+test('mosaico com foto: botão Rebuscar automáticas refaz só as automáticas e preserva as escolhidas', async (t) => {
+  const { navegador, pagina, erros } = await abrirEstudio();
+  t.after(() => navegador.close());
+
+  const [bufVerde, bufAzul, bufVermelho] = await pagina.evaluate(() => {
+    const fazer = (cor) => {
+      const c = document.createElement('canvas');
+      c.width = 60;
+      c.height = 90;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, 60, 90);
+      ctx.fillStyle = cor;
+      ctx.fillRect(15, 10, 30, 70);
+      return c.toDataURL('image/png').split(',')[1];
+    };
+    return [fazer('#15803d'), fazer('#1d4ed8'), fazer('#b91c1c')];
+  }).then((arr) => arr.map((b) => Buffer.from(b, 'base64')));
+
+  let rodadaRedmi = 0;
+
+  await pagina.route('https://fotos.teste/**', (rota) => {
+    const url = rota.request().url();
+    const body = url.includes('vermelha') ? bufVermelho : url.includes('azul') ? bufAzul : bufVerde;
+    return rota.fulfill({ body, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+
+  await pagina.route('https://caixa-kal3.vercel.app/api/product-images**', (rota) => {
+    if (rota.request().method() === 'OPTIONS') {
+      return rota.fulfill({
+        status: 200,
+        headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type' },
+      });
+    }
+    const u = new URL(rota.request().url());
+    const proxy = u.searchParams.get('proxyUrl');
+    if (proxy) {
+      const body = proxy.includes('vermelha') ? bufVermelho : proxy.includes('azul') ? bufAzul : bufVerde;
+      return rota.fulfill({ body, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' } });
+    }
+
+    const corpo = rota.request().postDataJSON();
+    if (corpo.query.includes('Redmi 15C')) {
+      rodadaRedmi += 1;
+      const url = rodadaRedmi === 1 ? 'https://fotos.teste/verde-v1.png' : 'https://fotos.teste/azul-v2.png';
+      return rota.fulfill({
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ ok: true, images: [{ url }] }),
+      });
+    }
+    return rota.fulfill({
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify({
+        ok: true,
+        images: [
+          { url: 'https://fotos.teste/verde-realme.png' },
+          { url: 'https://fotos.teste/vermelha-manual.png' },
+        ],
+      }),
+    });
+  });
+
+  const lista = `📢 *TESTE (07/12/26)*
+
+📱 *Realme C71 4/128gb* - Branco
+R$ 965 (Dinheiro)
+
+📱 *Redmi 15C 4/128gb* - Preto
+R$ 830 (Dinheiro)`;
+
+  await preencher(pagina, [lista]);
+  await pagina.selectOption('#layout', 'mosaico');
+  await pagina.check('#mos-foto');
+  await pagina.click('#gerar');
+  await esperarPreparadas(pagina);
+
+  // Escolhe manualmente a 2ª foto para o Realme C71.
+  await pagina.click('button[aria-label="Alterar a foto de Realme C71 4/128gb"]');
+  await pagina.waitForSelector('.candidata[data-url="https://fotos.teste/vermelha-manual.png"]');
+  await pagina.click('.candidata[data-url="https://fotos.teste/vermelha-manual.png"]');
+  await esperarPreparadas(pagina);
+
+  const antes = await pagina.evaluate(() => JSON.parse(localStorage.getItem('gc:fotos') || '{}'));
+  assert.equal(antes['realme c71 4/128gb | branco']?.estado, 'escolhida');
+  assert.equal(antes['redmi 15c 4/128gb | preto']?.url, 'https://fotos.teste/verde-v1.png');
+
+  // Clica em Rebuscar automáticas: bandeja continua aberta, Redmi atualiza para v2 e Realme mantém escolhida.
+  await pagina.click('#fotos-rebuscar');
+  await esperarPreparadas(pagina);
+
+  const bandejaAberta = await pagina.$eval('#fotos details', (el) => el.open);
+  assert.equal(bandejaAberta, true, 'clicar no botão não deve fechar a bandeja de fotos');
+
+  const depois = await pagina.evaluate(() => JSON.parse(localStorage.getItem('gc:fotos') || '{}'));
+  assert.equal(depois['realme c71 4/128gb | branco']?.estado, 'escolhida');
+  assert.equal(depois['realme c71 4/128gb | branco']?.url, 'https://fotos.teste/vermelha-manual.png');
+  assert.equal(depois['redmi 15c 4/128gb | preto']?.estado, 'auto');
+  assert.equal(depois['redmi 15c 4/128gb | preto']?.url, 'https://fotos.teste/azul-v2.png');
+  assert.deepEqual(erros, []);
+});

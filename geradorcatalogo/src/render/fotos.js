@@ -47,10 +47,37 @@ export function chaveDoProduto(produto) {
   const cores = (produto?.cores ?? []).join('/');
   return `${produto?.nome ?? ''} | ${cores}`
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Identidade visual do produto: mesmo modelo e mesma cor, ignorando só
+ * memória/armazenamento (ex.: 128gb vs 256gb, 4/128 vs 8/256).
+ * Evita que modelos ou cores diferentes recebam a mesma URL repetida no lote,
+ * mantendo permitido o reuso entre capacidades do mesmo aparelho e cor.
+ */
+export function identidadeVisual(produto) {
+  const nomeSemMemoria = String(produto?.nome ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\b\d+\s*\/\s*\d+\s*(?:gb|tb)?\b/g, ' ')
+    .replace(/\b\d+\s*(?:gb|tb)\b/g, ' ')
+    .replace(/\b(?:64|128|256|512|1024)\b/g, ' ')
+    .replace(/[-–—/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const cor = (produto?.cores ?? [])
+    .join('/')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  return `${nomeSemMemoria} | ${cor}`.trim();
 }
 
 /** O que se digita na busca: o nome e a primeira cor. */
@@ -96,9 +123,15 @@ export async function buscarCandidatas(
         erro.status = resp.status;
         throw erro;
       }
+      const provedor = String(dados.provider ?? '').toLowerCase();
+      const ehBuscaAoVivo = Boolean(provedor && provedor !== 'catalog');
       const imagens = (Array.isArray(dados.images) ? dados.images : [])
         .filter((i) => i && typeof i.url === 'string' && /^https?:/i.test(i.url))
-        .map((i) => ({ url: i.url, fallbackUrl: i.fallbackUrl || '' }));
+        .map((i) => ({
+          url: i.url,
+          fallbackUrl: i.fallbackUrl || '',
+          externa: ehBuscaAoVivo && i.domain !== 'catálogo' && i.domain !== 'loja',
+        }));
       return { imagens, podeAoVivo: Boolean(dados.canEnrichLive) };
     } catch (erro) {
       ultimoErro = erro;
@@ -282,6 +315,28 @@ export class AcervoDeFotos {
     this.falhaBusca.clear();
   }
 
+  /**
+   * Esquece apenas as fotos automáticas (e falhas/sem resultado) das chaves
+   * informadas para buscar de novo, preservando escolhidas, enviadas e sem foto.
+   */
+  limparAutomaticas(chaves) {
+    let liberadas = 0;
+    let alterouRegistros = false;
+    for (const chave of chaves) {
+      let tocou = false;
+      if (this.registros[chave]?.estado === 'auto') {
+        delete this.registros[chave];
+        alterouRegistros = true;
+        tocou = true;
+      }
+      if (this.semResultado.delete(chave)) tocou = true;
+      if (this.falhaBusca.delete(chave)) tocou = true;
+      if (tocou) liberadas += 1;
+    }
+    if (alterouRegistros) this.#salvar();
+    return liberadas;
+  }
+
   /** A foto pronta para o cartão, ou '' se não há (ainda). */
   src(chave) {
     const r = this.registros[chave];
@@ -302,13 +357,22 @@ export class AcervoDeFotos {
     for (const p of produtos) unicos.set(chaveDoProduto(p), p);
     const fila = [...unicos.entries()];
     const repescagem = [];
+    const urlsUsadas = new Map(); // url -> identidadeVisual que já usa esta URL no lote
+
+    for (const [chave, produto] of fila) {
+      const r = this.registros[chave];
+      if (r?.url && r.estado !== 'nenhuma' && !urlsUsadas.has(r.url)) {
+        urlsUsadas.set(r.url, identidadeVisual(produto));
+      }
+    }
+
     let feitos = 0;
     aoProgredir(0, fila.length);
 
     const trabalhador = async () => {
       while (fila.length) {
         const [chave, produto] = fila.shift();
-        const situacao = await this.#garantirUm(chave, produto, { tentativas: 1 });
+        const situacao = await this.#garantirUm(chave, produto, { tentativas: 1, urlsUsadas });
         if (situacao === 'transitorio') {
           repescagem.push([chave, produto]);
         } else {
@@ -322,16 +386,25 @@ export class AcervoDeFotos {
     // Repescagem sequencial (1 por vez): elimina disputa no api-ponte.
     for (const [chave, produto] of repescagem) {
       if (this.atrasoRetryMs > 0) await esperar(this.atrasoRetryMs);
-      const situacao = await this.#garantirUm(chave, produto, { tentativas: TENTATIVAS_BUSCA });
+      const situacao = await this.#garantirUm(chave, produto, { tentativas: TENTATIVAS_BUSCA, urlsUsadas });
       if (situacao === 'transitorio') this.falhaBusca.add(chave);
       feitos += 1;
       aoProgredir(feitos, unicos.size);
     }
   }
 
-  async #tentarAbrirCandidatas(chave, imagens) {
+  async #tentarAbrirCandidatas(chave, imagens, { identidade = '', urlsUsadas = null, apenasIneditas = false } = {}) {
     const inicio = Date.now();
     for (const img of imagens.slice(0, MAX_CANDIDATAS_AUTO)) {
+      const dona = urlsUsadas?.get(img.url);
+      const duplicada = Boolean(img.externa && dona && identidade && dona !== identidade);
+      if (apenasIneditas && duplicada) continue;
+
+      let reservou = false;
+      if (img.externa && urlsUsadas && identidade && !dona) {
+        urlsUsadas.set(img.url, identidade);
+        reservou = true;
+      }
       try {
         await this.carregar(img.url, img.fallbackUrl);
         this.falhaBusca.delete(chave);
@@ -339,6 +412,9 @@ export class AcervoDeFotos {
         this.#gravar(chave, { estado: 'auto', url: img.url, fallbackUrl: img.fallbackUrl });
         return true;
       } catch {
+        if (reservou && urlsUsadas.get(img.url) === identidade) {
+          urlsUsadas.delete(img.url);
+        }
         // essa não abriu: tenta a próxima, respeitando o orçamento de tempo
         if (Date.now() - inicio >= ORCAMENTO_CANDIDATAS_MS) break;
       }
@@ -346,7 +422,7 @@ export class AcervoDeFotos {
     return false;
   }
 
-  async #garantirUm(chave, produto, { tentativas = TENTATIVAS_BUSCA } = {}) {
+  async #garantirUm(chave, produto, { tentativas = TENTATIVAS_BUSCA, urlsUsadas = null } = {}) {
     const r = this.registros[chave];
     if (r?.estado === 'nenhuma' || this.src(chave)) return 'ok';
     if (r?.url) {
@@ -364,6 +440,7 @@ export class AcervoDeFotos {
     const cor = produto.cores?.[0] ?? '';
     const modeloBase = String(produto?.nome ?? '').trim();
     const opBusca = { cor, modeloBase, tentativas, atrasoRetryMs: this.atrasoRetryMs };
+    const identidade = identidadeVisual(produto);
 
     let resultado;
     try {
@@ -374,16 +451,37 @@ export class AcervoDeFotos {
       return 'ok';
     }
 
-    if (await this.#tentarAbrirCandidatas(chave, resultado.imagens)) return 'ok';
+    // 1º: prioriza fotos ainda não usadas por outro modelo/cor neste lote.
+    if (await this.#tentarAbrirCandidatas(chave, resultado.imagens, { identidade, urlsUsadas, apenasIneditas: true })) {
+      return 'ok';
+    }
 
-    // Se o banco próprio devolveu fotos mas nenhuma abriu, tenta uma vez ao vivo (api-ponte).
+    // Se o banco próprio devolveu fotos mas nenhuma abriu (ou só repetidas), tenta uma vez ao vivo (api-ponte).
+    let imagensAoVivo = [];
     if (resultado.podeAoVivo) {
       try {
         const aoVivo = await buscarCandidatas(termo, { ...opBusca, aoVivo: true });
-        if (await this.#tentarAbrirCandidatas(chave, aoVivo.imagens)) return 'ok';
+        imagensAoVivo = aoVivo.imagens;
+        if (await this.#tentarAbrirCandidatas(chave, imagensAoVivo, { identidade, urlsUsadas, apenasIneditas: true })) {
+          return 'ok';
+        }
       } catch (erro) {
         if (ehErroTransitorio(erro)) return 'transitorio';
       }
+    }
+
+    // Último recurso: se só restaram URLs já usadas por outro produto, tenta abrir
+    // para não deixar o cartão vazio quando essa for a única foto válida.
+    const vistas = new Set();
+    const repetidas = [];
+    for (const img of [...resultado.imagens, ...imagensAoVivo]) {
+      if (!img.externa || vistas.has(img.url)) continue;
+      vistas.add(img.url);
+      const dona = urlsUsadas?.get(img.url);
+      if (dona && identidade && dona !== identidade) repetidas.push(img);
+    }
+    if (repetidas.length && await this.#tentarAbrirCandidatas(chave, repetidas, { identidade, urlsUsadas, apenasIneditas: false })) {
+      return 'ok';
     }
 
     this.falhaBusca.delete(chave);
