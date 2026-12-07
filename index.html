@@ -5113,25 +5113,34 @@ Capa silicone R$ 50,00
             if (mostrarPix && valLiq >= entrada) {
                 cashPrice = arredondarParaMultiplo(valLiq / (1 - getTaxa('pix')), fator);
             }
-            let cardPrice = null;
-            let installmentCount = null;
-            let installmentValue = null;
-            if (valLiq >= entrada && Array.isArray(config.parcelas) && config.parcelas.length) {
-                const maiorParc = Math.max(...config.parcelas.map(Number).filter((n) => Number.isFinite(n) && n > 0));
-                if (maiorParc > 0) {
-                    const aParc = valLiq - entrada;
-                    const vParc = arredondarParaMultiplo((aParc / (1 - getTaxa(maiorParc))) / maiorParc, fator);
-                    installmentCount = maiorParc;
-                    installmentValue = vParc;
-                    cardPrice = Math.round((entrada + vParc * maiorParc) * 100) / 100;
+
+            // Calcula todas as parcelas disponíveis (1x..18x) com as taxas exatas da calculadora
+            // para que o usuário possa ativar 1, 2, 3 ou mais linhas de parcelamento no Catálogo Pro.
+            const installments = [];
+            if (valLiq >= entrada) {
+                const aParc = valLiq - entrada;
+                for (let n = 1; n <= 18; n++) {
+                    const taxa = getTaxa(n);
+                    if (!Number.isFinite(taxa) || taxa >= 1) continue;
+                    const vParc = arredondarParaMultiplo((aParc / (1 - taxa)) / n, fator);
+                    const total = Math.round((entrada + vParc * n) * 100) / 100;
+                    installments.push({ count: n, value: vParc, total });
                 }
             }
+
+            const selecionadas = Array.isArray(config.parcelas)
+                ? config.parcelas.map(Number).filter((n) => Number.isFinite(n) && n > 0)
+                : [];
+            const maiorParc = selecionadas.length ? Math.max(...selecionadas) : null;
+            const principal = maiorParc ? installments.find((x) => x.count === maiorParc) : null;
+
             return {
                 name: p.produto,
                 cashPrice,
-                cardPrice,
-                installmentCount,
-                installmentValue,
+                cardPrice: principal ? principal.total : null,
+                installmentCount: principal ? principal.count : null,
+                installmentValue: principal ? principal.value : null,
+                installments,
                 entryValue: entrada,
                 rawText: _gerarTextoCalculadoProdutoModal(p) || p.produto,
             };
@@ -5145,9 +5154,17 @@ Capa silicone R$ 50,00
                 return;
             }
             const tituloHist = (document.getElementById('historicoTitulo')?.value || '').trim();
+            const config = _gerarConfigParcelasAtivoModal();
+            const parcelasAtivas = Array.isArray(config.parcelas)
+                ? config.parcelas.map(Number).filter((n) => Number.isFinite(n) && n > 0)
+                : [];
+            const textoFimLinha = (textoAdicionalLinhaInput && textoAdicionalLinhaInput.value || '').trim();
             window.ProCatalog.open({
                 title: tituloHist || 'OFERTAS DO DIA',
                 items: base.map(_calcularDadosProItem),
+                selectedInstallments: parcelasAtivas,
+                lineSuffix: textoFimLinha,
+                showInstallmentTotal: Boolean(config.mostrarTotal),
                 generatorUrl: './geradorcatalogo/',
                 logoDataUrl: (_imgStudioCfg && _imgStudioCfg.logoDataUrl) || '',
                 onEvent: (nome) => { try { enviarLog(nome); } catch (e) {} },

@@ -83,6 +83,29 @@ test("ProCatalog.normalizeItem extrai nome, cor, dinheiro e parcelas de dados es
   assert.equal(semPreco.name, "Cabo USB-C Turbo");
   assert.equal(semPreco.cashPrice, null);
   assert.equal(semPreco.cardPrice, null);
+
+  const multiParc = ProCatalog.normalizeItem({
+    name: "📱 iPhone 15 128GB - Preto",
+    rawText: [
+      "📱 *iPhone 15 128GB* - Preto",
+      "💵 Dinheiro/Pix: R$ 3.500,00",
+      "💳 6x de R$ 630,00 (R$ 3.780,00) no cartão",
+      "💳 10x de R$ 390,00 (R$ 3.900,00) no cartão",
+      "💳 12x de R$ 335,00 (R$ 4.020,00) no cartão",
+    ].join("\n"),
+  });
+  assert.equal(multiParc.cashPrice, 3500);
+  assert.deepEqual(
+    multiParc.installments.map((r) => r.count),
+    [6, 10, 12],
+    "deve extrair todas as linhas de parcelamento do texto"
+  );
+  assert.equal(multiParc.lineSuffix, "no cartão", "deve capturar texto no final da linha");
+  assert.deepEqual(
+    ProCatalog.resolveItemInstallments(multiParc, [6, 12]).map((r) => r.count),
+    [6, 12]
+  );
+  assert.deepEqual(ProCatalog.resolveItemInstallments(multiParc, []), []);
 });
 
 test("ProCatalog.computeGrid calcula grades equilibradas e paginação para vários volumes e formatos", () => {
@@ -205,6 +228,7 @@ test("E2E Playwright: Modo Profissional funciona na Calculadora, em Listas, no E
   assert.equal(await page.isVisible("#btnCatalogoPro"), false, "com 0 produtos o botão Catálogo Pro fica oculto");
 
   await page.check("#toggleProductList");
+  await page.fill("#textoAdicionalLinha", "no cartão");
   await page.fill("#productList", [
     "iPhone 13 128GB - Verde R$ 1.480",
     "Redmi 15C 4/128GB - Preto R$ 830",
@@ -218,6 +242,21 @@ test("E2E Playwright: Modo Profissional funciona na Calculadora, em Listas, no E
   await page.waitForSelector("#pcOverlay.open");
   await page.waitForSelector("#pcStage canvas");
   await page.waitForTimeout(500);
+
+  // Confere herança do texto no final da linha e escolha de múltiplas parcelas (ex.: 3x, 6x, 10x, 12x)
+  assert.equal(await page.inputValue("#pcLineSuffix"), "no cartão", "deve herdar textoAdicionalLinha da calculadora");
+  const totalChips = await page.$$eval(".pc-inst-chip", (els) => els.length);
+  assert.equal(totalChips, 18, "calculadora deve oferecer chips de 1x até 18x");
+  await page.click("#pcInstNoneBtn");
+  assert.equal(await page.$$eval(".pc-inst-chip.active", (els) => els.length), 0);
+  await page.click('.pc-inst-chip[data-inst="3"]');
+  await page.click('.pc-inst-chip[data-inst="6"]');
+  await page.click('.pc-inst-chip[data-inst="10"]');
+  await page.click('.pc-inst-chip[data-inst="12"]');
+  assert.equal(await page.$$eval(".pc-inst-chip.active", (els) => els.length), 4, "deve permitir 4 linhas de parcelamento simultâneas");
+  await page.fill("#pcLineSuffix", "sem juros");
+  await page.uncheck("#pcShowTotal");
+  await page.check("#pcShowTotal");
 
   // Troca formato, tema, ordem e verifica que renderiza sem erro
   await page.selectOption("#pcFormat", "feed");

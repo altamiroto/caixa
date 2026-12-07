@@ -256,11 +256,13 @@
         boxTarget: 'avista',   // 'avista' | 'cartao' | 'nenhum'
         boxShape: 'suave',     // 'suave' | 'reto' | 'capsula'
         cardMode: 'parcelas',  // 'parcelas' | 'total'
+        showInstallmentTotal: true,
         smallerCents: true,
         showLogo: true,
         showDate: true,
         signature: '',
         subtitle: '',
+        lineSuffix: '',
     };
 
     const _searchCache = new Map();
@@ -374,20 +376,47 @@
             : null;
         let installmentValue = _parseBrNumber(obj.installmentValue);
         const entryValue = _parseBrNumber(obj.entryValue) || 0;
+        let lineSuffix = String(obj.lineSuffix || '').trim();
 
-        // Se vier apenas rawText (ex.: Listas), tenta extrair valores dele
-        if (rawText && !cashPrice && !cardPrice && !installmentValue) {
+        const instMap = new Map();
+        const addInst = (count, value, total) => {
+            const c = Number(count);
+            if (!Number.isInteger(c) || c < 1 || c > 24) return;
+            const v = _parseBrNumber(value);
+            const t = _parseBrNumber(total);
+            if (!v && !t) return;
+            const finalVal = v || Math.round((Math.max(0, t - entryValue) / c) * 100) / 100;
+            const finalTot = t || Math.round((entryValue + finalVal * c) * 100) / 100;
+            instMap.set(c, { count: c, value: finalVal, total: finalTot });
+        };
+
+        if (Array.isArray(obj.installments)) {
+            for (const row of obj.installments) {
+                if (row && typeof row === 'object') {
+                    addInst(row.count, row.value, row.total);
+                }
+            }
+        }
+
+        // Se vier apenas rawText (ex.: Listas), extrai à vista e TODAS as linhas de parcelamento + texto no final
+        if (rawText && !cashPrice && !cardPrice && !installmentValue && instMap.size === 0) {
             const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
             for (const line of lines) {
-                const parcM = line.match(/(\d{1,2})\s*x\s*(?:de\s*)?R?\$?\s*([\d.,]+)/i);
+                const parcM = line.match(/(\d{1,2})\s*(?:x|parcelas?)\s*(?:de\s*)?R?\$?\s*([\d.,]+)/i);
                 if (parcM) {
                     const qtd = Number(parcM[1]);
                     const val = _parseBrNumber(parcM[2]);
-                    if (qtd >= 2 && qtd <= 24 && val) {
-                        installmentCount = qtd;
-                        installmentValue = val;
-                        const totM = line.match(/\(\s*R\$\s*([\d.,]+)\s*\)/i);
-                        cardPrice = (totM && _parseBrNumber(totM[1])) || Math.round(qtd * val * 100) / 100;
+                    if (qtd >= 1 && qtd <= 24 && val) {
+                        const afterVal = line.slice((parcM.index || 0) + parcM[0].length);
+                        const totM = afterVal.match(/^\s*\(\s*R?\$?\s*([\d.,]+)\s*\)/i);
+                        const tot = (totM && _parseBrNumber(totM[1])) || Math.round(qtd * val * 100) / 100;
+                        addInst(qtd, val, tot);
+                        const trailing = (totM ? afterVal.slice(totM[0].length) : afterVal)
+                            .replace(/^[\s\-–—·|]+/, '')
+                            .trim();
+                        if (trailing && !lineSuffix && trailing.length <= 48) {
+                            lineSuffix = _stripEmoji(trailing);
+                        }
                         continue;
                     }
                 }
@@ -401,21 +430,29 @@
                 if (cartaoTotalM) {
                     const tot = _parseBrNumber(cartaoTotalM[1]);
                     const qtd = Number(cartaoTotalM[2]);
-                    if (tot && qtd >= 2) {
-                        cardPrice = tot;
-                        installmentCount = qtd;
-                        installmentValue = Math.round((tot / qtd) * 100) / 100;
+                    if (tot && qtd >= 1) {
+                        addInst(qtd, null, tot);
                         continue;
                     }
                 }
             }
-            if (!cashPrice && !cardPrice) {
+            if (!cashPrice && !cardPrice && instMap.size === 0) {
                 const anyPrice = rawText.match(/R\$\s*([\d.,]+)/i) || rawText.match(/[-–—]\s*(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d{3,5}(?:,\d{2})?)\s*$/m);
                 if (anyPrice) cashPrice = _parseBrNumber(anyPrice[1]);
             }
         }
 
-        if (installmentCount && installmentValue && !cardPrice) {
+        if (installmentCount && (installmentValue || cardPrice)) {
+            addInst(installmentCount, installmentValue, cardPrice);
+        }
+
+        const installments = Array.from(instMap.values()).sort((a, b) => a.count - b.count);
+        if (installments.length) {
+            const top = installments[installments.length - 1];
+            if (!installmentCount) installmentCount = top.count;
+            if (!installmentValue) installmentValue = top.value;
+            if (!cardPrice) cardPrice = top.total;
+        } else if (installmentCount && installmentValue && !cardPrice) {
             cardPrice = Math.round((entryValue + installmentCount * installmentValue) * 100) / 100;
         } else if (installmentCount && cardPrice && !installmentValue) {
             installmentValue = Math.round((Math.max(0, cardPrice - entryValue) / installmentCount) * 100) / 100;
@@ -432,7 +469,9 @@
             cardPrice,
             installmentCount,
             installmentValue,
+            installments,
             entryValue,
+            lineSuffix,
             rawText,
             searchQuery,
             visualId,
@@ -443,6 +482,16 @@
             photoState: 'pending', // 'pending' | 'ready' | 'none' | 'error'
             customPhoto: false,
         };
+    }
+
+    function resolveItemInstallments(item, selectedInstallments) {
+        const list = Array.isArray(item && item.installments) ? item.installments : [];
+        if (!list.length) return [];
+        if (Array.isArray(selectedInstallments)) {
+            const selSet = new Set(selectedInstallments.map(Number));
+            return list.filter((row) => selSet.has(row.count)).sort((a, b) => a.count - b.count);
+        }
+        return list.slice().sort((a, b) => a.count - b.count);
     }
 
     function _visualIdentity(name, color) {
@@ -521,7 +570,9 @@
         return `${dd}/${mm}/${yy}`;
     }
 
-    function buildGeneratorText(title, items) {
+    function buildGeneratorText(title, items, options) {
+        const opts = options && typeof options === 'object' ? options : {};
+        const selectedInstallments = Array.isArray(opts.selectedInstallments) ? opts.selectedInstallments : null;
         const safeTitle = String(title || 'CATÁLOGO DE PRODUTOS').trim();
         const d = new Date();
         const dataCurta = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(-2)}`;
@@ -529,7 +580,13 @@
         for (const it of items) {
             const cab = it.color ? `📱 *${it.name}* - ${it.color}` : `📱 *${it.name}*`;
             out.push(cab);
-            if (it.installmentCount && it.cardPrice) {
+            const activeInst = resolveItemInstallments(it, selectedInstallments);
+            const chosen = activeInst.length ? activeInst[activeInst.length - 1] : null;
+            if (chosen) {
+                const totFmt = _fmtMoney(chosen.total).full;
+                const parcFmt = _fmtMoney(chosen.value).full;
+                out.push(`💳 ${chosen.count} parcelas de R$ ${parcFmt} (R$ ${totFmt})`);
+            } else if (!selectedInstallments && it.installmentCount && it.cardPrice) {
                 const totFmt = _fmtMoney(it.cardPrice).full;
                 if (it.installmentValue) {
                     const parcFmt = _fmtMoney(it.installmentValue).full;
@@ -537,7 +594,7 @@
                 } else {
                     out.push(`R$ ${totFmt} (${it.installmentCount}x)`);
                 }
-            } else if (it.cardPrice) {
+            } else if (!selectedInstallments && it.cardPrice) {
                 out.push(`R$ ${_fmtMoney(it.cardPrice).full} (Cartão)`);
             }
             if (it.cashPrice) {
@@ -815,7 +872,7 @@
         return lines.slice(0, maxLines);
     }
 
-    function _drawPriceValue(ctx, { prefix, amount, x, y, maxW, fontSize, color, smallerCents, align = 'center' }) {
+    function _drawPriceValue(ctx, { prefix, amount, suffix = '', x, y, maxW, fontSize, color, suffixColor = '', smallerCents, align = 'center' }) {
         const fmt = _fmtMoney(amount);
         const fontFamily = '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
         let sz = fontSize;
@@ -823,17 +880,20 @@
         const measure = (s) => {
             const decSz = smallerCents ? Math.round(s * 0.56) : s;
             const prefSz = Math.round(s * 0.56);
+            const sufSz = Math.max(10, Math.round(s * 0.50));
             ctx.font = `700 ${prefSz}px ${fontFamily}`;
             const wPref = prefix ? ctx.measureText(prefix).width : 0;
             ctx.font = `900 ${s}px ${fontFamily}`;
             const wInt = ctx.measureText(fmt.int).width;
             ctx.font = `800 ${decSz}px ${fontFamily}`;
             const wDec = ctx.measureText(fmt.dec).width;
-            return { total: wPref + wInt + wDec, wPref, wInt, wDec, prefSz, decSz };
+            ctx.font = `600 ${sufSz}px ${fontFamily}`;
+            const wSuf = suffix ? ctx.measureText(suffix).width : 0;
+            return { total: wPref + wInt + wDec + wSuf, wPref, wInt, wDec, wSuf, prefSz, decSz, sufSz };
         };
 
         let m = measure(sz);
-        while (m.total > maxW && sz > 14) {
+        while (m.total > maxW && sz > 12) {
             sz -= 1;
             m = measure(sz);
         }
@@ -854,6 +914,19 @@
 
         ctx.font = `800 ${m.decSz}px ${fontFamily}`;
         ctx.fillText(fmt.dec, startX, smallerCents ? y - Math.round(sz * 0.24) : y);
+        startX += m.wDec;
+
+        if (suffix) {
+            ctx.save();
+            if (suffixColor) {
+                ctx.fillStyle = suffixColor;
+            } else {
+                ctx.globalAlpha = 0.85;
+            }
+            ctx.font = `600 ${m.sufSz}px ${fontFamily}`;
+            ctx.fillText(suffix, startX, y - (smallerCents ? Math.round(sz * 0.04) : 0));
+            ctx.restore();
+        }
 
         return { width: m.total, height: sz };
     }
@@ -1091,10 +1164,18 @@
         const contentW = w - innerPad * 2;
         let curY = y + innerPad;
 
+        const activeInst = resolveItemInstallments(item, opts.selectedInstallments);
+        const extraCardLines = Math.max(0, activeInst.length - 1);
+
         if (hasPhotoArea) {
-            const photoH = Math.round(h * (h > 550 ? 0.49 : h > 440 ? 0.44 : 0.40));
+            let photoRatio = h > 550 ? 0.49 : h > 440 ? 0.44 : 0.40;
+            if (extraCardLines === 1) photoRatio -= 0.05;
+            else if (extraCardLines === 2) photoRatio -= 0.09;
+            else if (extraCardLines >= 3) photoRatio -= 0.13;
+            photoRatio = Math.max(0.24, photoRatio);
+            const photoH = Math.round(h * photoRatio);
             _drawPhotoWell(ctx, item, contentX, curY, contentW, photoH, theme, fontFamily);
-            curY += photoH + Math.round(innerPad * 0.72);
+            curY += photoH + Math.round(innerPad * 0.68);
         }
 
         const remH = (y + h - innerPad) - curY;
@@ -1177,37 +1258,81 @@
 
         // Blocos de preço ancorados na base do cartão
         const hasCash = Boolean(item.cashPrice);
-        const hasCard = Boolean(item.cardPrice || (item.installmentCount && item.installmentValue));
+        const activeInst = resolveItemInstallments(item, opts.selectedInstallments);
+        const explicitEmptyInst = Array.isArray(opts.selectedInstallments) && opts.selectedInstallments.length === 0 && (item.installments || []).length > 0;
+        const hasLegacyCardOnly = !explicitEmptyInst && activeInst.length === 0 && Boolean(item.cardPrice || (item.installmentCount && item.installmentValue));
+        const hasCard = activeInst.length > 0 || hasLegacyCardOnly;
         if (!hasCash && !hasCard) return;
+
+        const globalSuffix = String(opts.lineSuffix || '').trim();
+        const itemSuffix = globalSuffix || String(item.lineSuffix || '').trim();
+        const showTotal = opts.showInstallmentTotal !== false;
 
         const cashSlot = hasCash ? {
             kind: 'avista',
             label: hasCard ? 'DINHEIRO / PIX' : 'À VISTA',
             prefix: 'R$ ',
             amount: item.cashPrice,
+            suffix: !hasCard && itemSuffix ? ` ${itemSuffix}` : '',
             subNote: '',
         } : null;
 
         let cardSlot = null;
-        if (hasCard) {
-            const useParc = opts.cardMode === 'parcelas' && item.installmentCount && item.installmentValue;
+        if (activeInst.length >= 2) {
+            // Múltiplas linhas de parcelamento (2, 3, 4+ formas ao mesmo tempo!)
+            const multiLines = activeInst.map((row) => {
+                const useParc = opts.cardMode === 'parcelas';
+                const totTag = showTotal && useParc ? ` (R$ ${_fmtMoney(row.total).full})` : '';
+                const sufTag = itemSuffix ? ` ${itemSuffix}` : '';
+                if (useParc) {
+                    return {
+                        prefix: `${row.count}x R$ `,
+                        amount: row.value,
+                        suffix: `${totTag}${sufTag}`,
+                    };
+                }
+                const parcTag = showTotal ? ` (${row.count}x R$ ${_fmtMoney(row.value).full})` : '';
+                return {
+                    prefix: `${row.count}x · R$ `,
+                    amount: row.total,
+                    suffix: `${parcTag}${sufTag}`,
+                };
+            });
+            cardSlot = {
+                kind: 'cartao',
+                label: item.entryValue > 0
+                    ? `ENTRADA R$ ${_fmtMoney(item.entryValue).full} + CARTÃO`
+                    : 'PARCELAMENTO NO CARTÃO',
+                multiLines,
+                subNote: '',
+            };
+        } else if (activeInst.length === 1 || hasLegacyCardOnly) {
+            const single = activeInst[0] || {
+                count: item.installmentCount,
+                value: item.installmentValue,
+                total: item.cardPrice || (item.installmentCount && item.installmentValue ? item.installmentCount * item.installmentValue : null),
+            };
+            const useParc = opts.cardMode === 'parcelas' && single.count && single.value;
+            const sufInline = itemSuffix ? ` ${itemSuffix}` : '';
             cardSlot = useParc
                 ? {
                     kind: 'cartao',
                     label: item.entryValue > 0
-                        ? `ENTRADA R$ ${_fmtMoney(item.entryValue).full} + ${item.installmentCount}X NO CARTÃO`
-                        : `${item.installmentCount}X NO CARTÃO`,
-                    prefix: `${item.installmentCount}x R$ `,
-                    amount: item.installmentValue,
-                    subNote: item.cardPrice ? `Total R$ ${_fmtMoney(item.cardPrice).full}` : '',
+                        ? `ENTRADA R$ ${_fmtMoney(item.entryValue).full} + ${single.count}X NO CARTÃO`
+                        : `${single.count}X NO CARTÃO`,
+                    prefix: `${single.count}x R$ `,
+                    amount: single.value,
+                    suffix: sufInline,
+                    subNote: showTotal && single.total ? `Total R$ ${_fmtMoney(single.total).full}` : '',
                 }
                 : {
                     kind: 'cartao',
-                    label: item.installmentCount ? `CARTÃO (${item.installmentCount}X)` : 'CARTÃO',
+                    label: single.count ? `CARTÃO (${single.count}X)` : 'CARTÃO',
                     prefix: 'R$ ',
-                    amount: item.cardPrice || (item.installmentCount * item.installmentValue),
-                    subNote: item.installmentCount && item.installmentValue
-                        ? `${item.installmentCount}x de R$ ${_fmtMoney(item.installmentValue).full}`
+                    amount: single.total || (single.count * single.value),
+                    suffix: sufInline,
+                    subNote: showTotal && single.count && single.value
+                        ? `${single.count}x de R$ ${_fmtMoney(single.value).full}`
                         : '',
                 };
         }
@@ -1221,102 +1346,139 @@
             if (cardSlot) slots.push(cardSlot);
         }
 
-        const availPriceH = Math.max(70, (y + h) - curY - 6);
+        const availPriceH = Math.max(76, (y + h) - curY - 4);
         const twoSlots = slots.length === 2;
-        const spacious = !compact && availPriceH >= 190;
-        const primarySz = compact
-            ? (twoSlots ? Math.min(34, Math.round(availPriceH * 0.28)) : Math.min(40, Math.round(availPriceH * 0.42)))
+        const multiCount = cardSlot && cardSlot.multiLines ? cardSlot.multiLines.length : 1;
+        const spacious = !compact && availPriceH >= 190 && multiCount <= 2;
+
+        // Escala dinâmica inteligente: mantém o valor principal grande e garante
+        // espaço confortável quando há 2, 3, 4+ linhas de parcelamento.
+        let primarySz = compact
+            ? (twoSlots ? Math.min(34, Math.round(availPriceH * 0.26)) : Math.min(40, Math.round(availPriceH * 0.40)))
             : spacious
-                ? (twoSlots ? Math.min(56, Math.round(availPriceH * 0.32)) : Math.min(64, Math.round(availPriceH * 0.44)))
-                : (twoSlots ? Math.min(46, Math.round(availPriceH * 0.30)) : Math.min(54, Math.round(availPriceH * 0.42)));
-        const secondarySz = Math.max(18, Math.round(primarySz * 0.64));
+                ? (twoSlots ? Math.min(54, Math.round(availPriceH * 0.30)) : Math.min(64, Math.round(availPriceH * 0.44)))
+                : (twoSlots ? Math.min(44, Math.round(availPriceH * 0.25)) : Math.min(52, Math.round(availPriceH * 0.40)));
+        if (multiCount >= 3 && twoSlots) {
+            primarySz = Math.min(primarySz, Math.max(24, Math.round(availPriceH * 0.20)));
+        }
+        const secondarySz = Math.max(17, Math.round(primarySz * 0.64));
+
+        // Tamanho da fonte para múltiplas linhas de parcelamento (auto-ajusta à altura disponível)
+        const computeMultiRowSz = (idx) => {
+            const isPrimary = idx === 0;
+            const share = twoSlots ? (isPrimary ? 0.56 : 0.54) : 0.82;
+            const targetH = Math.max(54, availPriceH * share);
+            const perRow = (targetH - 28) / Math.max(2, multiCount);
+            const maxCap = compact ? 22 : (isPrimary ? 34 : 30);
+            return Math.max(13, Math.min(maxCap, Math.floor(perRow * 0.72)));
+        };
+
+        const lblSz = compact ? 11 : (spacious ? 15 : 13);
+        const subSz = compact ? 12 : (spacious ? 16 : 14);
+        const lblH = compact ? 15 : (spacious ? 21 : 18);
 
         // Calcula altura total dos blocos para ancorar embaixo sem colidir com o título
-        const blockHeights = slots.map((slot, idx) => {
+        const blockMetrics = slots.map((slot, idx) => {
             const isBox = opts.boxTarget === slot.kind;
+            const padV = isBox ? (compact ? 14 : (spacious ? 22 : 16)) : 6;
+            if (slot.multiLines) {
+                const rowSz = computeMultiRowSz(idx);
+                const rowStep = Math.round(rowSz * 1.28);
+                const bh = lblH + rowStep * slot.multiLines.length + padV + 4;
+                return { bh, sz: rowSz, rowStep };
+            }
             const sz = idx === 0 ? primarySz : secondarySz;
-            const lblH = compact ? 16 : (spacious ? 22 : 19);
-            const subH = slot.subNote ? (compact ? 15 : (spacious ? 22 : 18)) : 0;
-            const padV = isBox ? (compact ? 14 : (spacious ? 24 : 18)) : 6;
-            return lblH + sz + subH + padV;
+            const subH = slot.subNote ? (compact ? 15 : (spacious ? 21 : 18)) : 0;
+            const bh = lblH + sz + subH + padV;
+            return { bh, sz, rowStep: 0 };
         });
-        const slotGap = twoSlots ? (compact ? 8 : (spacious ? 16 : 12)) : 0;
-        const totalBlockH = blockHeights.reduce((a, b) => a + b, 0) + slotGap;
-        let py = Math.max(curY + 6, y + h - totalBlockH);
+
+        let slotGap = twoSlots ? (compact ? 8 : (spacious ? 14 : 10)) : 0;
+        let totalBlockH = blockMetrics.reduce((a, b) => a + b.bh, 0) + slotGap;
+
+        // Se ainda passar da altura livre (ex.: 6 parcelas em cartão compacto), comprime suavemente
+        if (totalBlockH > availPriceH && totalBlockH > 0) {
+            const scale = Math.max(0.68, availPriceH / totalBlockH);
+            blockMetrics.forEach((m) => {
+                m.bh = Math.round(m.bh * scale);
+                m.sz = Math.max(12, Math.round(m.sz * scale));
+                m.rowStep = Math.round(m.rowStep * scale);
+            });
+            slotGap = Math.round(slotGap * scale);
+            totalBlockH = blockMetrics.reduce((a, b) => a + b.bh, 0) + slotGap;
+        }
+
+        let py = Math.max(curY + 4, y + h - totalBlockH);
 
         slots.forEach((slot, idx) => {
             const isBox = opts.boxTarget === slot.kind;
-            const sz = idx === 0 ? primarySz : secondarySz;
-            const bh = blockHeights[idx];
-            const lblSz = compact ? 11 : (spacious ? 15 : 13);
-            const subSz = compact ? 12 : (spacious ? 17 : 14);
+            const { bh, sz, rowStep } = blockMetrics[idx];
+            const boxBg = slot.kind === 'cartao' ? theme.cardBoxBg : theme.boxBg;
+            const boxInk = slot.kind === 'cartao' ? theme.cardBoxInk : theme.boxInk;
+            const innerX = isBox ? (align === 'center' ? x + w / 2 : x + 14) : anchorX;
+            const maxLineW = isBox ? Math.max(40, w - 24) : w;
 
             if (isBox) {
-                const boxBg = slot.kind === 'cartao' ? theme.cardBoxBg : theme.boxBg;
-                const boxInk = slot.kind === 'cartao' ? theme.cardBoxInk : theme.boxInk;
-                const radius = BOX_SHAPES[opts.boxShape] ?? 12;
+                const radius = slot.multiLines && opts.boxShape === 'capsula' ? 22 : (BOX_SHAPES[opts.boxShape] ?? 12);
                 _roundRect(ctx, x, py, w, bh, radius);
                 ctx.fillStyle = boxBg;
                 ctx.fill();
+            }
 
-                ctx.fillStyle = boxInk;
-                ctx.globalAlpha = 0.86;
-                ctx.font = `700 ${lblSz}px ${fontFamily}`;
-                ctx.textAlign = align;
-                ctx.textBaseline = 'top';
-                const innerX = align === 'center' ? x + w / 2 : x + 16;
-                ctx.fillText(slot.label, innerX, py + 7);
-                ctx.globalAlpha = 1;
+            const topPad = isBox ? 7 : 0;
+            ctx.fillStyle = isBox ? boxInk : theme.muted;
+            if (isBox) ctx.globalAlpha = 0.86;
+            ctx.font = `700 ${lblSz}px ${fontFamily}`;
+            ctx.textAlign = align;
+            ctx.textBaseline = 'top';
+            ctx.fillText(slot.label, innerX, py + topPad);
+            if (isBox) ctx.globalAlpha = 1;
 
-                const valBaseY = py + 7 + lblSz + Math.round(sz * 0.96);
+            if (slot.multiLines) {
+                const lineColor = isBox ? boxInk : (idx === 0 ? theme.priceInk : theme.subPriceInk);
+                let lineY = py + topPad + lblH + Math.round(sz * 0.92);
+                for (let li = 0; li < slot.multiLines.length; li++) {
+                    const row = slot.multiLines[li];
+                    _drawPriceValue(ctx, {
+                        prefix: row.prefix,
+                        amount: row.amount,
+                        suffix: row.suffix,
+                        x: innerX,
+                        y: lineY,
+                        maxW: maxLineW,
+                        fontSize: sz,
+                        color: lineColor,
+                        suffixColor: isBox ? '' : theme.muted,
+                        smallerCents: opts.smallerCents,
+                        align,
+                    });
+                    lineY += rowStep;
+                }
+            } else {
+                const valColor = isBox ? boxInk : (idx === 0 ? theme.priceInk : theme.subPriceInk);
+                const valBaseY = py + topPad + lblH + Math.round(sz * 0.94);
                 _drawPriceValue(ctx, {
                     prefix: slot.prefix,
                     amount: slot.amount,
+                    suffix: slot.suffix || '',
                     x: innerX,
                     y: valBaseY,
-                    maxW: w - 26,
+                    maxW: maxLineW,
                     fontSize: sz,
-                    color: boxInk,
+                    color: valColor,
+                    suffixColor: isBox ? '' : theme.muted,
                     smallerCents: opts.smallerCents,
                     align,
                 });
 
                 if (slot.subNote) {
-                    ctx.fillStyle = boxInk;
-                    ctx.globalAlpha = 0.84;
+                    ctx.fillStyle = isBox ? boxInk : theme.muted;
+                    if (isBox) ctx.globalAlpha = 0.84;
                     ctx.font = `600 ${subSz}px ${fontFamily}`;
                     ctx.textAlign = align;
                     ctx.textBaseline = 'top';
                     ctx.fillText(slot.subNote, innerX, valBaseY + 4);
-                    ctx.globalAlpha = 1;
-                }
-            } else {
-                const valColor = idx === 0 ? theme.priceInk : theme.subPriceInk;
-                ctx.fillStyle = theme.muted;
-                ctx.font = `700 ${lblSz}px ${fontFamily}`;
-                ctx.textAlign = align;
-                ctx.textBaseline = 'top';
-                ctx.fillText(slot.label, anchorX, py);
-
-                const valBaseY = py + lblSz + Math.round(sz * 0.95);
-                _drawPriceValue(ctx, {
-                    prefix: slot.prefix,
-                    amount: slot.amount,
-                    x: anchorX,
-                    y: valBaseY,
-                    maxW: w,
-                    fontSize: sz,
-                    color: valColor,
-                    smallerCents: opts.smallerCents,
-                    align,
-                });
-
-                if (slot.subNote) {
-                    ctx.fillStyle = theme.muted;
-                    ctx.font = `600 ${subSz}px ${fontFamily}`;
-                    ctx.textAlign = align;
-                    ctx.textBaseline = 'top';
-                    ctx.fillText(slot.subNote, anchorX, valBaseY + 3);
+                    if (isBox) ctx.globalAlpha = 1;
                 }
             }
 
@@ -1417,6 +1579,32 @@
     display: flex; align-items: center; gap: 8px; font-size: 13px; color: #1e293b; cursor: pointer;
 }
 .pc-check input { width: 16px; height: 16px; accent-color: #2563eb; }
+.pc-inst-box {
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 9px 10px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0;
+}
+.pc-inst-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+}
+.pc-inst-head label { font-size: 12px; font-weight: 700; color: #334155; }
+.pc-inst-actions { display: flex; gap: 4px; }
+.pc-inst-mini {
+    border: 1px solid #cbd5e1; background: #fff; color: #475569; border-radius: 6px;
+    padding: 2px 7px; font-size: 11px; font-weight: 700; cursor: pointer;
+}
+.pc-inst-mini:hover { background: #e2e8f0; color: #0f172a; }
+.pc-inst-chips {
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px;
+}
+.pc-inst-chip {
+    padding: 6px 2px; border-radius: 7px; border: 1px solid #cbd5e1;
+    background: #ffffff; color: #334155; font-size: 12px; font-weight: 700;
+    cursor: pointer; text-align: center; transition: background .12s, border-color .12s, color .12s;
+}
+.pc-inst-chip:hover { border-color: #60a5fa; }
+.pc-inst-chip.active {
+    background: #1d4ed8; border-color: #1e40af; color: #ffffff;
+}
 .pc-logo-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pc-logo-thumb {
     width: 34px; height: 34px; object-fit: contain; border-radius: 6px;
@@ -1719,6 +1907,21 @@
                     </select>
                 </div>
             </div>
+            <div class="pc-inst-box" id="pcInstallmentsBox" style="display:none;">
+                <div class="pc-inst-head">
+                    <label>Parcelas no cartão <span id="pcInstCountHint" style="font-weight:500;color:#64748b;"></span></label>
+                    <div class="pc-inst-actions">
+                        <button type="button" class="pc-inst-mini" id="pcInstOnlyMaxBtn" title="Mostra apenas a maior parcela">Só maior</button>
+                        <button type="button" class="pc-inst-mini" id="pcInstNoneBtn" title="Oculta linhas de cartão">Nenhuma</button>
+                    </div>
+                </div>
+                <div class="pc-inst-chips" id="pcInstallmentChips"></div>
+                <label class="pc-check" style="margin-top:2px;"><input type="checkbox" id="pcShowTotal" checked> <span>Mostrar total junto da parcela</span></label>
+            </div>
+            <div class="pc-field">
+                <label for="pcLineSuffix">Texto no final da linha (opcional)</label>
+                <input type="text" id="pcLineSuffix" placeholder="Ex.: no cartão, sem juros, c/ garantia">
+            </div>
             <div class="pc-field">
                 <label for="pcSignature">Assinatura / @loja</label>
                 <input type="text" id="pcSignature" placeholder="@sualoja · WhatsApp">
@@ -1842,11 +2045,31 @@
         bindPref('pcBox', 'boxTarget', false);
         bindPref('pcBoxShape', 'boxShape', false);
         bindPref('pcCardMode', 'cardMode', false);
+        bindPref('pcShowTotal', 'showInstallmentTotal', true);
         bindPref('pcSignature', 'signature', false);
         bindPref('pcShowPhotos', 'showPhotos', true);
         bindPref('pcSmallerCents', 'smallerCents', true);
         bindPref('pcShowDate', 'showDate', true);
         bindPref('pcShowLogo', 'showLogo', true);
+
+        document.getElementById('pcLineSuffix').addEventListener('input', (e) => {
+            if (!_state) return;
+            _state.lineSuffix = e.target.value;
+            _renderAllPages();
+        });
+        document.getElementById('pcInstOnlyMaxBtn').addEventListener('click', () => {
+            if (!_state || !_state.availableInstallments.length) return;
+            const max = _state.availableInstallments[_state.availableInstallments.length - 1];
+            _state.selectedInstallments = [max];
+            _renderInstallmentChips();
+            _renderAllPages();
+        });
+        document.getElementById('pcInstNoneBtn').addEventListener('click', () => {
+            if (!_state) return;
+            _state.selectedInstallments = [];
+            _renderInstallmentChips();
+            _renderAllPages();
+        });
 
         document.getElementById('pcShuffleBtn').addEventListener('click', () => {
             if (!_state) return;
@@ -1993,6 +2216,39 @@
         });
     }
 
+    function _renderInstallmentChips() {
+        const box = document.getElementById('pcInstallmentsBox');
+        const wrap = document.getElementById('pcInstallmentChips');
+        const hint = document.getElementById('pcInstCountHint');
+        if (!box || !wrap || !_state) return;
+
+        const avail = _state.availableInstallments || [];
+        if (!avail.length) {
+            box.style.display = 'none';
+            return;
+        }
+        box.style.display = 'flex';
+        const selSet = new Set(_state.selectedInstallments || []);
+        if (hint) {
+            hint.textContent = selSet.size ? `(${selSet.size} ativa${selSet.size > 1 ? 's' : ''})` : '(oculto)';
+        }
+        wrap.innerHTML = avail.map((n) => {
+            const active = selSet.has(n) ? ' active' : '';
+            return `<button type="button" class="pc-inst-chip${active}" data-inst="${n}" aria-pressed="${selSet.has(n)}">${n}x</button>`;
+        }).join('');
+        wrap.querySelectorAll('.pc-inst-chip').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const n = Number(btn.dataset.inst);
+                const cur = new Set(_state.selectedInstallments || []);
+                if (cur.has(n)) cur.delete(n);
+                else cur.add(n);
+                _state.selectedInstallments = Array.from(cur).sort((a, b) => a - b);
+                _renderInstallmentChips();
+                _renderAllPages();
+            });
+        });
+    }
+
     function _renderThemeButtons() {
         const wrap = document.getElementById('pcThemes');
         if (!wrap || !_state) return;
@@ -2033,6 +2289,9 @@
             boxTarget: _state.prefs.boxTarget,
             boxShape: _state.prefs.boxShape,
             cardMode: _state.prefs.cardMode,
+            showInstallmentTotal: _state.prefs.showInstallmentTotal !== false,
+            selectedInstallments: _state.availableInstallments.length ? _state.selectedInstallments : null,
+            lineSuffix: _state.lineSuffix || '',
             smallerCents: _state.prefs.smallerCents,
             showPhotos: _state.prefs.showPhotos,
             showDate: _state.prefs.showDate,
@@ -2519,7 +2778,9 @@
 
     function _openInFullGenerator() {
         if (!_state) return;
-        const listText = buildGeneratorText(_state.title, _state.items);
+        const listText = buildGeneratorText(_state.title, _state.items, {
+            selectedInstallments: _state.availableInstallments.length ? _state.selectedInstallments : null,
+        });
         const payload = {
             text: listText,
             title: _state.title,
@@ -2565,11 +2826,38 @@
             logoImg = await _decodeImage(logoDataUrl).catch(() => null);
         }
 
+        const availSet = new Set();
+        for (const it of items) {
+            for (const row of (it.installments || [])) availSet.add(row.count);
+        }
+        const availableInstallments = Array.from(availSet).sort((a, b) => a - b);
+
+        let selectedInstallments = [];
+        if (Array.isArray(opts.selectedInstallments)) {
+            selectedInstallments = opts.selectedInstallments
+                .map(Number)
+                .filter((n) => availSet.has(n))
+                .sort((a, b) => a - b);
+        } else if (availableInstallments.length <= 6) {
+            selectedInstallments = availableInstallments.slice();
+        } else if (availableInstallments.length) {
+            selectedInstallments = [availableInstallments[availableInstallments.length - 1]];
+        }
+
+        const detectedSuffix = items.map((i) => i.lineSuffix).find(Boolean) || '';
+        const lineSuffix = typeof opts.lineSuffix === 'string' ? opts.lineSuffix.trim() : detectedSuffix;
+        if (typeof opts.showInstallmentTotal === 'boolean') {
+            prefs.showInstallmentTotal = opts.showInstallmentTotal;
+        }
+
         _pickerIdx = -1;
         _state = {
             title: String(opts.title || 'OFERTAS DO DIA').trim() || 'OFERTAS DO DIA',
             subtitle: String(opts.subtitle || '').trim(),
             items,
+            availableInstallments,
+            selectedInstallments,
+            lineSuffix,
             prefs,
             logoDataUrl,
             logoImg,
@@ -2586,12 +2874,15 @@
         document.getElementById('pcBox').value = prefs.boxTarget;
         document.getElementById('pcBoxShape').value = prefs.boxShape;
         document.getElementById('pcCardMode').value = prefs.cardMode;
+        document.getElementById('pcShowTotal').checked = prefs.showInstallmentTotal !== false;
+        document.getElementById('pcLineSuffix').value = lineSuffix;
         document.getElementById('pcSignature').value = prefs.signature || '';
         document.getElementById('pcShowPhotos').checked = Boolean(prefs.showPhotos);
         document.getElementById('pcSmallerCents').checked = Boolean(prefs.smallerCents);
         document.getElementById('pcShowDate').checked = Boolean(prefs.showDate);
         document.getElementById('pcShowLogo').checked = Boolean(prefs.showLogo);
 
+        _renderInstallmentChips();
         _renderThemeButtons();
         _syncLogoUi();
         _renderItemsStrip();
@@ -2622,6 +2913,7 @@
         open,
         close,
         normalizeItem,
+        resolveItemInstallments,
         computeGrid,
         buildGeneratorText,
         THEMES,
