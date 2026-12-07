@@ -672,7 +672,8 @@
         background: var(--ui-papel-claro);
       }
       .foto-item[data-estado='naoachou'],
-      .foto-item[data-estado='falhou'] {
+      .foto-item[data-estado='falhou'],
+      .foto-item[data-estado='errobusca'] {
         border-color: #e8b98a;
         background: #fff6ec;
       }
@@ -710,7 +711,8 @@
         color: var(--ui-suave);
       }
       .foto-item[data-estado='naoachou'] .foto-item__estado,
-      .foto-item[data-estado='falhou'] .foto-item__estado {
+      .foto-item[data-estado='falhou'] .foto-item__estado,
+      .foto-item[data-estado='errobusca'] .foto-item__estado {
         color: var(--ui-atencao);
       }
       .mesa .foto-item button {
@@ -2230,6 +2232,8 @@ R$ 965 (Dinheiro)`;
             for (const produto of secao.produtos) produtosComFoto.set(chaveDoProduto(produto), produto);
           }
         }
+        // Ao clicar em Gerar de novo, tenta buscar novamente quem teve falha temporária.
+        if (!manterTemas) acervo.limparFalhas();
         const faltando = [...produtosComFoto.keys()].filter((k) => acervo.estado(k) === 'pendente');
         if (faltando.length) {
           const progresso = document.createElement('p');
@@ -2490,6 +2494,7 @@ R$ 965 (Dinheiro)`;
         nenhuma: 'Sem foto (escolha sua)',
         naoachou: 'Nenhuma foto encontrada',
         falhou: 'A foto escolhida não abriu',
+        errobusca: 'Falha temporária na busca — gere de novo ou altere',
         pendente: 'Buscando…',
       };
       let bandejaAberta = true;
@@ -2616,8 +2621,9 @@ R$ 965 (Dinheiro)`;
         // cor da busca quer ver as outras.
         const cor = produto?.cores?.[0] ?? '';
         const corNoTermo = cor && termo.toLowerCase().includes(cor.toLowerCase()) ? cor : '';
+        const modeloBase = produto && termo === termoDoProduto(produto) ? produto.nome : '';
         try {
-          const { imagens, podeAoVivo } = await buscarCandidatas(termo, { cor: corNoTermo, aoVivo });
+          const { imagens, podeAoVivo } = await buscarCandidatas(termo, { cor: corNoTermo, aoVivo, modeloBase });
           if (minha !== buscaDoDialogo) return;
           const jaNaGrade = new Set([...grade.querySelectorAll('.candidata')].map((b) => b.dataset.url));
           const novas = imagens.filter((i) => !jaNaGrade.has(i.url));

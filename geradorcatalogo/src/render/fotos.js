@@ -25,8 +25,22 @@ export const API_FOTOS = 'https://caixa-kal3.vercel.app/api/product-images';
 const CHAVE_ARMAZENAMENTO = 'gc:fotos';
 const MAX_REGISTROS = 800;
 const LADO_MAX = 800;
-const BUSCAS_SIMULTANEAS = 4;
+const BUSCAS_SIMULTANEAS = 3;
 const TEMPO_DOWNLOAD_MS = 9000;
+const MAX_CANDIDATAS_AUTO = 10;
+const ORCAMENTO_CANDIDATAS_MS = 20000;
+const TENTATIVAS_BUSCA = 2;
+const ATRASO_RETRY_MS = 750;
+const STATUS_TRANSITORIOS = new Set([429, 502, 503, 504]);
+
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function ehErroTransitorio(erro) {
+  if (!erro) return false;
+  if (typeof erro.status === 'number') return STATUS_TRANSITORIOS.has(erro.status);
+  // Falha de rede ou timeout do fetch não traz status HTTP.
+  return true;
+}
 
 /** Identifica o produto: nome + cor, sem acento, caixa ou espaço sobrando. */
 export function chaveDoProduto(produto) {
@@ -54,25 +68,45 @@ export function urlViaProxy(url, fallbackUrl = '') {
  * Busca fotos para um termo.
  * @returns {Promise<{ imagens: Array<{url: string, fallbackUrl?: string}>, podeAoVivo: boolean }>}
  */
-export async function buscarCandidatas(termo, { cor = '', aoVivo = false } = {}) {
-  const resp = await fetch(API_FOTOS, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      productName: termo,
-      query: termo,
-      color: cor,
-      includeBase64: false,
-      source: 'all',
-      forceLive: aoVivo,
-    }),
-  });
-  const dados = await resp.json().catch(() => ({}));
-  if (!resp.ok) throw new Error(dados.error || `A busca de fotos respondeu com erro ${resp.status}.`);
-  const imagens = (Array.isArray(dados.images) ? dados.images : [])
-    .filter((i) => i && typeof i.url === 'string' && /^https?:/i.test(i.url))
-    .map((i) => ({ url: i.url, fallbackUrl: i.fallbackUrl || '' }));
-  return { imagens, podeAoVivo: Boolean(dados.canEnrichLive) };
+export async function buscarCandidatas(
+  termo,
+  { cor = '', aoVivo = false, modeloBase = '', tentativas = TENTATIVAS_BUSCA, atrasoRetryMs = ATRASO_RETRY_MS } = {},
+) {
+  const payload = {
+    productName: termo,
+    query: termo,
+    color: cor,
+    includeBase64: false,
+    source: 'all',
+    forceLive: aoVivo,
+  };
+  if (modeloBase) payload.baseModel = modeloBase;
+
+  let ultimoErro;
+  for (let tentativa = 0; tentativa <= tentativas; tentativa += 1) {
+    try {
+      const resp = await fetch(API_FOTOS, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const dados = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        const erro = new Error(dados.error || `A busca de fotos respondeu com erro ${resp.status}.`);
+        erro.status = resp.status;
+        throw erro;
+      }
+      const imagens = (Array.isArray(dados.images) ? dados.images : [])
+        .filter((i) => i && typeof i.url === 'string' && /^https?:/i.test(i.url))
+        .map((i) => ({ url: i.url, fallbackUrl: i.fallbackUrl || '' }));
+      return { imagens, podeAoVivo: Boolean(dados.canEnrichLive) };
+    } catch (erro) {
+      ultimoErro = erro;
+      if (tentativa >= tentativas || !ehErroTransitorio(erro)) throw erro;
+      if (atrasoRetryMs > 0) await esperar(atrasoRetryMs * (tentativa + 1));
+    }
+  }
+  throw ultimoErro;
 }
 
 async function baixarDireto(url) {
@@ -220,23 +254,32 @@ function lerArmazenado() {
  * - `escolhida`: trocada pela pessoa (da busca ou por endereço);
  * - `enviada`: arquivo do aparelho;
  * - `nenhuma`: a pessoa tirou a foto deste produto;
- * - `naoachou`: a busca não trouxe nada que abrisse (só nesta visita).
+ * - `naoachou`: a busca não trouxe nada que abrisse (só nesta visita);
+ * - `errobusca`: falha temporária na API (ex.: 503/timeout); tenta de novo ao gerar.
  */
 export class AcervoDeFotos {
-  constructor() {
+  constructor({ atrasoRetryMs = ATRASO_RETRY_MS } = {}) {
     this.registros = lerArmazenado();
     this.imagens = new Map(); // url -> data URL, só em memória
     this.baixando = new Map(); // url -> Promise<data URL>
     this.semResultado = new Set();
+    this.falhaBusca = new Set();
     this.semEspaco = false;
+    this.atrasoRetryMs = atrasoRetryMs;
   }
 
   estado(chave) {
     const r = this.registros[chave];
     if (r?.estado === 'nenhuma') return 'nenhuma';
     if (this.src(chave)) return r.estado;
+    if (this.falhaBusca.has(chave)) return 'errobusca';
     if (this.semResultado.has(chave)) return 'naoachou';
     return r?.estado === 'escolhida' ? 'falhou' : 'pendente';
+  }
+
+  /** Limpa falhas temporárias para que uma nova geração tente buscá-las outra vez. */
+  limparFalhas() {
+    this.falhaBusca.clear();
   }
 
   /** A foto pronta para o cartão, ou '' se não há (ainda). */
@@ -247,53 +290,105 @@ export class AcervoDeFotos {
     return (r.url && this.imagens.get(r.url)) || '';
   }
 
-  /** Garante a foto de cada produto, quatro de cada vez. */
+  /**
+   * Garante a foto de cada produto.
+   *
+   * Faz primeiro em paralelo (rápido para o banco próprio) e, se algum item
+   * esbarrar em falha temporária do api-ponte (ex.: 503 por concorrência),
+   * faz uma repescagem 1 por vez ao final — sem disputar fila.
+   */
   async garantir(produtos, aoProgredir = () => {}) {
     const unicos = new Map();
     for (const p of produtos) unicos.set(chaveDoProduto(p), p);
     const fila = [...unicos.entries()];
+    const repescagem = [];
     let feitos = 0;
     aoProgredir(0, fila.length);
+
     const trabalhador = async () => {
       while (fila.length) {
         const [chave, produto] = fila.shift();
-        try {
-          await this.#garantirUm(chave, produto);
-        } catch {
-          // um produto sem foto não impede os outros
+        const situacao = await this.#garantirUm(chave, produto, { tentativas: 1 });
+        if (situacao === 'transitorio') {
+          repescagem.push([chave, produto]);
+        } else {
+          feitos += 1;
+          aoProgredir(feitos, unicos.size);
         }
-        feitos += 1;
-        aoProgredir(feitos, unicos.size);
       }
     };
     await Promise.all(Array.from({ length: BUSCAS_SIMULTANEAS }, trabalhador));
+
+    // Repescagem sequencial (1 por vez): elimina disputa no api-ponte.
+    for (const [chave, produto] of repescagem) {
+      if (this.atrasoRetryMs > 0) await esperar(this.atrasoRetryMs);
+      const situacao = await this.#garantirUm(chave, produto, { tentativas: TENTATIVAS_BUSCA });
+      if (situacao === 'transitorio') this.falhaBusca.add(chave);
+      feitos += 1;
+      aoProgredir(feitos, unicos.size);
+    }
   }
 
-  async #garantirUm(chave, produto) {
+  async #tentarAbrirCandidatas(chave, imagens) {
+    const inicio = Date.now();
+    for (const img of imagens.slice(0, MAX_CANDIDATAS_AUTO)) {
+      try {
+        await this.carregar(img.url, img.fallbackUrl);
+        this.falhaBusca.delete(chave);
+        this.semResultado.delete(chave);
+        this.#gravar(chave, { estado: 'auto', url: img.url, fallbackUrl: img.fallbackUrl });
+        return true;
+      } catch {
+        // essa não abriu: tenta a próxima, respeitando o orçamento de tempo
+        if (Date.now() - inicio >= ORCAMENTO_CANDIDATAS_MS) break;
+      }
+    }
+    return false;
+  }
+
+  async #garantirUm(chave, produto, { tentativas = TENTATIVAS_BUSCA } = {}) {
     const r = this.registros[chave];
-    if (r?.estado === 'nenhuma' || this.src(chave)) return;
+    if (r?.estado === 'nenhuma' || this.src(chave)) return 'ok';
     if (r?.url) {
       try {
         await this.carregar(r.url, r.fallbackUrl);
-        return;
+        return 'ok';
       } catch {
         // Foto escolhida que deixou de abrir: fica sem, e a lista mostra.
-        if (r.estado === 'escolhida') return;
+        if (r.estado === 'escolhida') return 'ok';
       }
     }
-    if (this.semResultado.has(chave)) return;
-    const { imagens } = await buscarCandidatas(termoDoProduto(produto), { cor: produto.cores?.[0] ?? '' })
-      .catch(() => ({ imagens: [] }));
-    for (const img of imagens.slice(0, 4)) {
+    if (this.semResultado.has(chave)) return 'ok';
+
+    const termo = termoDoProduto(produto);
+    const cor = produto.cores?.[0] ?? '';
+    const modeloBase = String(produto?.nome ?? '').trim();
+    const opBusca = { cor, modeloBase, tentativas, atrasoRetryMs: this.atrasoRetryMs };
+
+    let resultado;
+    try {
+      resultado = await buscarCandidatas(termo, opBusca);
+    } catch (erro) {
+      if (ehErroTransitorio(erro)) return 'transitorio';
+      this.semResultado.add(chave);
+      return 'ok';
+    }
+
+    if (await this.#tentarAbrirCandidatas(chave, resultado.imagens)) return 'ok';
+
+    // Se o banco próprio devolveu fotos mas nenhuma abriu, tenta uma vez ao vivo (api-ponte).
+    if (resultado.podeAoVivo) {
       try {
-        await this.carregar(img.url, img.fallbackUrl);
-        this.#gravar(chave, { estado: 'auto', url: img.url, fallbackUrl: img.fallbackUrl });
-        return;
-      } catch {
-        // essa não abriu: tenta a próxima
+        const aoVivo = await buscarCandidatas(termo, { ...opBusca, aoVivo: true });
+        if (await this.#tentarAbrirCandidatas(chave, aoVivo.imagens)) return 'ok';
+      } catch (erro) {
+        if (ehErroTransitorio(erro)) return 'transitorio';
       }
     }
+
+    this.falhaBusca.delete(chave);
     this.semResultado.add(chave);
+    return 'ok';
   }
 
   /** Baixa e prepara uma foto; a mesma URL nunca é baixada duas vezes. */
@@ -315,16 +410,19 @@ export class AcervoDeFotos {
   async escolher(chave, { url, fallbackUrl = '' }) {
     await this.carregar(url, fallbackUrl);
     this.semResultado.delete(chave);
+    this.falhaBusca.delete(chave);
     this.#gravar(chave, { estado: 'escolhida', url, fallbackUrl });
   }
 
   async enviar(chave, arquivo) {
     const dataUrl = await imagemParaDataUrl(arquivo);
     this.semResultado.delete(chave);
+    this.falhaBusca.delete(chave);
     this.#gravar(chave, { estado: 'enviada', dataUrl });
   }
 
   semFoto(chave) {
+    this.falhaBusca.delete(chave);
     this.#gravar(chave, { estado: 'nenhuma' });
   }
 
@@ -332,6 +430,7 @@ export class AcervoDeFotos {
   automatica(chave) {
     delete this.registros[chave];
     this.semResultado.delete(chave);
+    this.falhaBusca.delete(chave);
     this.#salvar();
   }
 

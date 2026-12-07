@@ -1206,3 +1206,114 @@ test('centavos menores encolhe a parte decimal no navegador, persiste ao recarre
   assert.equal(await pagina.isChecked('#centavos-menores'), false);
   assert.deepEqual(erros, []);
 });
+
+test('mosaico com foto: recupera automaticamente de 503 e de bloqueio nas 4 primeiras candidatas', async (t) => {
+  const { navegador, pagina, erros } = await abrirEstudio();
+  t.after(() => navegador.close());
+
+  const pngBase64 = await pagina.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 60;
+    c.height = 90;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, 60, 90);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(15, 10, 30, 70);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  const okBuf = Buffer.from(pngBase64, 'base64');
+
+  const tentativasPorQuery = new Map();
+  const modelosRecebidos = [];
+
+  await pagina.route('https://caixa-kal3.vercel.app/api/product-images**', (rota) => {
+    if (rota.request().method() === 'OPTIONS') {
+      return rota.fulfill({
+        status: 200,
+        headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type' },
+      });
+    }
+    const u = new URL(rota.request().url());
+    const proxy = u.searchParams.get('proxyUrl');
+    if (proxy) {
+      if (proxy.includes('/quebrada-')) {
+        return rota.fulfill({
+          status: 502,
+          contentType: 'application/json',
+          headers: { 'Access-Control-Allow-Origin': '*' },
+          body: JSON.stringify({ ok: false, error: 'HTTP 403' }),
+        });
+      }
+      return rota.fulfill({
+        body: okBuf,
+        contentType: 'image/png',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+      });
+    }
+
+    const corpo = rota.request().postDataJSON();
+    if (corpo.baseModel) modelosRecebidos.push(corpo.baseModel);
+    const n = (tentativasPorQuery.get(corpo.query) ?? 0) + 1;
+    tentativasPorQuery.set(corpo.query, n);
+
+    // 1º produto: devolve 503 na 1ª tentativa e responde na 2ª.
+    if (corpo.query.includes('Realme C71') && n === 1) {
+      return rota.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ ok: false, error: 'Serviço ocupado' }),
+      });
+    }
+    // 2º produto: as 5 primeiras URLs falham no proxy, a 6ª abre.
+    if (corpo.query.includes('Redmi 15C')) {
+      return rota.fulfill({
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({
+          ok: true,
+          images: [
+            { url: 'https://fotos.teste/quebrada-1.png' },
+            { url: 'https://fotos.teste/quebrada-2.png' },
+            { url: 'https://fotos.teste/quebrada-3.png' },
+            { url: 'https://fotos.teste/quebrada-4.png' },
+            { url: 'https://fotos.teste/quebrada-5.png' },
+            { url: 'https://fotos.teste/ok-6.png' },
+          ],
+        }),
+      });
+    }
+    return rota.fulfill({
+      contentType: 'application/json',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: JSON.stringify({ ok: true, images: [{ url: 'https://fotos.teste/ok.png' }] }),
+    });
+  });
+
+  const lista = `📢 *TESTE (07/12/26)*
+
+📱 *Realme C71 4/128gb* - Branco
+R$ 965 (Dinheiro)
+
+📱 *Redmi 15C 4/128gb* - Preto
+R$ 830 (Dinheiro)`;
+
+  await preencher(pagina, [lista]);
+  await pagina.selectOption('#layout', 'mosaico');
+  await pagina.check('#mos-foto');
+  await pagina.click('#gerar');
+  await esperarPreparadas(pagina);
+
+  const fotosNosCartoes = await pagina.$$eval('.moldura .mcard:not(.mcard--vazio)', (cs) =>
+    cs.map((c) => Boolean(c.querySelector('.mcard__foto img')?.getAttribute('src')?.startsWith('data:image/jpeg;base64,'))),
+  );
+  assert.deepEqual(fotosNosCartoes, [true, true], 'ambos os cartões devem receber foto automaticamente');
+  assert.match(await pagina.textContent('.fotos__conta'), /^2 de 2 com foto$/);
+  assert.ok(modelosRecebidos.some((m) => m.includes('Realme C71')), 'baseModel deveria ser enviado na busca');
+  // 503/502 simulados no proxy geram log de recurso no console do navegador; só erros de JS importam aqui.
+  assert.deepEqual(
+    erros.filter((m) => !/status of 50[23]/.test(m)),
+    [],
+  );
+});
