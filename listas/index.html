@@ -162,16 +162,14 @@
             color: #2e7d32;
         }
         .list-bottom-actions {
-            display: grid;
-            grid-template-columns: 1fr auto;
+            display: flex;
+            flex-wrap: wrap;
             gap: 10px;
             margin-top: 20px;
         }
         .list-bottom-actions #copyButton {
             margin-top: 0;
-        }
-        .list-bottom-actions {
-            grid-template-columns: 1fr auto auto;
+            flex: 1 1 200px;
         }
         #sendQueueButton {
             width: auto;
@@ -186,6 +184,18 @@
         }
         #sendQueueButton:hover { background-color: #0A5F67; }
         #sendQueueButton:disabled { background-color: #6c757d; cursor: not-allowed; }
+        #proCatalogButton {
+            width: auto;
+            margin-top: 0;
+            background-color: #1d4ed8;
+            white-space: nowrap;
+            padding: 12px 16px;
+            font-weight: 600;
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+        #proCatalogButton:hover { background-color: #1e40af; }
         .sq-btn-ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; margin-right: 8px; flex-shrink: 0; }
         #imagesSelectedButton {
             width: auto;
@@ -199,10 +209,11 @@
         }
         @media (max-width: 560px) {
             .list-bottom-actions {
-                grid-template-columns: 1fr;
+                flex-direction: column;
             }
             #imagesSelectedButton,
-            #sendQueueButton {
+            #sendQueueButton,
+            #proCatalogButton {
                 width: 100%;
             }
         }
@@ -414,6 +425,7 @@ Regras importantes:
             <button id="copyButton" style="display: none;" onclick="copySelectedProducts()">Copiar Itens Selecionados</button>
             <button id="imagesSelectedButton" style="display: none;" onclick="openImagesForSelectedProducts()">🖼️ Buscar Imagens</button>
             <button id="sendQueueButton" type="button" onclick="openShareQueueForSelected()" title="Busca a foto de cada produto marcado e envia um por vez, com o texto de cada um"><svg class="sq-btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg><span id="sendQueueLabel">Marque para enviar fotos</span></button>
+            <button id="proCatalogButton" type="button" style="display: none;" onclick="openProCatalogForSelected()" title="Cria um catálogo visual profissional em imagem (PNG) com os produtos marcados">✨ Catálogo Pro</button>
         </div>
         
     </div>
@@ -687,6 +699,32 @@ ${text}`;
             const n = document.querySelectorAll('.product-checkbox:checked').length;
             label.textContent = n > 0 ? `Enviar fotos dos ${n} marcado${n > 1 ? 's' : ''}` : 'Marque para enviar fotos';
             btn.disabled = n === 0;
+            const proBtn = document.getElementById('proCatalogButton');
+            if (proBtn) {
+                proBtn.style.display = n >= 2 ? 'inline-flex' : 'none';
+                if (n >= 2) proBtn.textContent = `✨ Catálogo Pro (${n})`;
+            }
+        }
+
+        function openProCatalogForSelected() {
+            if (!window.ProCatalog) return;
+            const list = parseProducts(document.getElementById('productList').value);
+            const items = Array.from(document.querySelectorAll('.product-checkbox:checked'))
+                .map(cb => Number(cb.getAttribute('data-index')))
+                .filter(i => Number.isInteger(i) && list[i])
+                .map(i => ({
+                    name: _extrairNomeParaBuscaLista(list[i]),
+                    rawText: String(list[i] || '').trim(),
+                }));
+            if (items.length < 2) {
+                alert('Marque pelo menos 2 produtos para criar um catálogo profissional.');
+                return;
+            }
+            window.ProCatalog.open({
+                title: 'OFERTAS SELECIONADAS',
+                items,
+                generatorUrl: '../geradorcatalogo/',
+            });
         }
 
         function openShareQueueForSelected() {
@@ -859,5 +897,6 @@ ${text}`;
     </script>
     <script src="../shared/product-image-modal.js"></script>
     <script src="../shared/share-queue.js"></script>
+    <script src="../shared/pro-catalog.js"></script>
 </body>
 </html>

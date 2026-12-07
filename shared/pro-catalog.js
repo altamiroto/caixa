@@ -1,0 +1,2216 @@
+/*
+ * Modo Profissional de Catálogo (ProCatalog)
+ * ------------------------------------------
+ * Cria catálogos visuais em alta resolução (PNG 2x via Canvas 2D) quando há
+ * 2 ou mais produtos na Calculadora, no Estoque (GestãoClick) ou em Listas,
+ * com busca automática de fotos, preços calculados, temas profissionais,
+ * logomarca da loja, paginação automática e atalho para abrir já preenchido
+ * no Gerador de Catálogos completo (/geradorcatalogo/).
+ */
+(function (global) {
+    'use strict';
+
+    const API_URL =
+        (typeof window !== 'undefined' && window.location && window.location.hostname === 'caixa-kal3.vercel.app')
+            ? '/api/product-images'
+            : 'https://caixa-kal3.vercel.app/api/product-images';
+
+    const PREFS_KEY = 'pro_catalog_prefs_v1';
+    const STUDIO_LOGO_KEY = 'calc_img_studio_v1';
+    const HANDOFF_KEY = 'gc:handoff_v1';
+    const CONCORRENCIA = 3;
+    const MAX_CANDIDATAS = 8;
+
+    const FORMATS = {
+        stories: { id: 'stories', label: 'Stories (9:16)', w: 1080, h: 1920 },
+        feed: { id: 'feed', label: 'Feed (4:5)', w: 1080, h: 1350 },
+        quadrado: { id: 'quadrado', label: 'Quadrado (1:1)', w: 1080, h: 1080 },
+    };
+
+    const THEMES = [
+        {
+            id: 'noite',
+            name: 'Noite Executivo',
+            dark: true,
+            bgTop: '#0b1220',
+            bgBottom: '#16233d',
+            glow: 'rgba(56, 189, 248, 0.16)',
+            cardBg: '#121c30',
+            cardBorder: 'rgba(148, 163, 184, 0.22)',
+            photoBg: '#ffffff',
+            ink: '#f8fafc',
+            muted: '#94a3b8',
+            accent: '#38bdf8',
+            pillBg: 'rgba(56, 189, 248, 0.16)',
+            pillInk: '#7dd3fc',
+            boxBg: '#16a34a',
+            boxInk: '#ffffff',
+            cardBoxBg: '#0284c7',
+            cardBoxInk: '#ffffff',
+            priceInk: '#4ade80',
+            subPriceInk: '#cbd5e1',
+            headerEyebrowBg: 'rgba(56, 189, 248, 0.18)',
+            headerEyebrowInk: '#7dd3fc',
+        },
+        {
+            id: 'limpo',
+            name: 'Estúdio Claro',
+            dark: false,
+            bgTop: '#f5f7fb',
+            bgBottom: '#e9eef6',
+            glow: 'rgba(21, 128, 61, 0.08)',
+            cardBg: '#ffffff',
+            cardBorder: 'rgba(15, 23, 42, 0.10)',
+            photoBg: '#f8fafc',
+            ink: '#0f172a',
+            muted: '#64748b',
+            accent: '#15803d',
+            pillBg: '#e2e8f0',
+            pillInk: '#334155',
+            boxBg: '#15803d',
+            boxInk: '#ffffff',
+            cardBoxBg: '#1d4ed8',
+            cardBoxInk: '#ffffff',
+            priceInk: '#15803d',
+            subPriceInk: '#475569',
+            headerEyebrowBg: 'rgba(21, 128, 61, 0.12)',
+            headerEyebrowInk: '#166534',
+        },
+        {
+            id: 'grafite',
+            name: 'Grafite Premium',
+            dark: true,
+            bgTop: '#111317',
+            bgBottom: '#1c2028',
+            glow: 'rgba(34, 197, 94, 0.14)',
+            cardBg: '#181c23',
+            cardBorder: 'rgba(255, 255, 255, 0.12)',
+            photoBg: '#ffffff',
+            ink: '#f9fafb',
+            muted: '#9ca3af',
+            accent: '#22c55e',
+            pillBg: 'rgba(255, 255, 255, 0.10)',
+            pillInk: '#e5e7eb',
+            boxBg: '#16a34a',
+            boxInk: '#ffffff',
+            cardBoxBg: '#2563eb',
+            cardBoxInk: '#ffffff',
+            priceInk: '#4ade80',
+            subPriceInk: '#d1d5db',
+            headerEyebrowBg: 'rgba(34, 197, 94, 0.18)',
+            headerEyebrowInk: '#86efac',
+        },
+        {
+            id: 'royal',
+            name: 'Azul Royal',
+            dark: true,
+            bgTop: '#0a1c42',
+            bgBottom: '#15377d',
+            glow: 'rgba(96, 165, 250, 0.22)',
+            cardBg: '#ffffff',
+            cardBorder: 'rgba(15, 23, 42, 0.08)',
+            photoBg: '#f8fafc',
+            ink: '#0f172a',
+            muted: '#64748b',
+            headerInk: '#ffffff',
+            headerMuted: '#bfdbfe',
+            accent: '#3b82f6',
+            pillBg: '#dbeafe',
+            pillInk: '#1e40af',
+            boxBg: '#1d4ed8',
+            boxInk: '#ffffff',
+            cardBoxBg: '#0f172a',
+            cardBoxInk: '#ffffff',
+            priceInk: '#1d4ed8',
+            subPriceInk: '#475569',
+            headerEyebrowBg: 'rgba(255, 255, 255, 0.16)',
+            headerEyebrowInk: '#e0f2fe',
+        },
+        {
+            id: 'esmeralda',
+            name: 'Esmeralda',
+            dark: true,
+            bgTop: '#06261c',
+            bgBottom: '#0e4735',
+            glow: 'rgba(52, 211, 153, 0.20)',
+            cardBg: '#ffffff',
+            cardBorder: 'rgba(6, 78, 59, 0.12)',
+            photoBg: '#f8fafc',
+            ink: '#064e3b',
+            muted: '#4b5563',
+            headerInk: '#ffffff',
+            headerMuted: '#a7f3d0',
+            accent: '#10b981',
+            pillBg: '#d1fae5',
+            pillInk: '#065f46',
+            boxBg: '#059669',
+            boxInk: '#ffffff',
+            cardBoxBg: '#0f172a',
+            cardBoxInk: '#ffffff',
+            priceInk: '#047857',
+            subPriceInk: '#4b5563',
+            headerEyebrowBg: 'rgba(255, 255, 255, 0.15)',
+            headerEyebrowInk: '#d1fae5',
+        },
+        {
+            id: 'terracota',
+            name: 'Vitrine Quente',
+            dark: false,
+            bgTop: '#fbf6f0',
+            bgBottom: '#f2e6d8',
+            glow: 'rgba(194, 65, 12, 0.10)',
+            cardBg: '#ffffff',
+            cardBorder: 'rgba(120, 53, 15, 0.12)',
+            photoBg: '#fffaf5',
+            ink: '#1c1917',
+            muted: '#78716c',
+            accent: '#c2410c',
+            pillBg: '#ffedd5',
+            pillInk: '#9a3412',
+            boxBg: '#c2410c',
+            boxInk: '#ffffff',
+            cardBoxBg: '#1c1917',
+            cardBoxInk: '#ffffff',
+            priceInk: '#c2410c',
+            subPriceInk: '#57534e',
+            headerEyebrowBg: 'rgba(194, 65, 12, 0.13)',
+            headerEyebrowInk: '#9a3412',
+        },
+        {
+            id: 'roxo',
+            name: 'Tech Violet',
+            dark: true,
+            bgTop: '#150d29',
+            bgBottom: '#2b1654',
+            glow: 'rgba(192, 132, 252, 0.22)',
+            cardBg: '#1e1338',
+            cardBorder: 'rgba(192, 132, 252, 0.24)',
+            photoBg: '#ffffff',
+            ink: '#faf5ff',
+            muted: '#c4b5fd',
+            accent: '#a855f7',
+            pillBg: 'rgba(168, 85, 247, 0.22)',
+            pillInk: '#e9d5ff',
+            boxBg: '#9333ea',
+            boxInk: '#ffffff',
+            cardBoxBg: '#db2777',
+            cardBoxInk: '#ffffff',
+            priceInk: '#e879f9',
+            subPriceInk: '#ddd6fe',
+            headerEyebrowBg: 'rgba(168, 85, 247, 0.24)',
+            headerEyebrowInk: '#f3e8ff',
+        },
+        {
+            id: 'ouro',
+            name: 'Black & Gold',
+            dark: true,
+            bgTop: '#0b0b0d',
+            bgBottom: '#191714',
+            glow: 'rgba(212, 162, 56, 0.20)',
+            cardBg: '#151412',
+            cardBorder: 'rgba(212, 162, 56, 0.34)',
+            photoBg: '#ffffff',
+            ink: '#faf7f0',
+            muted: '#b5aa94',
+            accent: '#d4a238',
+            pillBg: 'rgba(212, 162, 56, 0.18)',
+            pillInk: '#f5d78e',
+            boxBg: '#d4a238',
+            boxInk: '#111111',
+            cardBoxBg: '#f5f0e4',
+            cardBoxInk: '#111111',
+            priceInk: '#f5cb5c',
+            subPriceInk: '#d6cbb8',
+            headerEyebrowBg: 'rgba(212, 162, 56, 0.20)',
+            headerEyebrowInk: '#f5d78e',
+        },
+    ];
+
+    const COLOR_MAP = {
+        preto: 'Preto', preta: 'Preto', black: 'Preto',
+        branco: 'Branco', branca: 'Branco', white: 'Branco',
+        azul: 'Azul', blue: 'Azul', verde: 'Verde', green: 'Verde',
+        roxo: 'Roxo', roxa: 'Roxo', purple: 'Roxo', lilas: 'Lilás', lavanda: 'Lavanda',
+        rosa: 'Rosa', pink: 'Rosa', vermelho: 'Vermelho', vermelha: 'Vermelho', red: 'Vermelho',
+        laranja: 'Laranja', orange: 'Laranja', amarelo: 'Amarelo', amarela: 'Amarelo',
+        dourado: 'Dourado', dourada: 'Dourado', gold: 'Dourado',
+        prata: 'Prata', silver: 'Prata', cinza: 'Cinza', gray: 'Cinza', grey: 'Cinza',
+        grafite: 'Grafite', titanio: 'Titânio', titanium: 'Titânio',
+        deserto: 'Desert Titanium', desert: 'Desert Titanium',
+        estelar: 'Estelar', starlight: 'Estelar', 'meia-noite': 'Meia-noite', midnight: 'Meia-noite',
+        bege: 'Bege', creme: 'Creme', marrom: 'Marrom', vinho: 'Vinho', coral: 'Coral', menta: 'Menta',
+    };
+
+    const BOX_SHAPES = {
+        suave: 12,
+        reto: 4,
+        capsula: 999,
+    };
+
+    const DEFAULT_PREFS = {
+        theme: 'noite',
+        format: 'stories',
+        colsPref: 'auto',
+        showPhotos: true,
+        orderPrices: 'avista', // 'avista' | 'cartao'
+        boxTarget: 'avista',   // 'avista' | 'cartao' | 'nenhum'
+        boxShape: 'suave',     // 'suave' | 'reto' | 'capsula'
+        cardMode: 'parcelas',  // 'parcelas' | 'total'
+        smallerCents: true,
+        showLogo: true,
+        showDate: true,
+        signature: '',
+        subtitle: '',
+    };
+
+    const _searchCache = new Map();
+    const _imgBitmapCache = new Map(); // url -> HTMLCanvasElement (trimmed)
+
+    let _injected = false;
+    let _token = 0;
+    let _pickerIdx = -1;
+    let _state = null;
+
+    // ───────────────────────── utilidades puras ─────────────────────────
+
+    function _esc(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function _stripEmoji(str) {
+        let s = String(str || '').trim();
+        try {
+            s = s.replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, ' ');
+        } catch (e) {}
+        return s.replace(/[*_`~|>]+/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function _parseBrNumber(raw) {
+        if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : null;
+        const s = String(raw || '').trim().replace(/R\$/gi, '').trim();
+        if (!s) return null;
+        let norm = s;
+        if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(norm)) {
+            norm = norm.replace(/\./g, '').replace(',', '.');
+        } else if (/^\d+,\d{1,2}$/.test(norm)) {
+            norm = norm.replace(',', '.');
+        } else if (/^\d{1,3}(,\d{3})+$/.test(norm)) {
+            norm = norm.replace(/,/g, '');
+        }
+        const n = Number(norm);
+        return Number.isFinite(n) && n > 0 ? n : null;
+    }
+
+    function _extractColorFromName(name) {
+        const clean = _stripEmoji(name);
+        // 1) Padrão explícito "... - Cor" no final ou antes de parêntese
+        const dashMatch = clean.match(/\s[-–—]\s([A-Za-zÀ-ÿ\s/]{2,32}?)(?:\s*\(|$)/);
+        if (dashMatch) {
+            const cand = dashMatch[1].trim();
+            const norm = cand.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+            const firstWord = norm.split(/[\s/]+/)[0];
+            if (COLOR_MAP[norm] || COLOR_MAP[firstWord]) {
+                const stripped = clean.replace(dashMatch[0], dashMatch[0].endsWith('(') ? ' (' : '').replace(/\s+/g, ' ').trim();
+                return { cleanName: stripped || clean, color: cand };
+            }
+        }
+        // 2) Cor no final sem hífen (ex.: "iPhone 14 128gb Branco", "iPhone 16 Pro 256gb Desert Titanium")
+        const words = clean.split(/\s+/);
+        if (words.length >= 2) {
+            const normW = (w) => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z-]/g, '');
+            const last1 = normW(words[words.length - 1]);
+            const last2 = words.length >= 3 ? normW(words[words.length - 2]) : '';
+            if (last2 && COLOR_MAP[last2] && COLOR_MAP[last1]) {
+                return {
+                    cleanName: words.slice(0, -2).join(' ').trim(),
+                    color: words.slice(-2).join(' ').trim(),
+                };
+            }
+            if (COLOR_MAP[last1]) {
+                return {
+                    cleanName: words.slice(0, -1).join(' ').trim(),
+                    color: words[words.length - 1].trim(),
+                };
+            }
+        }
+        return { cleanName: clean, color: '' };
+    }
+
+    function normalizeItem(raw) {
+        const obj = typeof raw === 'string' ? { name: raw, rawText: raw } : (raw && typeof raw === 'object' ? raw : {});
+        const rawText = String(obj.rawText || obj.caption || '').trim();
+        let name = _stripEmoji(obj.name || obj.produto || rawText.split('\n')[0] || 'Produto');
+        // Remove preço solto no final do nome
+        name = name
+            .replace(/\bR\$\s*\d[\d.,]*(?:\s*\([^)]*\))?/gi, ' ')
+            .replace(/\s*[-–—]\s*\d{3,5}(?:[.,]\d{2})?\s*$/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        let color = String(obj.color || '').trim();
+        if (!color) {
+            const ext = _extractColorFromName(name);
+            name = ext.cleanName;
+            color = ext.color;
+        }
+        // Limpa observações longas entre parênteses só para busca de foto; guarda nota curta separada
+        let note = String(obj.note || '').trim();
+        const parenMatch = name.match(/\(([^)]{4,80})\)\s*$/);
+        if (parenMatch && !note) {
+            note = parenMatch[1].trim();
+            name = name.slice(0, parenMatch.index).trim();
+        }
+
+        let cashPrice = _parseBrNumber(obj.cashPrice);
+        let cardPrice = _parseBrNumber(obj.cardPrice);
+        let installmentCount = Number.isInteger(Number(obj.installmentCount)) && Number(obj.installmentCount) > 0
+            ? Number(obj.installmentCount)
+            : null;
+        let installmentValue = _parseBrNumber(obj.installmentValue);
+        const entryValue = _parseBrNumber(obj.entryValue) || 0;
+
+        // Se vier apenas rawText (ex.: Listas), tenta extrair valores dele
+        if (rawText && !cashPrice && !cardPrice && !installmentValue) {
+            const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+            for (const line of lines) {
+                const parcM = line.match(/(\d{1,2})\s*x\s*(?:de\s*)?R?\$?\s*([\d.,]+)/i);
+                if (parcM) {
+                    const qtd = Number(parcM[1]);
+                    const val = _parseBrNumber(parcM[2]);
+                    if (qtd >= 2 && qtd <= 24 && val) {
+                        installmentCount = qtd;
+                        installmentValue = val;
+                        const totM = line.match(/\(\s*R\$\s*([\d.,]+)\s*\)/i);
+                        cardPrice = (totM && _parseBrNumber(totM[1])) || Math.round(qtd * val * 100) / 100;
+                        continue;
+                    }
+                }
+                const cashM = line.match(/(?:dinheiro|pix|vista)[^0-9]*R?\$?\s*([\d.,]+)/i)
+                    || line.match(/R\$\s*([\d.,]+)\s*\((?:dinheiro|pix|à\s*vista|a\s*vista)\)/i);
+                if (cashM) {
+                    const v = _parseBrNumber(cashM[1]);
+                    if (v) { cashPrice = v; continue; }
+                }
+                const cartaoTotalM = line.match(/R\$\s*([\d.,]+)\s*\(\s*(\d{1,2})x\s*\)/i);
+                if (cartaoTotalM) {
+                    const tot = _parseBrNumber(cartaoTotalM[1]);
+                    const qtd = Number(cartaoTotalM[2]);
+                    if (tot && qtd >= 2) {
+                        cardPrice = tot;
+                        installmentCount = qtd;
+                        installmentValue = Math.round((tot / qtd) * 100) / 100;
+                        continue;
+                    }
+                }
+            }
+            if (!cashPrice && !cardPrice) {
+                const anyPrice = rawText.match(/R\$\s*([\d.,]+)/i) || rawText.match(/[-–—]\s*(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d{3,5}(?:,\d{2})?)\s*$/m);
+                if (anyPrice) cashPrice = _parseBrNumber(anyPrice[1]);
+            }
+        }
+
+        if (installmentCount && installmentValue && !cardPrice) {
+            cardPrice = Math.round((entryValue + installmentCount * installmentValue) * 100) / 100;
+        } else if (installmentCount && cardPrice && !installmentValue) {
+            installmentValue = Math.round((Math.max(0, cardPrice - entryValue) / installmentCount) * 100) / 100;
+        }
+
+        const searchQuery = [name, color].filter(Boolean).join(' ').trim();
+        const visualId = _visualIdentity(name, color);
+
+        return {
+            name: name || 'Produto',
+            color,
+            note,
+            cashPrice,
+            cardPrice,
+            installmentCount,
+            installmentValue,
+            entryValue,
+            rawText,
+            searchQuery,
+            visualId,
+            candidates: [],
+            photoIndex: -1,
+            photoUrl: '',
+            photoCanvas: null,
+            photoState: 'pending', // 'pending' | 'ready' | 'none' | 'error'
+            customPhoto: false,
+        };
+    }
+
+    function _visualIdentity(name, color) {
+        const base = String(name || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/\b\d+\s*\/\s*\d+\s*(?:gb|tb)?\b/g, ' ')
+            .replace(/\b\d+\s*(?:gb|tb)\b/g, ' ')
+            .replace(/\b(?:64|128|256|512|1024)\b/g, ' ')
+            .replace(/[-–—/]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        const c = String(color || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .trim();
+        return `${base} | ${c}`.trim();
+    }
+
+    function computeGrid(count, formatId, colsPref) {
+        const n = Math.max(1, Number(count) || 1);
+        const fmt = FORMATS[formatId] || FORMATS.stories;
+        const isTall = fmt.h > fmt.w * 1.45;
+        const isSquare = fmt.h === fmt.w;
+
+        let cols = 2;
+        let rows = 2;
+
+        if (colsPref === '2' || colsPref === '3') {
+            cols = Number(colsPref);
+            if (isTall) rows = cols === 2 ? Math.min(4, Math.max(2, Math.ceil(n / 2))) : Math.min(4, Math.max(2, Math.ceil(n / 3)));
+            else if (isSquare) rows = Math.min(cols === 2 ? 2 : 3, Math.max(1, Math.ceil(n / cols)));
+            else rows = Math.min(cols === 2 ? 3 : 3, Math.max(1, Math.ceil(n / cols)));
+        } else if (isTall) {
+            if (n <= 2) { cols = 1; rows = 2; }
+            else if (n === 3) { cols = 1; rows = 3; }
+            else if (n === 4) { cols = 2; rows = 2; }
+            else if (n <= 6) { cols = 2; rows = 3; }
+            else if (n <= 8) { cols = 2; rows = 4; }
+            else if (n <= 9) { cols = 3; rows = 3; }
+            else { cols = 3; rows = 4; }
+        } else if (isSquare) {
+            if (n <= 2) { cols = 2; rows = 1; }
+            else if (n <= 4) { cols = 2; rows = 2; }
+            else if (n <= 6) { cols = 3; rows = 2; }
+            else { cols = 3; rows = 3; }
+        } else {
+            // Feed 4:5
+            if (n <= 2) { cols = 2; rows = 1; }
+            else if (n <= 4) { cols = 2; rows = 2; }
+            else if (n <= 6) { cols = 2; rows = 3; }
+            else { cols = 3; rows = 3; }
+        }
+
+        const perPage = Math.max(1, cols * rows);
+        const pages = Math.max(1, Math.ceil(n / perPage));
+        return { cols, rows, perPage, pages };
+    }
+
+    function _fmtMoney(val) {
+        const num = Number(val);
+        if (!Number.isFinite(num)) return { int: '0', dec: '' };
+        const fixed = num.toFixed(2);
+        const [intPart, decPart] = fixed.split('.');
+        const intFmt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        return { int: intFmt, dec: decPart === '00' ? ',00' : `,${decPart}`, full: `${intFmt},${decPart}` };
+    }
+
+    function _todayBr() {
+        const d = new Date();
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const yy = String(d.getFullYear());
+        return `${dd}/${mm}/${yy}`;
+    }
+
+    function buildGeneratorText(title, items) {
+        const safeTitle = String(title || 'CATÁLOGO DE PRODUTOS').trim();
+        const d = new Date();
+        const dataCurta = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(-2)}`;
+        const out = [`📢 *${safeTitle} (${dataCurta})*`, ''];
+        for (const it of items) {
+            const cab = it.color ? `📱 *${it.name}* - ${it.color}` : `📱 *${it.name}*`;
+            out.push(cab);
+            if (it.installmentCount && it.cardPrice) {
+                const totFmt = _fmtMoney(it.cardPrice).full;
+                if (it.installmentValue) {
+                    const parcFmt = _fmtMoney(it.installmentValue).full;
+                    out.push(`💳 ${it.installmentCount} parcelas de R$ ${parcFmt} (R$ ${totFmt})`);
+                } else {
+                    out.push(`R$ ${totFmt} (${it.installmentCount}x)`);
+                }
+            } else if (it.cardPrice) {
+                out.push(`R$ ${_fmtMoney(it.cardPrice).full} (Cartão)`);
+            }
+            if (it.cashPrice) {
+                out.push(`R$ ${_fmtMoney(it.cashPrice).full} (Dinheiro)`);
+            }
+            out.push('');
+        }
+        return out.join('\n').trim();
+    }
+
+    // ───────────────────────── preferências e logo ─────────────────────────
+
+    function _loadPrefs() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+            return Object.assign({}, DEFAULT_PREFS, raw && typeof raw === 'object' ? raw : {});
+        } catch (e) {
+            return Object.assign({}, DEFAULT_PREFS);
+        }
+    }
+
+    function _savePrefs(prefs) {
+        try {
+            localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+        } catch (e) {}
+    }
+
+    function _loadSavedLogo() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(STUDIO_LOGO_KEY) || '{}');
+            if (raw && typeof raw.logoDataUrl === 'string' && raw.logoDataUrl.startsWith('data:image/')) {
+                return raw.logoDataUrl;
+            }
+        } catch (e) {}
+        return '';
+    }
+
+    function _saveLogoDataUrl(dataUrl) {
+        try {
+            const prev = JSON.parse(localStorage.getItem(STUDIO_LOGO_KEY) || '{}');
+            const next = Object.assign({}, prev && typeof prev === 'object' ? prev : {}, { logoDataUrl: dataUrl });
+            localStorage.setItem(STUDIO_LOGO_KEY, JSON.stringify(next));
+        } catch (e) {}
+    }
+
+    // ───────────────────────── busca e preparo de fotos ─────────────────────────
+
+    function _proxyUrl(rawUrl, fallbackUrl) {
+        const p = new URLSearchParams();
+        p.set('proxyUrl', rawUrl);
+        if (fallbackUrl) p.set('fallbackUrl', fallbackUrl);
+        return `${API_URL}?${p.toString()}`;
+    }
+
+    async function _searchCandidatesForItem(item, forceRefresh) {
+        const key = item.searchQuery.toLowerCase();
+        if (!forceRefresh && _searchCache.has(key)) {
+            return _searchCache.get(key);
+        }
+        const payload = JSON.stringify({
+            productName: item.searchQuery,
+            query: item.searchQuery,
+            baseModel: item.name,
+            color: item.color || '',
+            rawName: item.searchQuery,
+            includeBase64: false,
+            source: 'all',
+            forceLive: false,
+        });
+
+        const callApi = async () => {
+            const resp = await fetch(API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: payload,
+            });
+            const data = await resp.json().catch(() => ({}));
+            return { resp, data };
+        };
+
+        let { resp, data } = await callApi();
+        const isTimeoutEmpty = (r, d) => {
+            const imgs = Array.isArray(d && d.images) ? d.images : [];
+            if (imgs.length > 0) return false;
+            if (r.status === 503 || r.status === 504) return true;
+            return /timeout|timed\s*out|esgotad|ocupad/i.test(String((d && d.error) || ''));
+        };
+        if (isTimeoutEmpty(resp, data)) {
+            await new Promise((r) => setTimeout(r, 1400));
+            ({ resp, data } = await callApi());
+        }
+        if (!resp.ok) return [];
+        const provider = String((data && data.provider) || '').toLowerCase();
+        const isLive = Boolean(provider && provider !== 'catalog');
+        const list = (Array.isArray(data && data.images) ? data.images : [])
+            .filter((i) => i && typeof i.url === 'string' && /^https?:\/\//i.test(i.url))
+            .slice(0, MAX_CANDIDATAS)
+            .map((i) => ({
+                url: i.url,
+                fallbackUrl: typeof i.fallbackUrl === 'string' ? i.fallbackUrl : '',
+                external: isLive && i.domain !== 'catálogo' && i.domain !== 'loja',
+            }));
+        if (list.length) _searchCache.set(key, list);
+        return list;
+    }
+
+    async function _fetchImageBlob(url, fallbackUrl) {
+        const tryFetch = async (target, timeoutMs) => {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+            try {
+                const resp = await fetch(target, { mode: 'cors', referrerPolicy: 'no-referrer', signal: ctrl.signal });
+                if (!resp.ok) return null;
+                const blob = await resp.blob();
+                if (!blob || blob.size === 0 || !String(blob.type || '').startsWith('image/')) return null;
+                return blob;
+            } catch (e) {
+                return null;
+            } finally {
+                clearTimeout(timer);
+            }
+        };
+        const direct = await tryFetch(url, 4500);
+        if (direct) return direct;
+        const proxied = await tryFetch(_proxyUrl(url, fallbackUrl), 8500);
+        if (proxied) return proxied;
+        if (fallbackUrl && fallbackUrl !== url) {
+            const fb = await tryFetch(fallbackUrl, 4500);
+            if (fb) return fb;
+        }
+        throw new Error('Imagem indisponível');
+    }
+
+    function _decodeImage(blobOrDataUrl) {
+        return new Promise((resolve, reject) => {
+            const isDataUrl = typeof blobOrDataUrl === 'string';
+            const src = isDataUrl ? blobOrDataUrl : URL.createObjectURL(blobOrDataUrl);
+            const img = new Image();
+            img.onload = () => {
+                if (!isDataUrl) URL.revokeObjectURL(src);
+                resolve(img);
+            };
+            img.onerror = () => {
+                if (!isDataUrl) URL.revokeObjectURL(src);
+                reject(new Error('Falha ao decodificar imagem'));
+            };
+            img.src = src;
+        });
+    }
+
+    function _trimWhiteBorders(img) {
+        const maxSide = 760;
+        const iw = img.naturalWidth || img.width || 400;
+        const ih = img.naturalHeight || img.height || 400;
+        const scale = Math.min(1, maxSide / Math.max(iw, ih));
+        const w = Math.max(1, Math.round(iw * scale));
+        const h = Math.max(1, Math.round(ih * scale));
+
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+
+        let x0 = w, y0 = h, x1 = -1, y1 = -1;
+        try {
+            const data = ctx.getImageData(0, 0, w, h).data;
+            for (let y = 0; y < h; y += 2) {
+                for (let x = 0; x < w; x += 2) {
+                    const i = (y * w + x) * 4;
+                    if (data[i] < 238 || data[i + 1] < 238 || data[i + 2] < 238) {
+                        if (x < x0) x0 = x;
+                        if (x > x1) x1 = x;
+                        if (y < y0) y0 = y;
+                        if (y > y1) y1 = y;
+                    }
+                }
+            }
+        } catch (e) {
+            return c;
+        }
+        if (x1 < 0) return c;
+        const bw = x1 - x0 + 1;
+        const bh = y1 - y0 + 1;
+        if (bw * bh > w * h * 0.92 || bw * bh < w * h * 0.02) return c;
+        const pad = Math.round(Math.max(bw, bh) * 0.04);
+        const ax = Math.max(0, x0 - pad);
+        const ay = Math.max(0, y0 - pad);
+        const aw = Math.min(w, x1 + pad + 1) - ax;
+        const ah = Math.min(h, y1 + pad + 1) - ay;
+
+        const out = document.createElement('canvas');
+        out.width = aw;
+        out.height = ah;
+        out.getContext('2d').drawImage(c, ax, ay, aw, ah, 0, 0, aw, ah);
+        c.width = c.height = 0;
+        return out;
+    }
+
+    async function _loadTrimmedPhoto(url, fallbackUrl) {
+        if (_imgBitmapCache.has(url)) return _imgBitmapCache.get(url);
+        const blob = await _fetchImageBlob(url, fallbackUrl);
+        const img = await _decodeImage(blob);
+        const trimmed = _trimWhiteBorders(img);
+        _imgBitmapCache.set(url, trimmed);
+        return trimmed;
+    }
+
+    // ───────────────────────── desenho Canvas 2D ─────────────────────────
+
+    function _roundRect(ctx, x, y, w, h, r) {
+        const radius = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+    }
+
+    function _wrapLines(ctx, text, maxWidth, maxLines) {
+        const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+        if (!words.length) return [];
+        const lines = [];
+        let cur = '';
+        for (let i = 0; i < words.length; i++) {
+            const test = cur ? `${cur} ${words[i]}` : words[i];
+            if (ctx.measureText(test).width <= maxWidth) {
+                cur = test;
+            } else {
+                if (!cur) {
+                    // Palavra única maior que a largura
+                    let cut = words[i];
+                    while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) cut = cut.slice(0, -1);
+                    lines.push(`${cut}…`);
+                    if (lines.length >= maxLines) return lines;
+                } else {
+                    lines.push(cur);
+                    if (lines.length >= maxLines) {
+                        let last = lines[maxLines - 1];
+                        while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
+                        lines[maxLines - 1] = `${last}…`;
+                        return lines;
+                    }
+                    cur = words[i];
+                }
+            }
+        }
+        if (cur) lines.push(cur);
+        return lines.slice(0, maxLines);
+    }
+
+    function _drawPriceValue(ctx, { prefix, amount, x, y, maxW, fontSize, color, smallerCents, align = 'center' }) {
+        const fmt = _fmtMoney(amount);
+        const fontFamily = '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+        let sz = fontSize;
+
+        const measure = (s) => {
+            const decSz = smallerCents ? Math.round(s * 0.56) : s;
+            const prefSz = Math.round(s * 0.56);
+            ctx.font = `700 ${prefSz}px ${fontFamily}`;
+            const wPref = prefix ? ctx.measureText(prefix).width : 0;
+            ctx.font = `900 ${s}px ${fontFamily}`;
+            const wInt = ctx.measureText(fmt.int).width;
+            ctx.font = `800 ${decSz}px ${fontFamily}`;
+            const wDec = ctx.measureText(fmt.dec).width;
+            return { total: wPref + wInt + wDec, wPref, wInt, wDec, prefSz, decSz };
+        };
+
+        let m = measure(sz);
+        while (m.total > maxW && sz > 14) {
+            sz -= 1;
+            m = measure(sz);
+        }
+
+        let startX = align === 'center' ? x - m.total / 2 : (align === 'right' ? x - m.total : x);
+        ctx.fillStyle = color;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+
+        if (prefix) {
+            ctx.font = `700 ${m.prefSz}px ${fontFamily}`;
+            ctx.fillText(prefix, startX, y - (smallerCents ? Math.round(sz * 0.04) : 0));
+            startX += m.wPref;
+        }
+        ctx.font = `900 ${sz}px ${fontFamily}`;
+        ctx.fillText(fmt.int, startX, y);
+        startX += m.wInt;
+
+        ctx.font = `800 ${m.decSz}px ${fontFamily}`;
+        ctx.fillText(fmt.dec, startX, smallerCents ? y - Math.round(sz * 0.24) : y);
+
+        return { width: m.total, height: sz };
+    }
+
+    function _renderPageCanvas(pageItems, pageIndex, totalPages, opts) {
+        const fmt = FORMATS[opts.format] || FORMATS.stories;
+        const theme = THEMES.find((t) => t.id === opts.theme) || THEMES[0];
+        const dpr = opts.exportScale || 1;
+        const W = fmt.w;
+        const H = fmt.h;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+
+        const fontFamily = '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+        // 1. Fundo com gradiente suave + brilho radial sutil
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+        bgGrad.addColorStop(0, theme.bgTop);
+        bgGrad.addColorStop(1, theme.bgBottom);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        const glow1 = ctx.createRadialGradient(W * 0.85, H * 0.06, 20, W * 0.85, H * 0.06, W * 0.72);
+        glow1.addColorStop(0, theme.glow);
+        glow1.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow1;
+        ctx.fillRect(0, 0, W, H);
+
+        const glow2 = ctx.createRadialGradient(W * 0.12, H * 0.94, 20, W * 0.12, H * 0.94, W * 0.65);
+        glow2.addColorStop(0, theme.glow);
+        glow2.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow2;
+        ctx.fillRect(0, 0, W, H);
+
+        // 2. Cabeçalho editorial
+        const padX = 52;
+        const topY = fmt.h >= 1800 ? 64 : 44;
+        const headerInk = theme.headerInk || theme.ink;
+        const headerMuted = theme.headerMuted || theme.muted;
+
+        // Logo opcional à direita do cabeçalho
+        let logoReservedW = 0;
+        const hasLogo = Boolean(opts.showLogo && opts.logoImg);
+        if (hasLogo) {
+            const logoMaxH = fmt.h >= 1800 ? 110 : 88;
+            const logoMaxW = 190;
+            const lRatio = Math.min(logoMaxW / opts.logoImg.naturalWidth, logoMaxH / opts.logoImg.naturalHeight);
+            const lw = Math.round(opts.logoImg.naturalWidth * lRatio);
+            const lh = Math.round(opts.logoImg.naturalHeight * lRatio);
+            logoReservedW = lw + 24;
+            ctx.save();
+            _roundRect(ctx, W - padX - lw, topY + 4, lw, lh, 14);
+            ctx.clip();
+            ctx.drawImage(opts.logoImg, W - padX - lw, topY + 4, lw, lh);
+            ctx.restore();
+        }
+
+        // Eyebrow pill (data + página)
+        const eyebrowParts = ['CATÁLOGO'];
+        if (opts.showDate) eyebrowParts.push(_todayBr());
+        if (totalPages > 1) eyebrowParts.push(`PÁG. ${pageIndex + 1}/${totalPages}`);
+        const eyebrowText = eyebrowParts.join('  ·  ');
+
+        ctx.font = `700 18px ${fontFamily}`;
+        const eyW = ctx.measureText(eyebrowText).width + 32;
+        const eyH = 34;
+        const eyX = hasLogo ? padX : (W - eyW) / 2;
+        _roundRect(ctx, eyX, topY, eyW, eyH, 999);
+        ctx.fillStyle = theme.headerEyebrowBg;
+        ctx.fill();
+        ctx.fillStyle = theme.headerEyebrowInk;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(eyebrowText, eyX + 16, topY + eyH / 2 + 1);
+
+        // Título principal
+        const titleMaxW = W - padX * 2 - logoReservedW;
+        let titleSz = fmt.h >= 1800 ? 54 : 44;
+        const rawTitle = (opts.title || 'OFERTAS DO DIA').toUpperCase();
+        ctx.font = `900 ${titleSz}px ${fontFamily}`;
+        let titleLines = _wrapLines(ctx, rawTitle, titleMaxW, 2);
+        while (titleLines.length > 1 && titleSz > 36 && ctx.measureText(rawTitle).width < titleMaxW * 1.35) {
+            titleSz -= 2;
+            ctx.font = `900 ${titleSz}px ${fontFamily}`;
+            titleLines = _wrapLines(ctx, rawTitle, titleMaxW, 2);
+        }
+
+        ctx.fillStyle = headerInk;
+        ctx.textAlign = hasLogo ? 'left' : 'center';
+        ctx.textBaseline = 'top';
+        const titleX = hasLogo ? padX : W / 2;
+        let cursorY = topY + eyH + 14;
+        for (const line of titleLines) {
+            ctx.fillText(line, titleX, cursorY);
+            cursorY += Math.round(titleSz * 1.12);
+        }
+
+        if (opts.subtitle) {
+            ctx.font = `500 22px ${fontFamily}`;
+            ctx.fillStyle = headerMuted;
+            ctx.fillText(opts.subtitle.slice(0, 72), titleX, cursorY + 4);
+            cursorY += 34;
+        }
+
+        // Filete de destaque
+        const barW = 92;
+        const barX = hasLogo ? padX : (W - barW) / 2;
+        _roundRect(ctx, barX, cursorY + 10, barW, 5, 99);
+        ctx.fillStyle = theme.accent;
+        ctx.fill();
+
+        const gridTop = cursorY + 34;
+        const footerH = opts.signature ? 70 : 44;
+        const gridH = H - gridTop - footerH;
+        const gridW = W - padX * 2;
+
+        // 3. Grade de cartões (centralizando última linha incompleta)
+        const { cols, rows } = opts.grid;
+        const gap = cols >= 3 ? 20 : 26;
+        const cardW = (gridW - gap * (cols - 1)) / cols;
+        const cardH = (gridH - gap * (rows - 1)) / rows;
+        const horizontalCard = cols === 1 && cardW > cardH * 1.15 && opts.showPhotos;
+
+        const usedRows = Math.ceil(pageItems.length / cols);
+        const extraRowsOffset = usedRows < rows ? ((rows - usedRows) * (cardH + gap)) / 2 : 0;
+
+        for (let i = 0; i < pageItems.length; i++) {
+            const item = pageItems[i];
+            const row = Math.floor(i / cols);
+            const col = i % cols;
+            const itemsInThisRow = row === usedRows - 1 ? (pageItems.length - row * cols) : cols;
+            const rowWidth = itemsInThisRow * cardW + (itemsInThisRow - 1) * gap;
+            const rowStartX = padX + (gridW - rowWidth) / 2;
+            const cx = rowStartX + col * (cardW + gap);
+            const cy = gridTop + extraRowsOffset + row * (cardH + gap);
+
+            _drawProductCard(ctx, item, {
+                x: cx,
+                y: cy,
+                w: cardW,
+                h: cardH,
+                horizontal: horizontalCard,
+                theme,
+                opts,
+                fontFamily,
+            });
+        }
+
+        // 4. Rodapé
+        const footerY = H - footerH / 2;
+        ctx.strokeStyle = theme.dark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.10)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padX, H - footerH + 6);
+        ctx.lineTo(W - padX, H - footerH + 6);
+        ctx.stroke();
+
+        ctx.textBaseline = 'middle';
+        if (opts.signature) {
+            ctx.font = `700 22px ${fontFamily}`;
+            ctx.fillStyle = headerInk;
+            ctx.textAlign = 'center';
+            ctx.fillText(opts.signature, W / 2, footerY + 2);
+        } else {
+            ctx.font = `500 17px ${fontFamily}`;
+            ctx.fillStyle = headerMuted;
+            ctx.textAlign = 'center';
+            ctx.fillText('Valores sujeitos a alteração sem aviso prévio', W / 2, footerY + 2);
+        }
+
+        return canvas;
+    }
+
+    function _drawProductCard(ctx, item, { x, y, w, h, horizontal, theme, opts, fontFamily }) {
+        // Sombra suave + fundo do cartão
+        ctx.save();
+        ctx.shadowColor = theme.dark ? 'rgba(0, 0, 0, 0.36)' : 'rgba(15, 23, 42, 0.10)';
+        ctx.shadowBlur = 22;
+        ctx.shadowOffsetY = 8;
+        _roundRect(ctx, x, y, w, h, 22);
+        ctx.fillStyle = theme.cardBg;
+        ctx.fill();
+        ctx.restore();
+
+        _roundRect(ctx, x, y, w, h, 22);
+        ctx.strokeStyle = theme.cardBorder;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        const innerPad = Math.max(16, Math.round(Math.min(w, h) * 0.055));
+
+        if (horizontal) {
+            // Cartão horizontal luxuoso (para 2–3 produtos em 1 coluna no Stories!)
+            const photoBoxW = Math.round((w - innerPad * 3) * 0.42);
+            const photoBoxH = h - innerPad * 2;
+            const photoX = x + innerPad;
+            const photoY = y + innerPad;
+            _drawPhotoWell(ctx, item, photoX, photoY, photoBoxW, photoBoxH, theme, fontFamily);
+
+            const infoX = photoX + photoBoxW + innerPad;
+            const infoW = w - (infoX - x) - innerPad;
+            _drawInfoAndPrices(ctx, item, {
+                x: infoX,
+                y: y + innerPad,
+                w: infoW,
+                h: h - innerPad * 2,
+                align: 'left',
+                theme,
+                opts,
+                fontFamily,
+            });
+            return;
+        }
+
+        // Cartão vertical padrão (grade 2×2, 2×3, 3×4...)
+        const hasPhotoArea = Boolean(opts.showPhotos);
+        const contentX = x + innerPad;
+        const contentW = w - innerPad * 2;
+        let curY = y + innerPad;
+
+        if (hasPhotoArea) {
+            const photoH = Math.round(h * (h > 550 ? 0.49 : h > 440 ? 0.44 : 0.40));
+            _drawPhotoWell(ctx, item, contentX, curY, contentW, photoH, theme, fontFamily);
+            curY += photoH + Math.round(innerPad * 0.72);
+        }
+
+        const remH = (y + h - innerPad) - curY;
+        _drawInfoAndPrices(ctx, item, {
+            x: contentX,
+            y: curY,
+            w: contentW,
+            h: remH,
+            align: 'center',
+            theme,
+            opts,
+            fontFamily,
+        });
+    }
+
+    function _drawPhotoWell(ctx, item, x, y, w, h, theme, fontFamily) {
+        _roundRect(ctx, x, y, w, h, 16);
+        ctx.fillStyle = theme.photoBg;
+        ctx.fill();
+
+        if (item.photoCanvas) {
+            const pad = Math.round(Math.min(w, h) * 0.07);
+            const maxW = Math.max(10, w - pad * 2);
+            const maxH = Math.max(10, h - pad * 2);
+            const ratio = Math.min(maxW / item.photoCanvas.width, maxH / item.photoCanvas.height);
+            const dw = Math.round(item.photoCanvas.width * ratio);
+            const dh = Math.round(item.photoCanvas.height * ratio);
+            ctx.drawImage(item.photoCanvas, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+        } else {
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = `700 ${Math.max(16, Math.round(Math.min(w, h) * 0.12))}px ${fontFamily}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const label = item.photoState === 'pending' ? '⏳' : '📷';
+            ctx.fillText(label, x + w / 2, y + h / 2);
+        }
+    }
+
+    function _drawInfoAndPrices(ctx, item, { x, y, w, h, align, theme, opts, fontFamily }) {
+        const anchorX = align === 'center' ? x + w / 2 : x;
+        const compact = h < 200 || w < 260;
+
+        // Nome do produto (até 2 linhas)
+        let nameSz = compact ? Math.max(19, Math.min(24, Math.round(w * 0.088))) : Math.max(24, Math.min(34, Math.round(w * 0.078)));
+        ctx.font = `800 ${nameSz}px ${fontFamily}`;
+        let nameLines = _wrapLines(ctx, item.name, w, 2);
+        if (nameLines.length === 2 && nameSz > 20) {
+            nameSz = Math.round(nameSz * 0.9);
+            ctx.font = `800 ${nameSz}px ${fontFamily}`;
+            nameLines = _wrapLines(ctx, item.name, w, 2);
+        }
+
+        ctx.fillStyle = theme.ink;
+        ctx.textAlign = align;
+        ctx.textBaseline = 'top';
+        let curY = y;
+        for (const line of nameLines) {
+            ctx.fillText(line, anchorX, curY);
+            curY += Math.round(nameSz * 1.18);
+        }
+
+        // Pílula de cor (se existir)
+        if (item.color) {
+            curY += 6;
+            const pillFont = compact ? 14 : 16;
+            ctx.font = `700 ${pillFont}px ${fontFamily}`;
+            const pillTxt = item.color.slice(0, 26);
+            const pillW = Math.min(w, ctx.measureText(pillTxt).width + 22);
+            const pillH = compact ? 24 : 28;
+            const pillX = align === 'center' ? x + (w - pillW) / 2 : x;
+            _roundRect(ctx, pillX, curY, pillW, pillH, 999);
+            ctx.fillStyle = theme.pillBg;
+            ctx.fill();
+            ctx.fillStyle = theme.pillInk;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(pillTxt, pillX + pillW / 2, curY + pillH / 2 + 1);
+            curY += pillH + 6;
+        }
+
+        // Blocos de preço ancorados na base do cartão
+        const hasCash = Boolean(item.cashPrice);
+        const hasCard = Boolean(item.cardPrice || (item.installmentCount && item.installmentValue));
+        if (!hasCash && !hasCard) return;
+
+        const cashSlot = hasCash ? {
+            kind: 'avista',
+            label: hasCard ? 'DINHEIRO / PIX' : 'À VISTA',
+            prefix: 'R$ ',
+            amount: item.cashPrice,
+            subNote: '',
+        } : null;
+
+        let cardSlot = null;
+        if (hasCard) {
+            const useParc = opts.cardMode === 'parcelas' && item.installmentCount && item.installmentValue;
+            cardSlot = useParc
+                ? {
+                    kind: 'cartao',
+                    label: item.entryValue > 0
+                        ? `ENTRADA R$ ${_fmtMoney(item.entryValue).full} + ${item.installmentCount}X NO CARTÃO`
+                        : `${item.installmentCount}X NO CARTÃO`,
+                    prefix: `${item.installmentCount}x R$ `,
+                    amount: item.installmentValue,
+                    subNote: item.cardPrice ? `Total R$ ${_fmtMoney(item.cardPrice).full}` : '',
+                }
+                : {
+                    kind: 'cartao',
+                    label: item.installmentCount ? `CARTÃO (${item.installmentCount}X)` : 'CARTÃO',
+                    prefix: 'R$ ',
+                    amount: item.cardPrice || (item.installmentCount * item.installmentValue),
+                    subNote: item.installmentCount && item.installmentValue
+                        ? `${item.installmentCount}x de R$ ${_fmtMoney(item.installmentValue).full}`
+                        : '',
+                };
+        }
+
+        const slots = [];
+        if (opts.orderPrices === 'cartao') {
+            if (cardSlot) slots.push(cardSlot);
+            if (cashSlot) slots.push(cashSlot);
+        } else {
+            if (cashSlot) slots.push(cashSlot);
+            if (cardSlot) slots.push(cardSlot);
+        }
+
+        const availPriceH = Math.max(70, (y + h) - curY - 6);
+        const twoSlots = slots.length === 2;
+        const spacious = !compact && availPriceH >= 190;
+        const primarySz = compact
+            ? (twoSlots ? Math.min(34, Math.round(availPriceH * 0.28)) : Math.min(40, Math.round(availPriceH * 0.42)))
+            : spacious
+                ? (twoSlots ? Math.min(56, Math.round(availPriceH * 0.32)) : Math.min(64, Math.round(availPriceH * 0.44)))
+                : (twoSlots ? Math.min(46, Math.round(availPriceH * 0.30)) : Math.min(54, Math.round(availPriceH * 0.42)));
+        const secondarySz = Math.max(18, Math.round(primarySz * 0.64));
+
+        // Calcula altura total dos blocos para ancorar embaixo sem colidir com o título
+        const blockHeights = slots.map((slot, idx) => {
+            const isBox = opts.boxTarget === slot.kind;
+            const sz = idx === 0 ? primarySz : secondarySz;
+            const lblH = compact ? 16 : (spacious ? 22 : 19);
+            const subH = slot.subNote ? (compact ? 15 : (spacious ? 22 : 18)) : 0;
+            const padV = isBox ? (compact ? 14 : (spacious ? 24 : 18)) : 6;
+            return lblH + sz + subH + padV;
+        });
+        const slotGap = twoSlots ? (compact ? 8 : (spacious ? 16 : 12)) : 0;
+        const totalBlockH = blockHeights.reduce((a, b) => a + b, 0) + slotGap;
+        let py = Math.max(curY + 6, y + h - totalBlockH);
+
+        slots.forEach((slot, idx) => {
+            const isBox = opts.boxTarget === slot.kind;
+            const sz = idx === 0 ? primarySz : secondarySz;
+            const bh = blockHeights[idx];
+            const lblSz = compact ? 11 : (spacious ? 15 : 13);
+            const subSz = compact ? 12 : (spacious ? 17 : 14);
+
+            if (isBox) {
+                const boxBg = slot.kind === 'cartao' ? theme.cardBoxBg : theme.boxBg;
+                const boxInk = slot.kind === 'cartao' ? theme.cardBoxInk : theme.boxInk;
+                const radius = BOX_SHAPES[opts.boxShape] ?? 12;
+                _roundRect(ctx, x, py, w, bh, radius);
+                ctx.fillStyle = boxBg;
+                ctx.fill();
+
+                ctx.fillStyle = boxInk;
+                ctx.globalAlpha = 0.86;
+                ctx.font = `700 ${lblSz}px ${fontFamily}`;
+                ctx.textAlign = align;
+                ctx.textBaseline = 'top';
+                const innerX = align === 'center' ? x + w / 2 : x + 16;
+                ctx.fillText(slot.label, innerX, py + 7);
+                ctx.globalAlpha = 1;
+
+                const valBaseY = py + 7 + lblSz + Math.round(sz * 0.96);
+                _drawPriceValue(ctx, {
+                    prefix: slot.prefix,
+                    amount: slot.amount,
+                    x: innerX,
+                    y: valBaseY,
+                    maxW: w - 26,
+                    fontSize: sz,
+                    color: boxInk,
+                    smallerCents: opts.smallerCents,
+                    align,
+                });
+
+                if (slot.subNote) {
+                    ctx.fillStyle = boxInk;
+                    ctx.globalAlpha = 0.84;
+                    ctx.font = `600 ${subSz}px ${fontFamily}`;
+                    ctx.textAlign = align;
+                    ctx.textBaseline = 'top';
+                    ctx.fillText(slot.subNote, innerX, valBaseY + 4);
+                    ctx.globalAlpha = 1;
+                }
+            } else {
+                const valColor = idx === 0 ? theme.priceInk : theme.subPriceInk;
+                ctx.fillStyle = theme.muted;
+                ctx.font = `700 ${lblSz}px ${fontFamily}`;
+                ctx.textAlign = align;
+                ctx.textBaseline = 'top';
+                ctx.fillText(slot.label, anchorX, py);
+
+                const valBaseY = py + lblSz + Math.round(sz * 0.95);
+                _drawPriceValue(ctx, {
+                    prefix: slot.prefix,
+                    amount: slot.amount,
+                    x: anchorX,
+                    y: valBaseY,
+                    maxW: w,
+                    fontSize: sz,
+                    color: valColor,
+                    smallerCents: opts.smallerCents,
+                    align,
+                });
+
+                if (slot.subNote) {
+                    ctx.fillStyle = theme.muted;
+                    ctx.font = `600 ${subSz}px ${fontFamily}`;
+                    ctx.textAlign = align;
+                    ctx.textBaseline = 'top';
+                    ctx.fillText(slot.subNote, anchorX, valBaseY + 3);
+                }
+            }
+
+            py += bh + slotGap;
+        });
+    }
+
+    // ───────────────────────── estilos e DOM do modal ─────────────────────────
+
+    function _injectUi() {
+        if (_injected || typeof document === 'undefined') return;
+        _injected = true;
+
+        const style = document.createElement('style');
+        style.id = 'pro-catalog-styles';
+        style.textContent = `
+.pc-overlay {
+    position: fixed; inset: 0; z-index: 10050;
+    background: rgba(9, 13, 22, 0.72); backdrop-filter: blur(4px);
+    display: none; align-items: center; justify-content: center; padding: 14px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.pc-overlay.open { display: flex; }
+.pc-modal {
+    width: min(1140px, 100%); max-height: calc(100vh - 28px);
+    background: #ffffff; color: #0f172a; border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    display: flex; flex-direction: column; overflow: hidden;
+}
+.pc-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 18px; border-bottom: 1px solid #e2e8f0; background: #f8fafc;
+}
+.pc-head-title { font-weight: 800; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.pc-badge {
+    font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    background: #dbeafe; color: #1d4ed8; text-transform: uppercase; letter-spacing: .04em;
+}
+.pc-head-actions { display: flex; align-items: center; gap: 8px; }
+.pc-close {
+    width: 34px; height: 34px; border-radius: 9px; border: 1px solid #cbd5e1;
+    background: #fff; color: #334155; font-size: 18px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+}
+.pc-close:hover { background: #f1f5f9; }
+.pc-body {
+    display: grid; grid-template-columns: 330px minmax(0, 1fr);
+    min-height: 0; flex: 1; overflow: hidden;
+}
+.pc-sidebar {
+    padding: 14px 16px; border-right: 1px solid #e2e8f0; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 12px; background: #fcfdff;
+}
+.pc-field { display: flex; flex-direction: column; gap: 4px; }
+.pc-field label { font-size: 12px; font-weight: 700; color: #475569; }
+.pc-field input[type="text"], .pc-field select {
+    width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px;
+    font-size: 13px; background: #fff; color: #0f172a; box-sizing: border-box;
+}
+.pc-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pc-themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pc-theme-btn {
+    border: 2px solid transparent; border-radius: 9px; padding: 6px 4px;
+    cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    background: #f1f5f9; font-size: 10.5px; font-weight: 700; color: #334155;
+}
+.pc-theme-btn.active { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+.pc-swatch {
+    width: 100%; height: 22px; border-radius: 6px; border: 1px solid rgba(15,23,42,0.14);
+    display: flex; align-items: center; justify-content: flex-end; padding-right: 4px; box-sizing: border-box;
+}
+.pc-swatch i { width: 10px; height: 10px; border-radius: 999px; display: block; }
+.pc-checks { display: flex; flex-direction: column; gap: 6px; }
+.pc-check {
+    display: flex; align-items: center; gap: 8px; font-size: 13px; color: #1e293b; cursor: pointer;
+}
+.pc-check input { width: 16px; height: 16px; accent-color: #2563eb; }
+.pc-logo-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pc-logo-thumb {
+    width: 34px; height: 34px; object-fit: contain; border-radius: 6px;
+    border: 1px solid #cbd5e1; background: #fff;
+}
+.pc-btn {
+    padding: 8px 12px; border-radius: 9px; border: 1px solid #cbd5e1;
+    background: #fff; color: #0f172a; font-size: 13px; font-weight: 700;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.pc-btn:hover:not(:disabled) { background: #f1f5f9; }
+.pc-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.pc-btn-primary { background: #16a34a; border-color: #15803d; color: #fff; }
+.pc-btn-primary:hover:not(:disabled) { background: #15803d; }
+.pc-btn-accent { background: #1d4ed8; border-color: #1e40af; color: #fff; }
+.pc-btn-accent:hover:not(:disabled) { background: #1e40af; }
+.pc-btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 7px; }
+.pc-stage-wrap {
+    display: flex; flex-direction: column; min-height: 0; background: #1e293b; color: #f8fafc;
+}
+.pc-stage-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.10); background: #0f172a;
+}
+.pc-status { font-size: 12.5px; color: #cbd5e1; }
+.pc-stage {
+    flex: 1; overflow: auto; padding: 18px; display: flex; gap: 18px;
+    align-items: flex-start; justify-content: center; flex-wrap: wrap;
+}
+.pc-page-card {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+.pc-page-card canvas {
+    max-height: 520px; width: auto; max-width: 100%; border-radius: 10px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45); background: #0b1220;
+}
+.pc-page-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.pc-items-strip {
+    border-top: 1px solid rgba(255,255,255,0.12); background: #0f172a;
+    padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;
+}
+.pc-items-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #cbd5e1; }
+.pc-items-list { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.pc-item-chip {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+    background: #1e293b; border: 1px solid rgba(255,255,255,0.14); border-radius: 9px;
+    padding: 5px 8px; color: #f8fafc; cursor: pointer; font-size: 12px;
+}
+.pc-item-chip:hover { border-color: #60a5fa; }
+.pc-item-chip.active { border-color: #38bdf8; background: #1e3a5f; }
+.pc-item-chip img, .pc-item-chip .pc-chip-ph {
+    width: 30px; height: 30px; border-radius: 6px; object-fit: contain; background: #fff;
+    display: inline-flex; align-items: center; justify-content: center; color: #64748b; font-size: 14px;
+}
+.pc-item-chip span { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-picker {
+    display: none; background: #1e293b; border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 10px; padding: 10px; gap: 8px; flex-direction: column;
+}
+.pc-picker.open { display: flex; }
+.pc-picker-grid { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0; }
+.pc-picker-opt {
+    flex: 0 0 62px; height: 62px; border-radius: 8px; border: 2px solid transparent;
+    background: #fff; padding: 3px; cursor: pointer; overflow: hidden;
+}
+.pc-picker-opt.selected { border-color: #38bdf8; }
+.pc-picker-opt img { width: 100%; height: 100%; object-fit: contain; }
+@media (max-width: 860px) {
+    .pc-overlay { padding: 0; }
+    .pc-modal { border-radius: 0; max-height: 100vh; height: 100vh; }
+    .pc-body { grid-template-columns: 1fr; overflow-y: auto; }
+    .pc-sidebar { border-right: none; border-bottom: 1px solid #e2e8f0; overflow: visible; }
+    .pc-page-card canvas { max-height: 440px; }
+}
+        `;
+        document.head.appendChild(style);
+
+        const overlay = document.createElement('div');
+        overlay.className = 'pc-overlay';
+        overlay.id = 'pcOverlay';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-label', 'Catálogo Profissional');
+        overlay.innerHTML = `
+<div class="pc-modal" id="pcModal">
+    <div class="pc-head">
+        <div class="pc-head-title">
+            <span>✨ Catálogo Profissional</span>
+            <span class="pc-badge" id="pcCountBadge">0 produtos</span>
+        </div>
+        <div class="pc-head-actions">
+            <button type="button" class="pc-btn pc-btn-sm" id="pcOpenFullBtn" title="Abre o Gerador de Catálogos completo já preenchido com esses produtos">🎨 Gerador completo ↗</button>
+            <button type="button" class="pc-close" id="pcCloseBtn" aria-label="Fechar">×</button>
+        </div>
+    </div>
+    <div class="pc-body">
+        <aside class="pc-sidebar">
+            <div class="pc-field">
+                <label for="pcTitle">Título do catálogo</label>
+                <input type="text" id="pcTitle" placeholder="OFERTAS DO DIA">
+            </div>
+            <div class="pc-row2">
+                <div class="pc-field">
+                    <label for="pcFormat">Formato</label>
+                    <select id="pcFormat">
+                        <option value="stories">Stories (9:16)</option>
+                        <option value="feed">Feed (4:5)</option>
+                        <option value="quadrado">Quadrado (1:1)</option>
+                    </select>
+                </div>
+                <div class="pc-field">
+                    <label for="pcCols">Colunas</label>
+                    <select id="pcCols">
+                        <option value="auto">Automático</option>
+                        <option value="2">2 colunas</option>
+                        <option value="3">3 colunas</option>
+                    </select>
+                </div>
+            </div>
+            <div class="pc-field">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <label>Tema visual</label>
+                    <button type="button" class="pc-btn pc-btn-sm" id="pcShuffleBtn">🎲 Sortear</button>
+                </div>
+                <div class="pc-themes" id="pcThemes"></div>
+            </div>
+            <div class="pc-row2">
+                <div class="pc-field">
+                    <label for="pcOrder">Ordem dos preços</label>
+                    <select id="pcOrder">
+                        <option value="avista">Dinheiro em cima</option>
+                        <option value="cartao">Cartão em cima</option>
+                    </select>
+                </div>
+                <div class="pc-field">
+                    <label for="pcBox">Caixa destaque</label>
+                    <select id="pcBox">
+                        <option value="avista">No Dinheiro / Pix</option>
+                        <option value="cartao">No Cartão</option>
+                        <option value="nenhum">Sem caixa</option>
+                    </select>
+                </div>
+            </div>
+            <div class="pc-row2">
+                <div class="pc-field">
+                    <label for="pcBoxShape">Formato caixa</label>
+                    <select id="pcBoxShape">
+                        <option value="suave">Cantos suaves</option>
+                        <option value="reto">Quinas vivas</option>
+                        <option value="capsula">Cápsula</option>
+                    </select>
+                </div>
+                <div class="pc-field">
+                    <label for="pcCardMode">Cartão mostra</label>
+                    <select id="pcCardMode">
+                        <option value="parcelas">Parcelas (ex: 10x)</option>
+                        <option value="total">Valor total</option>
+                    </select>
+                </div>
+            </div>
+            <div class="pc-field">
+                <label for="pcSignature">Assinatura / @loja</label>
+                <input type="text" id="pcSignature" placeholder="@sualoja · WhatsApp">
+            </div>
+            <div class="pc-checks">
+                <label class="pc-check"><input type="checkbox" id="pcShowPhotos" checked> <span>Fotos dos produtos</span></label>
+                <label class="pc-check"><input type="checkbox" id="pcSmallerCents" checked> <span>Centavos menores (,00)</span></label>
+                <label class="pc-check"><input type="checkbox" id="pcShowDate" checked> <span>Mostrar data no topo</span></label>
+                <label class="pc-check"><input type="checkbox" id="pcShowLogo" checked> <span>Mostrar logomarca</span></label>
+            </div>
+            <div class="pc-logo-row">
+                <img id="pcLogoThumb" class="pc-logo-thumb" alt="Logo" style="display:none;">
+                <label class="pc-btn pc-btn-sm" style="cursor:pointer;">
+                    📷 Logo
+                    <input type="file" id="pcLogoInput" accept="image/*" style="display:none;">
+                </label>
+                <button type="button" class="pc-btn pc-btn-sm" id="pcLogoClearBtn" style="display:none;">Remover logo</button>
+            </div>
+        </aside>
+        <section class="pc-stage-wrap">
+            <div class="pc-stage-bar">
+                <span class="pc-status" id="pcStatus">Preparando catálogo...</span>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="pc-btn pc-btn-sm" id="pcRefreshPhotosBtn">🔄 Rebuscar fotos</button>
+                    <button type="button" class="pc-btn pc-btn-sm pc-btn-primary" id="pcDownloadAllBtn">💾 Baixar PNG</button>
+                    <button type="button" class="pc-btn pc-btn-sm pc-btn-accent" id="pcShareAllBtn" style="display:none;">📤 Compartilhar</button>
+                </div>
+            </div>
+            <div class="pc-stage" id="pcStage"></div>
+            <div class="pc-items-strip" id="pcItemsStrip">
+                <div class="pc-items-head">
+                    <span>Toque em um produto para trocar a foto:</span>
+                    <span id="pcPhotoProgress"></span>
+                </div>
+                <div class="pc-items-list" id="pcItemsList"></div>
+                <div class="pc-picker" id="pcPicker">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                        <strong id="pcPickerTitle" style="font-size:12.5px;"></strong>
+                        <div style="display:flex;gap:6px;">
+                            <label class="pc-btn pc-btn-sm" style="cursor:pointer;">📁 Enviar foto<input type="file" id="pcPickerFile" accept="image/*" style="display:none;"></label>
+                            <button type="button" class="pc-btn pc-btn-sm" id="pcPickerNoneBtn">Sem foto</button>
+                            <button type="button" class="pc-btn pc-btn-sm" id="pcPickerCloseBtn">Fechar</button>
+                        </div>
+                    </div>
+                    <div class="pc-picker-grid" id="pcPickerGrid"></div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+        `;
+        document.body.appendChild(overlay);
+
+        // Eventos do modal
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) close();
+        });
+        document.getElementById('pcCloseBtn').addEventListener('click', close);
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && overlay.classList.contains('open')) close();
+        });
+
+        const bindPref = (id, key, isCheck) => {
+            const el = document.getElementById(id);
+            el.addEventListener(isCheck ? 'change' : 'input', () => {
+                if (!_state) return;
+                _state.prefs[key] = isCheck ? el.checked : el.value;
+                _savePrefs(_state.prefs);
+                _renderAllPages();
+                if (key === 'showPhotos' && el.checked) _fetchMissingPhotos(false);
+            });
+        };
+
+        document.getElementById('pcTitle').addEventListener('input', (e) => {
+            if (!_state) return;
+            _state.title = e.target.value;
+            _renderAllPages();
+        });
+        bindPref('pcFormat', 'format', false);
+        bindPref('pcCols', 'colsPref', false);
+        bindPref('pcOrder', 'orderPrices', false);
+        bindPref('pcBox', 'boxTarget', false);
+        bindPref('pcBoxShape', 'boxShape', false);
+        bindPref('pcCardMode', 'cardMode', false);
+        bindPref('pcSignature', 'signature', false);
+        bindPref('pcShowPhotos', 'showPhotos', true);
+        bindPref('pcSmallerCents', 'smallerCents', true);
+        bindPref('pcShowDate', 'showDate', true);
+        bindPref('pcShowLogo', 'showLogo', true);
+
+        document.getElementById('pcShuffleBtn').addEventListener('click', () => {
+            if (!_state) return;
+            const others = THEMES.filter((t) => t.id !== _state.prefs.theme);
+            const picked = others[Math.floor(Math.random() * others.length)] || THEMES[0];
+            const shapes = ['suave', 'reto', 'capsula'];
+            _state.prefs.theme = picked.id;
+            _state.prefs.boxShape = shapes[Math.floor(Math.random() * shapes.length)];
+            document.getElementById('pcBoxShape').value = _state.prefs.boxShape;
+            _savePrefs(_state.prefs);
+            _renderThemeButtons();
+            _renderAllPages();
+        });
+
+        document.getElementById('pcLogoInput').addEventListener('change', async (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file || !_state) return;
+            const reader = new FileReader();
+            reader.onload = async () => {
+                const dataUrl = String(reader.result || '');
+                if (!dataUrl.startsWith('data:image/')) return;
+                _state.logoDataUrl = dataUrl;
+                _state.logoImg = await _decodeImage(dataUrl).catch(() => null);
+                _saveLogoDataUrl(dataUrl);
+                _syncLogoUi();
+                _renderAllPages();
+            };
+            reader.readAsDataURL(file);
+            e.target.value = '';
+        });
+
+        document.getElementById('pcLogoClearBtn').addEventListener('click', () => {
+            if (!_state) return;
+            _state.logoDataUrl = '';
+            _state.logoImg = null;
+            _saveLogoDataUrl('');
+            _syncLogoUi();
+            _renderAllPages();
+        });
+
+        document.getElementById('pcRefreshPhotosBtn').addEventListener('click', () => {
+            if (!_state) return;
+            _state.items.forEach((it) => {
+                if (!it.customPhoto) {
+                    it.photoCanvas = null;
+                    it.photoUrl = '';
+                    it.photoIndex = -1;
+                    it.photoState = 'pending';
+                }
+            });
+            _fetchMissingPhotos(true);
+        });
+
+        document.getElementById('pcDownloadAllBtn').addEventListener('click', () => _exportAllPages('download'));
+        document.getElementById('pcShareAllBtn').addEventListener('click', () => _exportAllPages('share'));
+        document.getElementById('pcOpenFullBtn').addEventListener('click', _openInFullGenerator);
+
+        document.getElementById('pcPickerCloseBtn').addEventListener('click', () => {
+            _pickerIdx = -1;
+            _renderItemsStrip();
+        });
+        document.getElementById('pcPickerNoneBtn').addEventListener('click', () => {
+            if (!_state || _pickerIdx < 0) return;
+            const it = _state.items[_pickerIdx];
+            if (!it) return;
+            it.photoCanvas = null;
+            it.photoUrl = '';
+            it.photoIndex = -1;
+            it.photoState = 'none';
+            it.customPhoto = true;
+            _pickerIdx = -1;
+            _renderItemsStrip();
+            _renderAllPages();
+        });
+        document.getElementById('pcPickerFile').addEventListener('change', async (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (!file || !_state || _pickerIdx < 0) return;
+            const it = _state.items[_pickerIdx];
+            try {
+                const img = await _decodeImage(file);
+                it.photoCanvas = _trimWhiteBorders(img);
+                it.photoUrl = 'custom:file';
+                it.photoState = 'ready';
+                it.customPhoto = true;
+                _pickerIdx = -1;
+                _renderItemsStrip();
+                _renderAllPages();
+            } catch (err) {}
+            e.target.value = '';
+        });
+    }
+
+    function _renderThemeButtons() {
+        const wrap = document.getElementById('pcThemes');
+        if (!wrap || !_state) return;
+        wrap.innerHTML = THEMES.map((t) => {
+            const active = t.id === _state.prefs.theme ? ' active' : '';
+            return `<button type="button" class="pc-theme-btn${active}" data-theme="${t.id}" title="${_esc(t.name)}">` +
+                `<span class="pc-swatch" style="background:linear-gradient(135deg,${t.bgTop},${t.bgBottom});"><i style="background:${t.boxBg};"></i></span>` +
+                `<span>${_esc(t.name.split(' ')[0])}</span></button>`;
+        }).join('');
+        wrap.querySelectorAll('.pc-theme-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                _state.prefs.theme = btn.dataset.theme;
+                _savePrefs(_state.prefs);
+                _renderThemeButtons();
+                _renderAllPages();
+            });
+        });
+    }
+
+    function _syncLogoUi() {
+        const thumb = document.getElementById('pcLogoThumb');
+        const clearBtn = document.getElementById('pcLogoClearBtn');
+        if (!thumb || !clearBtn || !_state) return;
+        const has = Boolean(_state.logoDataUrl);
+        thumb.style.display = has ? 'block' : 'none';
+        if (has) thumb.src = _state.logoDataUrl;
+        clearBtn.style.display = has ? 'inline-flex' : 'none';
+    }
+
+    function _getRenderOpts(exportScale) {
+        const grid = computeGrid(_state.items.length, _state.prefs.format, _state.prefs.colsPref);
+        return {
+            title: _state.title,
+            subtitle: _state.subtitle || '',
+            format: _state.prefs.format,
+            theme: _state.prefs.theme,
+            orderPrices: _state.prefs.orderPrices,
+            boxTarget: _state.prefs.boxTarget,
+            boxShape: _state.prefs.boxShape,
+            cardMode: _state.prefs.cardMode,
+            smallerCents: _state.prefs.smallerCents,
+            showPhotos: _state.prefs.showPhotos,
+            showDate: _state.prefs.showDate,
+            showLogo: _state.prefs.showLogo,
+            signature: _state.prefs.signature,
+            logoImg: _state.logoImg,
+            grid,
+            exportScale,
+        };
+    }
+
+    function _renderAllPages() {
+        if (!_state) return;
+        const stage = document.getElementById('pcStage');
+        const statusEl = document.getElementById('pcStatus');
+        const dlBtn = document.getElementById('pcDownloadAllBtn');
+        const shareBtn = document.getElementById('pcShareAllBtn');
+        if (!stage) return;
+
+        const opts = _getRenderOpts(1);
+        const { perPage, pages } = opts.grid;
+        const fmt = FORMATS[opts.format] || FORMATS.stories;
+
+        stage.innerHTML = '';
+        for (let p = 0; p < pages; p++) {
+            const slice = _state.items.slice(p * perPage, (p + 1) * perPage);
+            const canvas = _renderPageCanvas(slice, p, pages, opts);
+
+            const wrap = document.createElement('div');
+            wrap.className = 'pc-page-card';
+            wrap.appendChild(canvas);
+
+            const actions = document.createElement('div');
+            actions.className = 'pc-page-actions';
+
+            const lbl = document.createElement('span');
+            lbl.style.cssText = 'font-size:12px;color:#cbd5e1;margin-right:4px;';
+            lbl.textContent = pages > 1 ? `Página ${p + 1} de ${pages}` : `${fmt.w * 2}×${fmt.h * 2} (4K)`;
+            actions.appendChild(lbl);
+
+            const btnSave = document.createElement('button');
+            btnSave.type = 'button';
+            btnSave.className = 'pc-btn pc-btn-sm pc-btn-primary';
+            btnSave.textContent = '💾 Salvar PNG';
+            btnSave.addEventListener('click', () => _exportSinglePage(p, 'download'));
+            actions.appendChild(btnSave);
+
+            const btnCopy = document.createElement('button');
+            btnCopy.type = 'button';
+            btnCopy.className = 'pc-btn pc-btn-sm';
+            btnCopy.textContent = '📋 Copiar';
+            btnCopy.addEventListener('click', () => _exportSinglePage(p, 'copy'));
+            actions.appendChild(btnCopy);
+
+            if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+                const btnShare = document.createElement('button');
+                btnShare.type = 'button';
+                btnShare.className = 'pc-btn pc-btn-sm pc-btn-accent';
+                btnShare.textContent = '📤 Enviar';
+                btnShare.addEventListener('click', () => _exportSinglePage(p, 'share'));
+                actions.appendChild(btnShare);
+            }
+
+            wrap.appendChild(actions);
+            stage.appendChild(wrap);
+        }
+
+        if (dlBtn) dlBtn.textContent = pages > 1 ? `💾 Baixar ${pages} PNGs` : '💾 Baixar PNG';
+        if (shareBtn) {
+            const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+            shareBtn.style.display = canShare ? 'inline-flex' : 'none';
+        }
+        if (statusEl) {
+            const loaded = _state.items.filter((i) => i.photoCanvas).length;
+            const photoTxt = _state.prefs.showPhotos ? ` · ${loaded}/${_state.items.length} fotos` : '';
+            statusEl.textContent = `${_state.items.length} produtos · ${pages} página(s) · ${fmt.w * 2}×${fmt.h * 2}${photoTxt}`;
+        }
+    }
+
+    function _renderItemsStrip() {
+        const listEl = document.getElementById('pcItemsList');
+        const pickerEl = document.getElementById('pcPicker');
+        const stripEl = document.getElementById('pcItemsStrip');
+        if (!listEl || !pickerEl || !_state) return;
+
+        if (stripEl) stripEl.style.display = _state.prefs.showPhotos ? 'flex' : 'none';
+
+        listEl.innerHTML = '';
+        _state.items.forEach((it, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pc-item-chip' + (_pickerIdx === idx ? ' active' : '');
+            if (it.photoCanvas) {
+                const img = document.createElement('img');
+                img.src = it.photoCanvas.toDataURL('image/jpeg', 0.7);
+                img.alt = '';
+                btn.appendChild(img);
+            } else {
+                const ph = document.createElement('span');
+                ph.className = 'pc-chip-ph';
+                ph.textContent = it.photoState === 'pending' ? '⏳' : '📷';
+                btn.appendChild(ph);
+            }
+            const nameEl = document.createElement('span');
+            nameEl.textContent = it.color ? `${it.name} · ${it.color}` : it.name;
+            btn.appendChild(nameEl);
+            btn.addEventListener('click', () => {
+                _pickerIdx = _pickerIdx === idx ? -1 : idx;
+                _renderItemsStrip();
+            });
+            listEl.appendChild(btn);
+        });
+
+        if (_pickerIdx < 0 || !_state.items[_pickerIdx]) {
+            pickerEl.classList.remove('open');
+            return;
+        }
+
+        const active = _state.items[_pickerIdx];
+        pickerEl.classList.add('open');
+        document.getElementById('pcPickerTitle').textContent = `Foto: ${active.name}${active.color ? ' · ' + active.color : ''}`;
+        const gridEl = document.getElementById('pcPickerGrid');
+        gridEl.innerHTML = '';
+
+        if (!active.candidates.length) {
+            gridEl.innerHTML = '<span style="font-size:12px;color:#94a3b8;">Sem opções automáticas ainda. Use "Enviar foto" ou "Rebuscar fotos".</span>';
+            return;
+        }
+
+        active.candidates.forEach((cand, cIdx) => {
+            const opt = document.createElement('button');
+            opt.type = 'button';
+            opt.className = 'pc-picker-opt' + (active.photoUrl === cand.url ? ' selected' : '');
+            const img = document.createElement('img');
+            img.src = cand.url;
+            img.referrerPolicy = 'no-referrer';
+            img.alt = `Opção ${cIdx + 1}`;
+            img.onerror = () => {
+                if (!img.dataset.proxied) {
+                    img.dataset.proxied = '1';
+                    img.src = _proxyUrl(cand.url, cand.fallbackUrl);
+                } else {
+                    opt.style.display = 'none';
+                }
+            };
+            opt.appendChild(img);
+            opt.addEventListener('click', async () => {
+                try {
+                    opt.disabled = true;
+                    const trimmed = await _loadTrimmedPhoto(cand.url, cand.fallbackUrl);
+                    active.photoCanvas = trimmed;
+                    active.photoUrl = cand.url;
+                    active.photoIndex = cIdx;
+                    active.photoState = 'ready';
+                    active.customPhoto = true;
+                    _pickerIdx = -1;
+                    _renderItemsStrip();
+                    _renderAllPages();
+                } catch (e) {
+                    opt.style.display = 'none';
+                }
+            });
+            gridEl.appendChild(opt);
+        });
+    }
+
+    async function _fetchMissingPhotos(forceRefresh) {
+        if (!_state || !_state.prefs.showPhotos) return;
+        const myToken = ++_token;
+        const progressEl = document.getElementById('pcPhotoProgress');
+        const usedUrls = new Map(); // url -> visualId
+
+        _state.items.forEach((it) => {
+            if (it.photoUrl && it.photoCanvas && !usedUrls.has(it.photoUrl)) {
+                usedUrls.set(it.photoUrl, it.visualId);
+            }
+        });
+
+        const pending = _state.items.filter((it) => !it.photoCanvas && it.photoState !== 'none');
+        if (!pending.length) {
+            if (progressEl) progressEl.textContent = '';
+            return;
+        }
+
+        let done = 0;
+        const queue = pending.slice();
+        const updateProg = () => {
+            if (progressEl) progressEl.textContent = done < pending.length ? `Buscando fotos… ${done}/${pending.length}` : 'Fotos atualizadas';
+        };
+        updateProg();
+
+        const worker = async () => {
+            while (queue.length) {
+                if (myToken !== _token) return;
+                const it = queue.shift();
+                try {
+                    const cands = await _searchCandidatesForItem(it, forceRefresh);
+                    if (myToken !== _token) return;
+                    it.candidates = cands;
+
+                    // Prioriza URLs ainda não usadas por outro modelo/cor
+                    const uniqueFirst = [
+                        ...cands.filter((c) => !c.external || !usedUrls.has(c.url) || usedUrls.get(c.url) === it.visualId),
+                        ...cands.filter((c) => c.external && usedUrls.has(c.url) && usedUrls.get(c.url) !== it.visualId),
+                    ];
+
+                    let opened = false;
+                    for (const cand of uniqueFirst) {
+                        if (myToken !== _token) return;
+                        const reserved = cand.external && !usedUrls.has(cand.url);
+                        if (reserved) usedUrls.set(cand.url, it.visualId);
+                        try {
+                            const trimmed = await _loadTrimmedPhoto(cand.url, cand.fallbackUrl);
+                            if (myToken !== _token) return;
+                            it.photoCanvas = trimmed;
+                            it.photoUrl = cand.url;
+                            it.photoIndex = cands.indexOf(cand);
+                            it.photoState = 'ready';
+                            opened = true;
+                            break;
+                        } catch (e) {
+                            if (reserved && usedUrls.get(cand.url) === it.visualId) usedUrls.delete(cand.url);
+                        }
+                    }
+                    if (!opened) it.photoState = 'error';
+                } catch (e) {
+                    it.photoState = 'error';
+                }
+                done += 1;
+                updateProg();
+                _renderItemsStrip();
+                _renderAllPages();
+            }
+        };
+
+        await Promise.all(Array.from({ length: Math.min(CONCORRENCIA, queue.length) }, worker));
+        if (myToken === _token && progressEl) {
+            progressEl.textContent = '';
+        }
+    }
+
+    // ───────────────────────── exportação (PNG 2x / copiar / compartilhar) ─────────────────────────
+
+    function _slugify(str) {
+        return String(str || 'catalogo')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 48) || 'catalogo';
+    }
+
+    function _canvasToPngBlob(canvas) {
+        return new Promise((resolve, reject) => {
+            canvas.toBlob((blob) => {
+                if (blob) resolve(blob);
+                else reject(new Error('Falha ao gerar PNG'));
+            }, 'image/png');
+        });
+    }
+
+    function _downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 15000);
+    }
+
+    async function _exportSinglePage(pageIdx, mode) {
+        if (!_state) return;
+        const statusEl = document.getElementById('pcStatus');
+        const opts = _getRenderOpts(2); // Exportação 2x (2160px de largura)
+        const { perPage, pages } = opts.grid;
+        const slice = _state.items.slice(pageIdx * perPage, (pageIdx + 1) * perPage);
+        const suffix = pages > 1 ? `-${String(pageIdx + 1).padStart(2, '0')}` : '';
+        const filename = `${_slugify(_state.title)}${suffix}.png`;
+
+        try {
+            if (statusEl) statusEl.textContent = '⏳ Gerando PNG em alta resolução...';
+            const hiCanvas = _renderPageCanvas(slice, pageIdx, pages, opts);
+            const blob = await _canvasToPngBlob(hiCanvas);
+            hiCanvas.width = hiCanvas.height = 0;
+
+            if (mode === 'copy') {
+                if (navigator.clipboard && typeof window.ClipboardItem === 'function') {
+                    await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+                    if (statusEl) statusEl.textContent = '✅ Imagem copiada! Cole direto no WhatsApp.';
+                    _emit('pro_catalog_copy', { pages });
+                    return;
+                }
+                _downloadBlob(blob, filename);
+                if (statusEl) statusEl.textContent = '💾 Download iniciado (navegador sem cópia direta de imagem).';
+                return;
+            }
+
+            if (mode === 'share' && typeof navigator.share === 'function') {
+                const file = new File([blob], filename, { type: 'image/png' });
+                if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+                    await navigator.share({ files: [file], title: _state.title });
+                    if (statusEl) statusEl.textContent = '✅ Catálogo compartilhado!';
+                    _emit('pro_catalog_share', { pages });
+                    return;
+                }
+            }
+
+            _downloadBlob(blob, filename);
+            if (statusEl) statusEl.textContent = `✅ PNG salvo (${filename})!`;
+            _emit('pro_catalog_download', { pages });
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            if (statusEl) statusEl.textContent = `⚠️ ${err && err.message ? err.message : 'Erro ao exportar PNG.'}`;
+        }
+    }
+
+    async function _exportAllPages(mode) {
+        if (!_state) return;
+        const opts = _getRenderOpts(2);
+        const { perPage, pages } = opts.grid;
+        if (pages <= 1) return _exportSinglePage(0, mode);
+
+        const statusEl = document.getElementById('pcStatus');
+        try {
+            const files = [];
+            for (let p = 0; p < pages; p++) {
+                if (statusEl) statusEl.textContent = `⏳ Gerando página ${p + 1} de ${pages}…`;
+                const slice = _state.items.slice(p * perPage, (p + 1) * perPage);
+                const hiCanvas = _renderPageCanvas(slice, p, pages, opts);
+                const blob = await _canvasToPngBlob(hiCanvas);
+                hiCanvas.width = hiCanvas.height = 0;
+                const filename = `${_slugify(_state.title)}-${String(p + 1).padStart(2, '0')}.png`;
+                files.push({ blob, filename, file: new File([blob], filename, { type: 'image/png' }) });
+            }
+
+            if (mode === 'share' && typeof navigator.share === 'function') {
+                const shareFiles = files.map((f) => f.file);
+                if (!navigator.canShare || navigator.canShare({ files: shareFiles })) {
+                    await navigator.share({ files: shareFiles, title: _state.title });
+                    if (statusEl) statusEl.textContent = `✅ ${pages} páginas compartilhadas!`;
+                    _emit('pro_catalog_share', { pages });
+                    return;
+                }
+            }
+
+            for (const f of files) {
+                _downloadBlob(f.blob, f.filename);
+                await new Promise((r) => setTimeout(r, 450));
+            }
+            if (statusEl) statusEl.textContent = `✅ ${pages} imagens PNG salvas!`;
+            _emit('pro_catalog_download', { pages });
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            if (statusEl) statusEl.textContent = `⚠️ ${err && err.message ? err.message : 'Erro ao exportar.'}`;
+        }
+    }
+
+    function _openInFullGenerator() {
+        if (!_state) return;
+        const listText = buildGeneratorText(_state.title, _state.items);
+        const payload = {
+            text: listText,
+            title: _state.title,
+            signature: _state.prefs.signature || '',
+            showPhotos: Boolean(_state.prefs.showPhotos),
+            orderPrices: _state.prefs.orderPrices,
+            boxTarget: _state.prefs.boxTarget,
+            boxShape: _state.prefs.boxShape,
+            cardMode: _state.prefs.cardMode,
+            smallerCents: Boolean(_state.prefs.smallerCents),
+            createdAt: Date.now(),
+        };
+        try {
+            localStorage.setItem(HANDOFF_KEY, JSON.stringify(payload));
+        } catch (e) {}
+        const base = _state.generatorUrl || './geradorcatalogo/';
+        const sep = base.includes('?') ? '&' : '?';
+        window.open(`${base}${sep}handoff=1`, '_blank', 'noopener');
+        _emit('pro_catalog_open_generator', { count: _state.items.length });
+    }
+
+    function _emit(name, meta) {
+        if (_state && typeof _state.onEvent === 'function') {
+            try { _state.onEvent(name, meta); } catch (e) {}
+        }
+    }
+
+    // ───────────────────────── API pública ─────────────────────────
+
+    async function open(options) {
+        const opts = options && typeof options === 'object' ? options : {};
+        const rawItems = Array.isArray(opts.items) ? opts.items : [];
+        const items = rawItems.map(normalizeItem).filter((it) => it.name);
+        if (items.length < 2) {
+            return { ok: false, reason: 'min_items' };
+        }
+
+        _injectUi();
+        const prefs = _loadPrefs();
+        const logoDataUrl = opts.logoDataUrl || _loadSavedLogo();
+        let logoImg = null;
+        if (logoDataUrl) {
+            logoImg = await _decodeImage(logoDataUrl).catch(() => null);
+        }
+
+        _pickerIdx = -1;
+        _state = {
+            title: String(opts.title || 'OFERTAS DO DIA').trim() || 'OFERTAS DO DIA',
+            subtitle: String(opts.subtitle || '').trim(),
+            items,
+            prefs,
+            logoDataUrl,
+            logoImg,
+            generatorUrl: opts.generatorUrl || './geradorcatalogo/',
+            onEvent: typeof opts.onEvent === 'function' ? opts.onEvent : null,
+        };
+
+        // Preenche controles
+        document.getElementById('pcCountBadge').textContent = `${items.length} produtos`;
+        document.getElementById('pcTitle').value = _state.title;
+        document.getElementById('pcFormat').value = prefs.format;
+        document.getElementById('pcCols').value = prefs.colsPref;
+        document.getElementById('pcOrder').value = prefs.orderPrices;
+        document.getElementById('pcBox').value = prefs.boxTarget;
+        document.getElementById('pcBoxShape').value = prefs.boxShape;
+        document.getElementById('pcCardMode').value = prefs.cardMode;
+        document.getElementById('pcSignature').value = prefs.signature || '';
+        document.getElementById('pcShowPhotos').checked = Boolean(prefs.showPhotos);
+        document.getElementById('pcSmallerCents').checked = Boolean(prefs.smallerCents);
+        document.getElementById('pcShowDate').checked = Boolean(prefs.showDate);
+        document.getElementById('pcShowLogo').checked = Boolean(prefs.showLogo);
+
+        _renderThemeButtons();
+        _syncLogoUi();
+        _renderItemsStrip();
+        _renderAllPages();
+
+        const overlay = document.getElementById('pcOverlay');
+        overlay.classList.add('open');
+        _emit('pro_catalog_open', { count: items.length });
+
+        if (prefs.showPhotos) {
+            _fetchMissingPhotos(false);
+        }
+        return { ok: true, count: items.length };
+    }
+
+    function close() {
+        _token += 1;
+        _pickerIdx = -1;
+        const overlay = document.getElementById('pcOverlay');
+        if (overlay) overlay.classList.remove('open');
+    }
+
+    const api = {
+        open,
+        close,
+        normalizeItem,
+        computeGrid,
+        buildGeneratorText,
+        THEMES,
+        FORMATS,
+        HANDOFF_KEY,
+    };
+
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = api;
+    }
+    if (global) {
+        global.ProCatalog = api;
+    }
+})(typeof window !== 'undefined' ? window : globalThis);

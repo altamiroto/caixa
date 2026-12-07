@@ -1,0 +1,277 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import vm from "node:vm";
+import http from "node:http";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+import { parseVarios } from "../geradorcatalogo/src/parser/parse.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CAIXA_ROOT = path.resolve(__dirname, "..");
+
+const require = createRequire(path.join(CAIXA_ROOT, "geradorcatalogo", "package.json"));
+const ProCatalog = require(path.join(CAIXA_ROOT, "shared", "pro-catalog.js"));
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".json": "application/json",
+};
+
+async function startStaticServer(rootDir) {
+  const server = http.createServer(async (req, res) => {
+    try {
+      const u = new URL(req.url, "http://127.0.0.1");
+      let rel = decodeURIComponent(u.pathname);
+      if (rel.endsWith("/")) rel += "index.html";
+      const filePath = path.resolve(rootDir, "." + rel);
+      if (!filePath.startsWith(rootDir)) {
+        res.writeHead(403).end();
+        return;
+      }
+      const stat = await fs.stat(filePath).catch(() => null);
+      const target = stat && stat.isDirectory() ? path.join(filePath, "index.html") : filePath;
+      const buf = await fs.readFile(target);
+      const ext = path.extname(target).toLowerCase();
+      res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+      res.end(buf);
+    } catch {
+      res.writeHead(404).end("Not found");
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  return { server, baseUrl: `http://127.0.0.1:${port}` };
+}
+
+test("ProCatalog.normalizeItem extrai nome, cor, dinheiro e parcelas de dados estruturados e texto bruto", () => {
+  const estruturado = ProCatalog.normalizeItem({
+    name: "🍎 *iPhone 13 128GB* - Verde (Bateria 85%)",
+    cashPrice: 1480,
+    cardPrice: 1690,
+    installmentCount: 10,
+    installmentValue: 169,
+  });
+  assert.equal(estruturado.name, "iPhone 13 128GB");
+  assert.equal(estruturado.color, "Verde");
+  assert.equal(estruturado.note, "Bateria 85%");
+  assert.equal(estruturado.cashPrice, 1480);
+  assert.equal(estruturado.cardPrice, 1690);
+  assert.equal(estruturado.installmentCount, 10);
+  assert.equal(estruturado.installmentValue, 169);
+
+  const textoBruto = ProCatalog.normalizeItem({
+    name: "📱 Realme C71 4/128gb - Branco",
+    rawText: "📱 *Realme C71 4/128gb* - Branco\n💵 Dinheiro/Pix: R$ 965,00\n💳 10x de R$ 108,90 (R$ 1.089,00)",
+  });
+  assert.equal(textoBruto.name, "Realme C71 4/128gb");
+  assert.equal(textoBruto.color, "Branco");
+  assert.equal(textoBruto.cashPrice, 965);
+  assert.equal(textoBruto.installmentCount, 10);
+  assert.equal(textoBruto.installmentValue, 108.9);
+  assert.equal(textoBruto.cardPrice, 1089);
+
+  const semPreco = ProCatalog.normalizeItem({ name: "Cabo USB-C Turbo" });
+  assert.equal(semPreco.name, "Cabo USB-C Turbo");
+  assert.equal(semPreco.cashPrice, null);
+  assert.equal(semPreco.cardPrice, null);
+});
+
+test("ProCatalog.computeGrid calcula grades equilibradas e paginação para vários volumes e formatos", () => {
+  assert.deepEqual(ProCatalog.computeGrid(2, "stories", "auto"), { cols: 1, rows: 2, perPage: 2, pages: 1 });
+  assert.deepEqual(ProCatalog.computeGrid(4, "stories", "auto"), { cols: 2, rows: 2, perPage: 4, pages: 1 });
+  assert.deepEqual(ProCatalog.computeGrid(6, "stories", "auto"), { cols: 2, rows: 3, perPage: 6, pages: 1 });
+  assert.deepEqual(ProCatalog.computeGrid(12, "stories", "auto"), { cols: 3, rows: 4, perPage: 12, pages: 1 });
+  assert.deepEqual(ProCatalog.computeGrid(15, "stories", "auto"), { cols: 3, rows: 4, perPage: 12, pages: 2 });
+  assert.deepEqual(ProCatalog.computeGrid(4, "quadrado", "auto"), { cols: 2, rows: 2, perPage: 4, pages: 1 });
+  assert.deepEqual(ProCatalog.computeGrid(6, "feed", "auto"), { cols: 2, rows: 3, perPage: 6, pages: 1 });
+});
+
+test("ProCatalog.buildGeneratorText gera texto 100% compatível com o parser do geradorcatalogo", () => {
+  const itens = [
+    ProCatalog.normalizeItem({
+      name: "iPhone 13 128GB - Verde",
+      cashPrice: 1480,
+      cardPrice: 1690,
+      installmentCount: 10,
+      installmentValue: 169,
+    }),
+    ProCatalog.normalizeItem({
+      name: "Redmi 15C 4/128GB - Preto",
+      cashPrice: 830,
+      cardPrice: 950,
+      installmentCount: 10,
+      installmentValue: 95,
+    }),
+  ];
+  const txt = ProCatalog.buildGeneratorText("OFERTAS DA SEMANA", itens);
+  const catalogos = parseVarios(txt);
+  assert.equal(catalogos.length, 1);
+  assert.equal(catalogos[0].titulo, "OFERTAS DA SEMANA");
+  assert.equal(catalogos[0].resumo.totalProdutos, 2);
+  const prods = catalogos[0].secoes.flatMap((s) => s.produtos);
+  assert.equal(prods[0].nome, "iPhone 13 128GB");
+  assert.deepEqual(prods[0].cores, ["Verde"]);
+  assert.equal(prods[0].avista.valor, 1480);
+  assert.equal(prods[0].parcelado.valor, 1690);
+  assert.equal(prods[0].parcelado.parcelas, 10);
+  assert.equal(prods[0].parcelado.valorParcela, 169);
+});
+
+test("Sintaxe JS válida em shared/pro-catalog.js, index.html, gestaoclick/index.html e listas/index.html", async () => {
+  const proJs = await fs.readFile(path.join(CAIXA_ROOT, "shared", "pro-catalog.js"), "utf8");
+  assert.doesNotThrow(() => new vm.Script(proJs, { filename: "shared/pro-catalog.js" }));
+
+  for (const rel of ["index.html", "gestaoclick/index.html", "listas/index.html"]) {
+    const html = await fs.readFile(path.join(CAIXA_ROOT, rel), "utf8");
+    const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type=["']module["'])[^>]*>([\s\S]*?)<\/script>/gi)];
+    assert.ok(scripts.length > 0, `${rel} deve ter scripts inline`);
+    for (let i = 0; i < scripts.length; i++) {
+      assert.doesNotThrow(() => new vm.Script(scripts[i][1], { filename: `${rel}#script-${i + 1}` }));
+    }
+    assert.match(html, /pro-catalog\.js/, `${rel} deve importar shared/pro-catalog.js`);
+  }
+});
+
+test("E2E Playwright: Modo Profissional funciona na Calculadora, em Listas, no Estoque e no handoff para o Gerador", async (t) => {
+  const { chromium } = require("playwright");
+  const { server, baseUrl } = await startStaticServer(CAIXA_ROOT);
+  t.after(() => server.close());
+
+  const executablePath = process.env.CHROMIUM_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
+  const browser = await chromium.launch({ executablePath, headless: true });
+  t.after(() => browser.close());
+
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const pageErrors = [];
+  page.on("pageerror", (err) => pageErrors.push(err.message));
+
+  // Cria uma imagem PNG sintética para o mock da API de fotos
+  const pngBuf = await (async () => {
+    const p = await browser.newPage();
+    const b64 = await p.evaluate(() => {
+      const c = document.createElement("canvas");
+      c.width = 80;
+      c.height = 120;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, 80, 120);
+      ctx.fillStyle = "#15803d";
+      ctx.fillRect(18, 12, 44, 96);
+      return c.toDataURL("image/png").split(",")[1];
+    });
+    await p.close();
+    return Buffer.from(b64, "base64");
+  })();
+
+  await page.route("https://fotos.teste/**", (rota) =>
+    rota.fulfill({ body: pngBuf, contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" } })
+  );
+  await page.route("https://caixa-kal3.vercel.app/api/product-images**", (rota) => {
+    if (rota.request().method() === "OPTIONS") {
+      return rota.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type" } });
+    }
+    const u = new URL(rota.request().url());
+    if (u.searchParams.get("proxyUrl")) {
+      return rota.fulfill({ body: pngBuf, contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" } });
+    }
+    const body = rota.request().postDataJSON() || {};
+    const slug = String(body.query || "item").replace(/[^a-z0-9]/gi, "").toLowerCase();
+    return rota.fulfill({
+      contentType: "application/json",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: JSON.stringify({
+        ok: true,
+        provider: "api-ponte",
+        images: [{ url: `https://fotos.teste/${slug}.png` }],
+      }),
+    });
+  });
+
+  // 1) CALCULADORA: botão só aparece com 2+ produtos e gera catálogo + handoff
+  await page.goto(`${baseUrl}/index.html`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#btnCatalogoPro", { state: "attached" });
+  assert.equal(await page.isVisible("#btnCatalogoPro"), false, "com 0 produtos o botão Catálogo Pro fica oculto");
+
+  await page.check("#toggleProductList");
+  await page.fill("#productList", [
+    "iPhone 13 128GB - Verde R$ 1.480",
+    "Redmi 15C 4/128GB - Preto R$ 830",
+    "Poco X7 Pro 12/512GB - Azul R$ 2.150",
+  ].join("\n"));
+  await page.evaluate(() => processList());
+  await page.waitForSelector("#btnCatalogoPro", { state: "visible" });
+  assert.match(await page.textContent("#btnCatalogoPro"), /Catálogo Pro \(3\)/);
+
+  await page.click("#btnCatalogoPro");
+  await page.waitForSelector("#pcOverlay.open");
+  await page.waitForSelector("#pcStage canvas");
+  await page.waitForTimeout(500);
+
+  // Troca formato, tema, ordem e verifica que renderiza sem erro
+  await page.selectOption("#pcFormat", "feed");
+  await page.selectOption("#pcOrder", "cartao");
+  await page.selectOption("#pcBox", "cartao");
+  await page.click("#pcShuffleBtn");
+  const canvasDims = await page.$eval("#pcStage canvas", (c) => ({ w: c.width, h: c.height }));
+  assert.deepEqual(canvasDims, { w: 1080, h: 1350 });
+
+  // Testa o handoff para o Gerador Completo (/geradorcatalogo/?handoff=1)
+  await page.evaluate(() => {
+    window.__openedUrl = "";
+    window.open = (u) => { window.__openedUrl = u; return null; };
+  });
+  await page.click("#pcOpenFullBtn");
+  const openedUrl = await page.evaluate(() => window.__openedUrl);
+  assert.match(openedUrl, /geradorcatalogo\/.*handoff=1/);
+
+  // Abre o geradorcatalogo com o handoff gravado no localStorage
+  await page.goto(`${baseUrl}/geradorcatalogo/?handoff=1`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".moldura .mcard", { timeout: 15000 });
+  const cardsCount = await page.$$eval(".moldura .mcard:not(.mcard--vazio)", (els) => els.length);
+  assert.equal(cardsCount, 3, "handoff deve preencher e gerar os 3 cartões automaticamente");
+
+  // 2) LISTAS: botão aparece ao marcar 2+ itens e abre o modal ProCatalog
+  await page.goto(`${baseUrl}/listas/index.html`, { waitUntil: "domcontentloaded" });
+  await page.fill("#productList", [
+    "📱 *iPhone 14 128gb* - Branco\nR$ 2.100 (Dinheiro)\n10x de R$ 245,00 (R$ 2.450,00)",
+    "",
+    "📱 *Redmi 15C 4/128gb* - Preto\nR$ 830 (Dinheiro)\n10x de R$ 95,00 (R$ 950,00)",
+  ].join("\n"));
+  await page.click("#processButton");
+  await page.waitForSelector(".product-checkbox");
+  const cbs = await page.$$(".product-checkbox");
+  assert.ok(cbs.length >= 2);
+  await cbs[0].check();
+  assert.equal(await page.isVisible("#proCatalogButton"), false, "com apenas 1 marcado não exibe Catálogo Pro");
+  await cbs[1].check();
+  assert.equal(await page.isVisible("#proCatalogButton"), true, "com 2 marcados exibe Catálogo Pro");
+  await page.click("#proCatalogButton");
+  await page.waitForSelector("#pcOverlay.open");
+  await page.waitForSelector("#pcStage canvas");
+
+  // 3) ESTOQUE (gestaoclick): botão aparece no carrinho com 2+ itens e abre o modal
+  await page.goto(`${baseUrl}/gestaoclick/index.html`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#btn-catalogo-pro", { state: "attached" });
+  assert.equal(await page.isVisible("#btn-catalogo-pro"), false);
+  await page.evaluate(() => {
+    carrinho["1"] = { produto: { id: "1", nome: "iPhone 14 128GB Branco", valor_venda: 2100 }, qty: 1 };
+    carrinho["2"] = { produto: { id: "2", nome: "Redmi 15C 4/128GB Preto", valor_venda: 830 }, qty: 1 };
+    atualizarCarrinho();
+    document.getElementById("carrinho-painel").classList.remove("minimizado");
+  });
+  await page.waitForSelector("#btn-catalogo-pro", { state: "visible" });
+  await page.click("#btn-catalogo-pro");
+  await page.waitForSelector("#pcOverlay.open");
+  await page.waitForSelector("#pcStage canvas");
+
+  assert.deepEqual(pageErrors, [], `Não deve haver erros de JS em nenhuma página: ${pageErrors.join(" | ")}`);
+});

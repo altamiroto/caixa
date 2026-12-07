@@ -2740,6 +2740,49 @@ R$ 965 (Dinheiro)`;
       dialogo.addEventListener('close', () => {
         buscaDoDialogo += 1;
       });
+
+      /* --------------------------------------- handoff do Modo Profissional */
+      try {
+        const params = new URLSearchParams(location.search);
+        if (params.get('handoff') === '1') {
+          const bruto = localStorage.getItem('gc:handoff_v1');
+          if (bruto) {
+            localStorage.removeItem('gc:handoff_v1');
+            const dados = JSON.parse(bruto);
+            const recente = !dados.createdAt || (Date.now() - Number(dados.createdAt)) < 5 * 60 * 1000;
+            if (recente && typeof dados.text === 'string' && dados.text.trim()) {
+              const primeira = caixas()[0];
+              if (primeira) primeira.value = dados.text.trim();
+              if (dados.signature) $('marca').value = String(dados.signature).trim();
+              $('layout').value = 'mosaico';
+              $('mos-foto').checked = Boolean(dados.showPhotos);
+              if (dados.orderPrices === 'avista' || dados.orderPrices === 'cartao') {
+                $('ordem-precos').value = dados.orderPrices;
+              }
+              if (dados.cardMode === 'parcelas' || dados.cardMode === 'total') {
+                $('mos-cartao').value = dados.cardMode;
+              }
+              if (typeof dados.smallerCents === 'boolean') {
+                $('centavos-menores').checked = dados.smallerCents;
+              }
+              if (dados.boxTarget === 'avista' || dados.boxTarget === 'cartao') {
+                $('caixa-ativa').checked = true;
+                $('caixa-alvo').value = dados.boxTarget;
+                if (['tema', 'reto', 'suave', 'arredondado', 'capsula'].includes(dados.boxShape)) {
+                  $('caixa-formato').value = dados.boxShape;
+                }
+              } else if (dados.boxTarget === 'nenhum') {
+                $('caixa-ativa').checked = false;
+              }
+              atualizarPainelCaixa();
+              atualizarPainelMosaico();
+              gerar();
+            }
+          }
+        }
+      } catch {
+        // handoff opcional: se falhar, o estúdio abre normalmente.
+      }
     </script>
   </body>
 </html>

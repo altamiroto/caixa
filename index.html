@@ -1566,6 +1566,7 @@ Capa silicone R$ 50,00
                 <button type="button" class="btn btn-primary" onclick="copiarTexto()">📋 Copiar Texto</button>
                 <button type="button" class="btn btn-secondary" onclick="abrirModalImagens()">🖼️ Buscar Imagens</button>
                 <button type="button" class="btn btn-secondary" onclick="abrirFilaEnvioFotos()" title="Busca a foto de cada produto marcado e envia um por vez, com o texto calculado de cada um">📤 Enviar fotos</button>
+                <button type="button" class="btn btn-secondary" id="btnCatalogoPro" onclick="abrirCatalogoProfissional()" style="display:none;" title="Cria um catálogo visual profissional em imagem (PNG) com os produtos calculados">✨ Catálogo Pro</button>
                 <button type="button" class="btn btn-outline" onclick="limparCampos()">🗑️ Limpar Tudo</button>
             </div>
             <div id="mensagemCopiado" class="copy-message">✅ Texto copiado para área de transferência!</div>
@@ -3822,6 +3823,7 @@ Capa silicone R$ 50,00
             if (textoFinalMensagemTextarea.value) final.push(`\n${textoFinalMensagemTextarea.value}`);
             resultadoTextarea.value = final.join('\n');
             if (typeof autoResizeResultado === 'function') autoResizeResultado();
+            if (typeof _atualizarBotaoCatalogoPro === 'function') _atualizarBotaoCatalogoPro();
         }
         function _mostrarAvisoCalculo(texto) {
             const el = document.getElementById('avisoCalculo');
@@ -5003,7 +5005,11 @@ Capa silicone R$ 50,00
                   `<svg class="im-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg>` +
                   `<span class="img-modal-tab-name">Enviar os ${items.length} em sequência</span></button>`
                 : '';
-            tabsEl.innerHTML = filaBtn + items.map((item, idx) => {
+            const proBtn = window.ProCatalog && items.length >= 2
+                ? `<button type="button" class="img-modal-tab img-modal-tab-queue" onclick="_abrirCatalogoProDoModal()" title="Monta um catálogo visual profissional em PNG com os ${items.length} produtos">` +
+                  `<span class="img-modal-tab-name">✨ Catálogo Pro (${items.length})</span></button>`
+                : '';
+            tabsEl.innerHTML = filaBtn + proBtn + items.map((item, idx) => {
                 const isActive = idx === _imgModalState.activeTabIndex;
                 const precoTxt = item.preco ? `R$ ${Number(item.preco).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : '';
                 return `<button type="button" class="img-modal-tab${isActive ? ' active' : ''}" onclick="_selecionarTabModal(${idx})" title="${_escHtml(item.produto)}">` +
@@ -5076,6 +5082,82 @@ Capa silicone R$ 50,00
             const itens = (_imgModalState.items || []).slice();
             fecharModalImagens();
             abrirFilaEnvioFotos(itens);
+        }
+
+        // ── Modo Profissional de Catálogo (quando há 2 ou mais produtos) ──
+        function _atualizarBotaoCatalogoPro() {
+            const btn = document.getElementById('btnCatalogoPro');
+            if (!btn) return;
+            const qtd = _coletarProdutosParaModal(null).length;
+            btn.style.display = qtd >= 2 ? '' : 'none';
+            if (qtd >= 2) {
+                btn.textContent = `✨ Catálogo Pro (${qtd})`;
+            }
+        }
+
+        function _calcularDadosProItem(p) {
+            const precoBase = Number(p && p.preco) || 0;
+            if (!(precoBase > 0)) {
+                return { name: p.produto, rawText: p.produto };
+            }
+            const entrada = parseFloat(valorEntradaInput.value) || 0;
+            const fator = parseFloat(fatorArredondamentoInput.value) || 1;
+            const config = _gerarConfigParcelasAtivoModal();
+            const overrides = (p.idx !== undefined && p.idx !== null) ? getProductAdj(p.idx) : null;
+            const valLiq = calcularValorComDesconto(precoBase, overrides);
+            const mostrarPix = config.especifica
+                ? (config.mostrarPix !== undefined ? config.mostrarPix : especificaMostrarPixCb.checked)
+                : !hideDinheiroPixCheckbox.checked;
+
+            let cashPrice = null;
+            if (mostrarPix && valLiq >= entrada) {
+                cashPrice = arredondarParaMultiplo(valLiq / (1 - getTaxa('pix')), fator);
+            }
+            let cardPrice = null;
+            let installmentCount = null;
+            let installmentValue = null;
+            if (valLiq >= entrada && Array.isArray(config.parcelas) && config.parcelas.length) {
+                const maiorParc = Math.max(...config.parcelas.map(Number).filter((n) => Number.isFinite(n) && n > 0));
+                if (maiorParc > 0) {
+                    const aParc = valLiq - entrada;
+                    const vParc = arredondarParaMultiplo((aParc / (1 - getTaxa(maiorParc))) / maiorParc, fator);
+                    installmentCount = maiorParc;
+                    installmentValue = vParc;
+                    cardPrice = Math.round((entrada + vParc * maiorParc) * 100) / 100;
+                }
+            }
+            return {
+                name: p.produto,
+                cashPrice,
+                cardPrice,
+                installmentCount,
+                installmentValue,
+                entryValue: entrada,
+                rawText: _gerarTextoCalculadoProdutoModal(p) || p.produto,
+            };
+        }
+
+        function abrirCatalogoProfissional(itensModal) {
+            if (!window.ProCatalog) return;
+            const base = Array.isArray(itensModal) ? itensModal : _coletarProdutosParaModal(null);
+            if (base.length < 2) {
+                showToast('Selecione ou importe pelo menos 2 produtos para criar um catálogo.');
+                return;
+            }
+            const tituloHist = (document.getElementById('historicoTitulo')?.value || '').trim();
+            window.ProCatalog.open({
+                title: tituloHist || 'OFERTAS DO DIA',
+                items: base.map(_calcularDadosProItem),
+                generatorUrl: './geradorcatalogo/',
+                logoDataUrl: (_imgStudioCfg && _imgStudioCfg.logoDataUrl) || '',
+                onEvent: (nome) => { try { enviarLog(nome); } catch (e) {} },
+            });
+        }
+
+        function _abrirCatalogoProDoModal() {
+            const itens = (_imgModalState.items || []).slice();
+            fecharModalImagens();
+            abrirCatalogoProfissional(itens);
         }
 
         function abrirModalImagensProduto(idx) {
@@ -6596,13 +6678,15 @@ Capa silicone R$ 50,00
             window.addEventListener('hashchange', peloHash);
             document.addEventListener('keydown', (e) => {
                 if (e.key !== 'Escape' || !_painelAtual) return;
-                // Com o modal de fotos aberto, o Esc fecha só o modal.
+                // Com o modal de fotos ou catálogo aberto, o Esc fecha só o modal.
                 const imgAberto = document.getElementById('imgModalOverlay')?.classList.contains('show');
-                if (!imgAberto) fecharPainel();
+                const proAberto = document.getElementById('pcOverlay')?.classList.contains('open');
+                if (!imgAberto && !proAberto) fecharPainel();
             });
             try { localStorage.removeItem('calc_atalho_filtro_v1'); } catch (e) {}
         })();
     </script>
     <script src="shared/share-queue.js"></script>
+    <script src="shared/pro-catalog.js"></script>
 </body>
 </html>

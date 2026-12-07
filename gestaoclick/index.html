@@ -1951,6 +1951,7 @@
         <div class="acoes-carrinho">
           <button class="btn btn-primary" id="btn-copiar">📋 Copiar para WhatsApp</button>
           <button class="btn btn-outline" id="btn-fila-fotos" type="button" title="Busca a foto de cada item do carrinho e envia um por vez"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg> Enviar fotos</button>
+          <button class="btn btn-outline" id="btn-catalogo-pro" type="button" style="display:none;" title="Cria um catálogo visual profissional em PNG com os itens do carrinho">✨ Catálogo Pro</button>
           <button class="btn btn-outline" id="btn-limpar"
             style="border: none; color: var(--danger-color); padding: 6px;">🗑️ Limpar</button>
         </div>
@@ -2248,6 +2249,11 @@
       lista.querySelectorAll('.btn-remover').forEach(function (b) {
         b.addEventListener('click', function () { removerItem(b.dataset.id); });
       });
+      const btnPro = document.getElementById('btn-catalogo-pro');
+      if (btnPro) {
+        btnPro.style.display = itens.length >= 2 ? '' : 'none';
+        if (itens.length >= 2) btnPro.textContent = '✨ Catálogo Pro (' + itens.length + ')';
+      }
     }
 
     function copiarPedido() {
@@ -2474,6 +2480,21 @@
         const nome = String(v.produto.nome || '').trim();
         return { name: nome, caption: nome };
       }));
+    });
+    document.getElementById('btn-catalogo-pro').addEventListener('click', function () {
+      const itens = Object.values(carrinho);
+      if (itens.length < 2) { mostrarToast('⚠️ Adicione pelo menos 2 produtos ao carrinho.'); return; }
+      if (!window.ProCatalog) return;
+      window.ProCatalog.open({
+        title: 'CATÁLOGO DE PRODUTOS',
+        items: itens.map(function (v) {
+          const p = v.produto || {};
+          const nome = String(p.nome || '').trim();
+          const preco = Number(p.valor_venda || p.preco_venda || p.preco || 0) || null;
+          return { name: nome, cashPrice: preco, rawText: nome };
+        }),
+        generatorUrl: '../geradorcatalogo/',
+      });
     });
     document.getElementById('btn-limpar').addEventListener('click', limparCarrinho);
     document.getElementById('btn-toggle-carrinho').addEventListener('click', toggleCarrinho);
@@ -4226,6 +4247,7 @@ Exemplo de saída:
   </script>
   <script src="../shared/product-image-modal.js"></script>
   <script src="../shared/share-queue.js"></script>
+  <script src="../shared/pro-catalog.js"></script>
 </body>
 
 </html>
