@@ -2821,13 +2821,21 @@ Capa silicone R$ 50,00
                 toggleProductList.checked = true;
                 productListTextarea.value = dados.listaProdutosTexto || '';
                 if (dados.todosProdutos && dados.todosProdutos.length > 0) {
-                    products = dados.todosProdutos;
+                    products = dados.todosProdutos.map(p => {
+                        const parsed = typeof _parsePrecoBr === 'function' ? _parsePrecoBr(p && p.preco) : Number(p && p.preco);
+                        return { ...p, preco: Number.isFinite(parsed) && parsed > 0 ? parsed : (Number(p && p.preco) || 0) };
+                    });
                     displayTable(products);
                     if (dados.produtosSelecionados && dados.produtosSelecionados.length > 0) {
-                        selectedProducts = dados.produtosSelecionados;
+                        selectedProducts = dados.produtosSelecionados.map(ps => {
+                            const precoNorm = typeof _parsePrecoBr === 'function' ? _parsePrecoBr(ps.preco) : Number(ps.preco);
+                            const precoFinal = Number.isFinite(precoNorm) && precoNorm > 0 ? precoNorm : (Number(ps.preco) || 0);
+                            const idx = products.findIndex(p => p.produto === ps.produto && p.preco === precoFinal);
+                            return idx !== -1 ? { ...products[idx], _idx: idx } : { ...ps, preco: precoFinal };
+                        });
                         setTimeout(() => {
-                            dados.produtosSelecionados.forEach(ps => {
-                                const idx = products.findIndex(p => p.produto === ps.produto && p.preco === ps.preco);
+                            selectedProducts.forEach(ps => {
+                                const idx = ps._idx !== undefined ? ps._idx : products.findIndex(p => p.produto === ps.produto && p.preco === ps.preco);
                                 if (idx !== -1) { const cb = document.querySelector(`.product-checkbox[value="${idx}"]`); if (cb) cb.checked = true; }
                             });
                         }, 100);
@@ -3353,19 +3361,85 @@ Capa silicone R$ 50,00
             } catch (error) { displayErrorList(`❌ Erro: ${error.message}`); }
             finally { productListLoading.classList.remove('active'); }
         }
+        function _parsePrecoBr(raw) {
+            if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : NaN;
+            let s = String(raw || '').trim()
+                .replace(/R\$/gi, '')
+                .replace(/[*_`~()\[\]]+/g, '')
+                .replace(/[.,;:\s]+$/g, '')
+                .trim();
+            if (!s) return NaN;
+            // Remove separador de milhar com espaço ("1 299,00" -> "1299,00")
+            s = s.replace(/(\d)\s+(?=\d{3}(?:[.,]\d{1,2})?$)/g, '$1');
+            let norm = s;
+            if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(norm)) {
+                // Padrão BR: 1.299,90 ou 1.299,5 ou 1.299
+                norm = norm.replace(/\./g, '').replace(',', '.');
+            } else if (/^\d{1,3}(\.\d{3})+\.\d{1,2}$/.test(norm)) {
+                // Erro comum de digitação: 1.299.90 ou 1.090.00
+                const lastDot = norm.lastIndexOf('.');
+                norm = norm.slice(0, lastDot).replace(/\./g, '') + '.' + norm.slice(lastDot + 1);
+            } else if (/^\d{1,3}(,\d{3})+\.\d{1,2}$/.test(norm)) {
+                // Padrão US: 1,299.90
+                norm = norm.replace(/,/g, '');
+            } else if (/^\d+,\d{1,2}$/.test(norm)) {
+                // Decimal BR sem milhar: 999,90 ou 999,5
+                norm = norm.replace(',', '.');
+            } else if (/^\d{1,3}(,\d{3})+$/.test(norm)) {
+                // Milhar US sem centavos: 1,299
+                norm = norm.replace(/,/g, '');
+            } else if (/^\d+\.\d{1,2}$/.test(norm)) {
+                // Decimal com ponto: 1090.50 ou 1090.5
+                norm = norm;
+            } else {
+                norm = norm.replace(/\./g, '').replace(',', '.');
+            }
+            const n = Number(norm);
+            return Number.isFinite(n) && n > 0 ? n : NaN;
+        }
         function parseProducts(text) {
             const cleanText = text.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|\u00A9|\u00AE|[\u2000-\u3300]/g, '');
             const lines = cleanText.split('\n');
             const prods = [];
-            const priceRegex = /(?:R\$\s*|[-])?\s*([\d\.]+,?\d{2}|\d+)\s*$/;
+            const rsRegex = /R\$\s*(\d{1,3}(?:[.\s]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/gi;
+            const trailingPriceRegex = /(?:[-–—:]\s*|\s+)(\d{1,3}(?:[.\s]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*[*_`~.,;]*$/;
             lines.forEach(line => {
                 const trimmed = line.trim();
                 if (trimmed.length === 0 || trimmed.match(/^[📌📢Ⓜ️✳️❇☑️📺]/)) return;
-                const match = trimmed.match(priceRegex);
-                if (match) {
-                    const price = parseFloat(match[1].replace(/\./g,'').replace(',','.'));
-                    const name = trimmed.substring(0, match.index).replace(/`|\*|\-/g,'').trim();
-                    if (name && !isNaN(price)) prods.push({ produto: name, preco: price });
+                let price = NaN;
+                let name = '';
+                // 1) Prioriza preço explícito com "R$" (última ocorrência na linha)
+                let lastRs = null;
+                let m;
+                rsRegex.lastIndex = 0;
+                while ((m = rsRegex.exec(trimmed)) !== null) lastRs = m;
+                if (lastRs) {
+                    price = _parsePrecoBr(lastRs[1]);
+                    const before = trimmed.substring(0, lastRs.index);
+                    const after = trimmed.substring(lastRs.index + lastRs[0].length)
+                        .replace(/^[*_`~.,;:\s]+/, '')
+                        .replace(/^\s*(?:à\s*vista|a\s*vista|no\s*pix|dinheiro(?:\/pix)?)\b/i, '')
+                        .trim();
+                    name = (before + (after ? ' ' + after : ''))
+                        .replace(/[`*]/g, '')
+                        .replace(/[\s\-–—:]+$/g, '')
+                        .replace(/\s+/g, ' ')
+                        .trim();
+                }
+                // 2) Fallback: preço numérico no final da linha (sem R$)
+                if (!(price > 0)) {
+                    const match = trimmed.match(trailingPriceRegex);
+                    if (match) {
+                        price = _parsePrecoBr(match[1]);
+                        name = trimmed.substring(0, match.index)
+                            .replace(/[`*]/g, '')
+                            .replace(/[\s\-–—:]+$/g, '')
+                            .replace(/\s+/g, ' ')
+                            .trim();
+                    }
+                }
+                if (name && Number.isFinite(price) && price > 0) {
+                    prods.push({ produto: name, preco: price });
                 }
             });
             if (prods.length === 0) throw new Error('Nenhum produto encontrado.');
@@ -5096,7 +5170,11 @@ Capa silicone R$ 50,00
         }
 
         function _calcularDadosProItem(p) {
-            const precoBase = Number(p && p.preco) || 0;
+            let precoBase = _parsePrecoBr(p && p.preco);
+            if (!(precoBase > 0) && p && p.produto) {
+                const rsFallback = String(p.produto).match(/R\$\s*(\d{1,3}(?:[.\s]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+                if (rsFallback) precoBase = _parsePrecoBr(rsFallback[1]);
+            }
             if (!(precoBase > 0)) {
                 return { name: p.produto, rawText: p.produto };
             }
@@ -5110,14 +5188,15 @@ Capa silicone R$ 50,00
                 : !hideDinheiroPixCheckbox.checked;
 
             let cashPrice = null;
-            if (mostrarPix && valLiq >= entrada) {
-                cashPrice = arredondarParaMultiplo(valLiq / (1 - getTaxa('pix')), fator);
+            const taxaPix = getTaxa('pix');
+            if ((mostrarPix || valLiq < entrada) && valLiq > 0 && Number.isFinite(taxaPix) && taxaPix < 1) {
+                cashPrice = arredondarParaMultiplo(valLiq / (1 - taxaPix), fator);
             }
 
             // Calcula todas as parcelas disponíveis (1x..18x) com as taxas exatas da calculadora
             // para que o usuário possa ativar 1, 2, 3 ou mais linhas de parcelamento no Catálogo Pro.
             const installments = [];
-            if (valLiq >= entrada) {
+            if (valLiq > 0 && valLiq >= entrada) {
                 const aParc = valLiq - entrada;
                 for (let n = 1; n <= 18; n++) {
                     const taxa = getTaxa(n);
@@ -5141,8 +5220,8 @@ Capa silicone R$ 50,00
                 installmentCount: principal ? principal.count : null,
                 installmentValue: principal ? principal.value : null,
                 installments,
-                entryValue: entrada,
-                rawText: _gerarTextoCalculadoProdutoModal(p) || p.produto,
+                entryValue: valLiq >= entrada ? entrada : 0,
+                rawText: _gerarTextoCalculadoProdutoModal({ ...p, preco: precoBase }) || p.produto,
             };
         }
 

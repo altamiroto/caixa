@@ -486,3 +486,178 @@ test("Responsividade E2E: iPhone SE (375×667), Tablet (768×1024) e Desktop red
     await ctx.close();
   }
 });
+
+test("normalizeItem: formatos reais com pontuação, markdown, ponto decimal e Pixel sem falso positivo", () => {
+  const f1 = ProCatalog.normalizeItem({
+    name: "Fogão de Piso 6 Bocas Itatiaia Star New Mesa de Inox",
+    cashPrice: "1.090,0",
+  });
+  assert.equal(f1.cashPrice, 1090);
+
+  const f2 = ProCatalog.normalizeItem({
+    name: "Fogão Itatiaia",
+    rawText: "*Fogão Itatiaia - R$ 1.090.00.*",
+  });
+  assert.equal(f2.cashPrice, 1090);
+
+  const f3 = ProCatalog.normalizeItem({
+    name: "Fogão US Format",
+    cashPrice: "1,299.90",
+  });
+  assert.equal(f3.cashPrice, 1299.9);
+
+  const pixel = ProCatalog.normalizeItem({
+    name: "Google Pixel 9 128gb",
+    rawText: "Google Pixel 9 128gb\n💰 Dinheiro/Pix: *R$ 3.500,00*\n💳 12x de *R$ 350,00* (R$ 4.200,00)",
+  });
+  assert.equal(pixel.cashPrice, 3500);
+  assert.equal(pixel.installments.length, 1);
+  assert.equal(pixel.installments[0].count, 12);
+  assert.equal(pixel.installments[0].value, 350);
+  assert.equal(pixel.installments[0].total, 4200);
+});
+
+test("E2E Calculadora: parseProducts + Catálogo Pro nunca deixam cartão sem preço em formatos reais e entrada > valor", async (t) => {
+  const { chromium } = require("playwright");
+  const { server, baseUrl } = await startStaticServer(CAIXA_ROOT);
+  t.after(() => server.close());
+  const executablePath = process.env.CHROMIUM_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
+  const browser = await chromium.launch({ executablePath, headless: true });
+  t.after(() => browser.close());
+
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on("pageerror", (e) => errs.push(e.message));
+  await page.route("https://caixa-kal3.vercel.app/api/product-images**", (r) =>
+    r.fulfill({ contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ ok: true, images: [] }) })
+  );
+
+  await page.goto(`${baseUrl}/index.html`, { waitUntil: "domcontentloaded" });
+  await page.check("#toggleProductList");
+
+  const listaReal = [
+    "Fogao 6 Bocas Consul Branco CFS6NABUNA - R$ 1.970,00",
+    "Fogão Consul 6 bocas Branco - R$ 2.240,0",
+    "Fogão de Piso 6 Bocas Itatiaia Star New Mesa de Inox - R$ 1.090.00",
+    "*Fogão de Piso 5 Bocas CFS5VAR - R$ 2.270,00.*",
+    "Fogão a Gás de Piso 6 Bocas GLP Clarice Delicato Preta - R$ 1.480,00 (Bivolt)",
+  ].join("\n");
+  await page.fill("#productList", listaReal);
+  await page.click("button[onclick='processList()']");
+  await page.waitForSelector("#selectAllProducts");
+  await page.check("#selectAllProducts");
+
+  // Verifica que todos os 5 fogões foram parseados com preços corretos (> 0)
+  const parsedPrices = await page.evaluate(() => products.map((p) => p.preco));
+  assert.deepEqual(parsedPrices, [1970, 2240, 1090, 2270, 1480]);
+
+  // Testa também entrada maior que o item mais barato (R$ 1.300 > R$ 1.090):
+  // o cartão do Itatiaia ainda deve exibir preço à vista em vez de ficar em branco!
+  await page.fill("#valorEntrada", "1300");
+  await page.dispatchEvent("#valorEntrada", "input");
+
+  await page.click("#btnCatalogoPro");
+  await page.waitForSelector("#pcOverlay.open");
+  await page.waitForSelector("#pcStage canvas");
+
+  const warnCount = await page.locator(".pc-no-price-badge").count();
+  assert.equal(warnCount, 0, "nenhum dos 5 produtos deve ficar sem valor mesmo com entrada > 1090");
+  assert.deepEqual(errs, [], "zero erros na página");
+  await ctx.close();
+});
+
+test("E2E Zoom em alta resolução e alerta/correção de item sem valor (Desktop e iPhone SE)", async (t) => {
+  const { chromium } = require("playwright");
+  const { server, baseUrl } = await startStaticServer(CAIXA_ROOT);
+  t.after(() => server.close());
+  const executablePath = process.env.CHROMIUM_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
+  const browser = await chromium.launch({ executablePath, headless: true });
+  t.after(() => browser.close());
+
+  const viewports = [
+    { name: "Desktop", width: 1280, height: 820, mobile: false },
+    { name: "iPhone SE", width: 375, height: 667, mobile: true },
+  ];
+
+  for (const vp of viewports) {
+    const ctx = await browser.newContext({
+      viewport: { width: vp.width, height: vp.height },
+      hasTouch: vp.mobile,
+      isMobile: vp.mobile,
+    });
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on("pageerror", (e) => errs.push(e.message));
+    await page.route("https://caixa-kal3.vercel.app/api/product-images**", (r) =>
+      r.fulfill({ contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify({ ok: true, images: [] }) })
+    );
+
+    await page.goto(`${baseUrl}/listas/index.html`, { waitUntil: "domcontentloaded" });
+    // Abre diretamente o ProCatalog com 1 item com preço e 1 item sem preço para testar alerta + correção + zoom
+    await page.evaluate(async () => {
+      await window.ProCatalog.open({
+        title: "OFERTAS DE FOGÕES",
+        items: [
+          { name: "Fogão Consul 6 Bocas Branco", cashPrice: 1970, installments: [{ count: 12, value: 220, total: 2640 }] },
+          { name: "Fogão Itatiaia Star New Inox" },
+        ],
+      });
+    });
+    await page.waitForSelector("#pcOverlay.open");
+    await page.waitForSelector("#pcStage canvas");
+
+    // 1) Alerta de item sem valor deve aparecer claramente
+    assert.equal(await page.locator(".pc-status-warn").count(), 1, `${vp.name}: exibe alerta de item sem valor`);
+    assert.equal(await page.locator(".pc-no-price-badge").count(), 1, `${vp.name}: marca chip sem valor`);
+
+    // 2) Clica no chip sem valor e aplica preço rápido
+    await page.locator("#pcItemsList .pc-item-chip").nth(1).click();
+    await page.waitForSelector("#pcPhotoOverlay.open");
+    await page.waitForSelector("#pcPriceFixForm.show");
+    await page.fill("#pcPriceFixInput", "1.190,00");
+    await page.click("#pcPriceFixForm button[type='submit']");
+    assert.equal(await page.locator(".pc-no-price-badge").count(), 0, `${vp.name}: remove alerta após aplicar valor`);
+    await page.click("#pcPhotoCloseBtn");
+    await page.waitForSelector("#pcPhotoOverlay:not(.open)", { state: "attached" });
+
+    // 3) Zoom inline no palco (+ -> 125% com canvas 2x nítido -> reset 100%)
+    await page.click("#pcStageZoomIn");
+    assert.equal(await page.locator("#pcStageZoomVal").textContent(), "125%");
+    const zoomedBackingW = await page.evaluate(() => document.querySelector("#pcStage canvas")?.width || 0);
+    assert.equal(zoomedBackingW, 2160, `${vp.name}: zoom inline renderiza em 2x (2160px)`);
+    await page.click("#pcStageZoomVal");
+    assert.equal(await page.locator("#pcStageZoomVal").textContent(), "100%");
+
+    // 4) Visualizador de Zoom em tela cheia (2x 4K + presets + Esc fecha só o zoom)
+    await page.locator(".pc-page-zoom-btn").first().click();
+    await page.waitForSelector("#pcZoomOverlay.open");
+    const zoomInfo = await page.evaluate(() => {
+      const c = document.querySelector("#pcZoomCanvasHost canvas");
+      const ov = document.getElementById("pcZoomOverlay");
+      return {
+        canvasW: c ? c.width : 0,
+        canvasH: c ? c.height : 0,
+        overlayOverflowX: ov.scrollWidth > ov.clientWidth + 1,
+      };
+    });
+    assert.equal(zoomInfo.canvasW, 2160, `${vp.name}: zoom tela cheia renderiza em 2160px`);
+    assert.equal(zoomInfo.canvasH, 3840, `${vp.name}: zoom tela cheia Stories 3840px`);
+    assert.equal(zoomInfo.overlayOverflowX, false, `${vp.name}: overlay de zoom sem overflow horizontal`);
+
+    await page.click("#pcZoomOverlay [data-zoom-preset='1.5']");
+    assert.equal(await page.locator("#pcZoomPct").textContent(), "150%");
+    await page.click("#pcZoomOverlay [data-zoom-preset='2']");
+    assert.equal(await page.locator("#pcZoomPct").textContent(), "200%");
+    await page.click("#pcZoomOverlay [data-zoom-preset='fit']");
+    assert.equal(await page.locator("#pcZoomPct").textContent(), "Ajustar");
+
+    // Esc fecha apenas o Zoom e mantém o Catálogo Pro aberto
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("#pcZoomOverlay:not(.open)", { state: "attached" });
+    assert.equal(await page.locator("#pcOverlay.open").count(), 1, `${vp.name}: Esc fechou só o zoom e manteve o Catálogo Pro aberto`);
+
+    assert.deepEqual(errs, [], `${vp.name}: sem erros de JS`);
+    await ctx.close();
+  }
+});

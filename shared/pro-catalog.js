@@ -272,6 +272,8 @@
     let _token = 0;
     let _pickerIdx = -1;
     let _photoSearchToken = 0;
+    let _stageZoom = 1;
+    let _zoomState = { open: false, pageIdx: 0, mode: 'fit', scale: 1, canvas: null, logicalW: 1080, logicalH: 1920 };
     let _state = null;
 
     // ───────────────────────── utilidades puras ─────────────────────────
@@ -295,11 +297,24 @@
 
     function _parseBrNumber(raw) {
         if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : null;
-        const s = String(raw || '').trim().replace(/R\$/gi, '').trim();
+        let s = String(raw || '').trim()
+            .replace(/R\$/gi, '')
+            .replace(/[*_`~()\[\]]+/g, '')
+            .replace(/[.,;:\s]+$/g, '')
+            .trim();
         if (!s) return null;
+        // Remove separador de milhar com espaço ("1 299,00" -> "1299,00")
+        s = s.replace(/(\d)\s+(?=\d{3}(?:[.,]\d{1,2})?$)/g, '$1');
         let norm = s;
         if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(norm)) {
             norm = norm.replace(/\./g, '').replace(',', '.');
+        } else if (/^\d{1,3}(\.\d{3})+\.\d{1,2}$/.test(norm)) {
+            // Ex.: "1.090.00" (ponto no lugar da vírgula dos centavos)
+            const lastDot = norm.lastIndexOf('.');
+            norm = norm.slice(0, lastDot).replace(/\./g, '') + '.' + norm.slice(lastDot + 1);
+        } else if (/^\d{1,3}(,\d{3})+\.\d{1,2}$/.test(norm)) {
+            // Ex.: "1,090.00" (formato US)
+            norm = norm.replace(/,/g, '');
         } else if (/^\d+,\d{1,2}$/.test(norm)) {
             norm = norm.replace(',', '.');
         } else if (/^\d{1,3}(,\d{3})+$/.test(norm)) {
@@ -307,6 +322,11 @@
         }
         const n = Number(norm);
         return Number.isFinite(n) && n > 0 ? n : null;
+    }
+
+    function _itemHasPrice(item) {
+        if (!item) return false;
+        return Boolean(item.cashPrice || item.cardPrice || (item.installments && item.installments.length));
     }
 
     function _extractColorFromName(name) {
@@ -401,14 +421,16 @@
         // Se vier apenas rawText (ex.: Listas), extrai à vista e TODAS as linhas de parcelamento + texto no final
         if (rawText && !cashPrice && !cardPrice && !installmentValue && instMap.size === 0) {
             const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-            for (const line of lines) {
-                const parcM = line.match(/(\d{1,2})\s*(?:x|parcelas?)\s*(?:de\s*)?R?\$?\s*([\d.,]+)/i);
+            for (const rawLine of lines) {
+                // Remove formatação WhatsApp (*, _, `, ~) antes de casar valores (ex.: "12x de *R$ 145,00*")
+                const line = rawLine.replace(/[*_`~]+/g, '').trim();
+                const parcM = line.match(/(\d{1,2})\s*(?:x|parcelas?)\s*(?:de\s*)?(?:R\$\s*)?([\d.,]+)/i);
                 if (parcM) {
                     const qtd = Number(parcM[1]);
                     const val = _parseBrNumber(parcM[2]);
                     if (qtd >= 1 && qtd <= 24 && val) {
                         const afterVal = line.slice((parcM.index || 0) + parcM[0].length);
-                        const totM = afterVal.match(/^\s*\(\s*R?\$?\s*([\d.,]+)\s*\)/i);
+                        const totM = afterVal.match(/^\s*\(\s*(?:R\$\s*)?([\d.,]+)\s*\)/i);
                         const tot = (totM && _parseBrNumber(totM[1])) || Math.round(qtd * val * 100) / 100;
                         addInst(qtd, val, tot);
                         const trailing = (totM ? afterVal.slice(totM[0].length) : afterVal)
@@ -420,10 +442,11 @@
                         continue;
                     }
                 }
-                const cashM = line.match(/(?:dinheiro|pix|vista)[^0-9]*R?\$?\s*([\d.,]+)/i)
-                    || line.match(/R\$\s*([\d.,]+)\s*\((?:dinheiro|pix|à\s*vista|a\s*vista)\)/i);
-                if (cashM) {
-                    const v = _parseBrNumber(cashM[1]);
+                const hasCashWord = /\b(?:dinheiro|pix|à\s*vista|a\s*vista|vista)\b/i.test(line);
+                if (hasCashWord) {
+                    const cashRs = line.match(/R\$\s*([\d.,]+)/i);
+                    const cashDirect = line.match(/\b(?:dinheiro|pix|à\s*vista|a\s*vista|vista)\b[^0-9R$]*R?\$?\s*([\d.,]+)/i);
+                    const v = _parseBrNumber((cashRs && cashRs[1]) || (cashDirect && cashDirect[1]));
                     if (v) { cashPrice = v; continue; }
                 }
                 const cartaoTotalM = line.match(/R\$\s*([\d.,]+)\s*\(\s*(\d{1,2})x\s*\)/i);
@@ -437,7 +460,10 @@
                 }
             }
             if (!cashPrice && !cardPrice && instMap.size === 0) {
-                const anyPrice = rawText.match(/R\$\s*([\d.,]+)/i) || rawText.match(/[-–—]\s*(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d{3,5}(?:,\d{2})?)\s*$/m);
+                const cleanRaw = rawText.replace(/[*_`~]+/g, '');
+                const anyPrice = cleanRaw.match(/R\$\s*([\d.,]+)/i)
+                    || cleanRaw.match(/\b(?:valor|pre[çc]o|por)\s*:?\s*(?:R\$\s*)?(\d{1,3}(?:[.\s]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i)
+                    || cleanRaw.match(/[-–—:]\s*(\d{1,3}(?:[.\s]\d{3})+(?:[.,]\d{1,2})?|\d{3,6}(?:[.,]\d{1,2})?)\s*[.,;]*$/m);
                 if (anyPrice) cashPrice = _parseBrNumber(anyPrice[1]);
             }
         }
@@ -1647,6 +1673,98 @@
 .pc-page-card canvas {
     display: block; max-height: 520px; width: auto; max-width: 100%;
 }
+.pc-stage[data-zoomed="1"] {
+    justify-content: flex-start;
+}
+.pc-stage[data-zoomed="1"] .pc-page-card {
+    margin: 0 auto;
+}
+.pc-stage[data-zoomed="1"] .pc-page-card canvas {
+    max-height: none; max-width: none;
+}
+.pc-stage-zoom {
+    display: inline-flex; align-items: center; gap: 3px;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 9px; padding: 2px 4px;
+}
+.pc-stage-zoom button {
+    background: transparent; border: none; color: #f8fafc; cursor: pointer;
+    min-width: 26px; height: 26px; border-radius: 6px; font-weight: 800; font-size: 13px;
+    display: inline-flex; align-items: center; justify-content: center; padding: 0 5px;
+}
+.pc-stage-zoom button:hover { background: rgba(255,255,255,0.14); }
+.pc-stage-zoom-val {
+    font-size: 11.5px; font-weight: 700; color: #e2e8f0; min-width: 38px; text-align: center;
+    user-select: none; cursor: pointer; padding: 0 3px;
+}
+.pc-no-price-badge {
+    font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 999px;
+    background: #fef3c7; color: #92400e; white-space: nowrap; flex-shrink: 0;
+}
+.pc-status-warn {
+    display: inline-flex; align-items: center; gap: 4px; margin-left: 8px;
+    padding: 2px 8px; border-radius: 999px; background: #fef3c7; color: #92400e;
+    font-size: 11.5px; font-weight: 700;
+}
+.pc-price-fix {
+    display: none; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 10px 12px; border-radius: 10px; background: #fffbeb; border: 1px solid #fcd34d;
+    color: #78350f; font-size: 12.5px;
+}
+.pc-price-fix.show { display: flex; }
+.pc-price-fix input {
+    width: 128px; padding: 7px 10px; border: 1px solid #f59e0b; border-radius: 8px;
+    font-size: 13px; color: #0f172a; background: #fff;
+}
+.pc-zoom-overlay {
+    position: fixed; inset: 0; z-index: 10070;
+    background: rgba(6, 10, 18, 0.94); backdrop-filter: blur(6px);
+    display: none; flex-direction: column;
+    height: 100vh; height: 100dvh; width: 100%; overflow: hidden;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    box-sizing: border-box;
+}
+.pc-zoom-overlay *, .pc-zoom-overlay *::before, .pc-zoom-overlay *::after { box-sizing: border-box; }
+.pc-zoom-overlay.open { display: flex; }
+.pc-zoom-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 10px 14px; background: rgba(15, 23, 42, 0.96);
+    border-bottom: 1px solid rgba(255,255,255,0.12); flex-shrink: 0; color: #f8fafc;
+}
+.pc-zoom-group {
+    display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap;
+}
+.pc-zoom-btn {
+    border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08); color: #f8fafc;
+    border-radius: 8px; padding: 6px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 32px;
+}
+.pc-zoom-btn:hover:not(:disabled) { background: rgba(255,255,255,0.18); }
+.pc-zoom-btn.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
+.pc-zoom-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.pc-zoom-pct {
+    font-size: 12.5px; font-weight: 800; color: #93c5fd; min-width: 48px; text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.pc-zoom-viewport {
+    flex: 1; min-height: 0; overflow: auto; position: relative;
+    display: flex; align-items: flex-start; justify-content: flex-start;
+    padding: 18px; cursor: grab; -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
+}
+.pc-zoom-viewport.dragging { cursor: grabbing; user-select: none; }
+.pc-zoom-canvas-host {
+    margin: auto; position: relative; line-height: 0; border-radius: 10px; overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65); background: #0b1220; flex-shrink: 0;
+}
+.pc-zoom-canvas-host canvas { display: block; }
+.pc-zoom-hint {
+    text-align: center; font-size: 11.5px; color: #94a3b8;
+    padding: 6px 12px; background: rgba(15, 23, 42, 0.9);
+    border-top: 1px solid rgba(255,255,255,0.08); flex-shrink: 0;
+}
 .pc-hit-layer {
     position: absolute; inset: 0; pointer-events: none;
 }
@@ -1801,13 +1919,17 @@
     .pc-field input[type="text"],
     .pc-field select,
     .pc-photo-search input,
-    .pc-photo-link input { font-size: 16px; min-height: 40px; }
+    .pc-photo-link input,
+    .pc-price-fix input { font-size: 16px; min-height: 40px; }
     .pc-btn { min-height: 38px; }
     .pc-btn-sm { min-height: 36px; }
     .pc-photo-overlay { padding: 10px; }
     .pc-photo-modal { max-height: calc(100dvh - 20px); }
     .pc-photo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .pc-photo-foot { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+    .pc-zoom-bar { padding: 8px 10px; gap: 6px; }
+    .pc-zoom-btn { padding: 6px 8px; font-size: 12px; min-height: 34px; }
+    .pc-zoom-viewport { padding: 10px; }
 }
 @media (max-width: 480px) {
     .pc-badge { display: none; }
@@ -1816,6 +1938,7 @@
     .pc-stage-bar .pc-btn-sm { padding: 5px 8px; font-size: 12px; }
     .pc-status { font-size: 11.5px; width: 100%; }
     .pc-page-card canvas { max-height: calc(100dvh - 285px); }
+    .pc-zoom-preset-300 { display: none; }
 }
         `;
         document.head.appendChild(style);
@@ -1944,7 +2067,13 @@
         <section class="pc-stage-wrap">
             <div class="pc-stage-bar">
                 <span class="pc-status" id="pcStatus">Preparando catálogo...</span>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <div class="pc-stage-zoom" aria-label="Zoom da prévia">
+                        <button type="button" id="pcStageZoomOut" title="Diminuir zoom da prévia" aria-label="Diminuir zoom">−</button>
+                        <span class="pc-stage-zoom-val" id="pcStageZoomVal" title="Clique para voltar a 100%">100%</span>
+                        <button type="button" id="pcStageZoomIn" title="Aumentar zoom da prévia" aria-label="Aumentar zoom">+</button>
+                    </div>
+                    <button type="button" class="pc-btn pc-btn-sm" id="pcStageZoomFullBtn" title="Abrir prévia em tela cheia com zoom em alta resolução">🔍 Zoom</button>
                     <button type="button" class="pc-btn pc-btn-sm" id="pcRefreshPhotosBtn">🔄 Rebuscar<span class="pc-open-full-long"> fotos</span></button>
                     <button type="button" class="pc-btn pc-btn-sm pc-btn-primary" id="pcDownloadAllBtn">💾 Baixar PNG</button>
                     <button type="button" class="pc-btn pc-btn-sm pc-btn-accent" id="pcShareAllBtn" style="display:none;">📤 Compartilhar</button>
@@ -1973,6 +2102,11 @@
             <button type="button" class="pc-close" id="pcPhotoCloseBtn" aria-label="Fechar seletor de foto">×</button>
         </div>
         <div class="pc-photo-body">
+            <form class="pc-price-fix" id="pcPriceFixForm">
+                <span>⚠️ Este item está sem valor. Informar preço à vista (R$):</span>
+                <input type="text" id="pcPriceFixInput" inputmode="decimal" placeholder="Ex.: 1.290,00" aria-label="Valor à vista do produto">
+                <button type="submit" class="pc-btn pc-btn-sm pc-btn-primary">Aplicar valor</button>
+            </form>
             <form class="pc-photo-search" id="pcPhotoSearchForm">
                 <input type="search" id="pcPhotoQuery" placeholder="Digite ou ajuste o termo de busca..." autocomplete="off">
                 <button type="submit" class="pc-btn pc-btn-accent">Buscar</button>
@@ -1997,11 +2131,38 @@
         </div>
     </div>
 </div>
+<div class="pc-zoom-overlay" id="pcZoomOverlay" role="dialog" aria-modal="true" aria-label="Zoom em alta resolução do catálogo">
+    <div class="pc-zoom-bar">
+        <div class="pc-zoom-group" id="pcZoomPageNav" style="display:none;">
+            <button type="button" class="pc-zoom-btn" id="pcZoomPrevPage" aria-label="Página anterior">‹</button>
+            <span id="pcZoomPageLabel" style="font-size:12.5px;font-weight:700;padding:0 4px;">Pág. 1/1</span>
+            <button type="button" class="pc-zoom-btn" id="pcZoomNextPage" aria-label="Próxima página">›</button>
+        </div>
+        <div class="pc-zoom-group" aria-label="Níveis de zoom">
+            <button type="button" class="pc-zoom-btn" id="pcZoomOutBtn" title="Diminuir zoom" aria-label="Diminuir zoom">−</button>
+            <span class="pc-zoom-pct" id="pcZoomPct">Ajustar</span>
+            <button type="button" class="pc-zoom-btn" id="pcZoomInBtn" title="Aumentar zoom" aria-label="Aumentar zoom">+</button>
+            <button type="button" class="pc-zoom-btn active" data-zoom-preset="fit">Ajustar</button>
+            <button type="button" class="pc-zoom-btn" data-zoom-preset="1">100%</button>
+            <button type="button" class="pc-zoom-btn" data-zoom-preset="1.5">150%</button>
+            <button type="button" class="pc-zoom-btn" data-zoom-preset="2">200%</button>
+            <button type="button" class="pc-zoom-btn pc-zoom-preset-300" data-zoom-preset="3">300%</button>
+        </div>
+        <div class="pc-zoom-group">
+            <button type="button" class="pc-zoom-btn" id="pcZoomCloseBtn" aria-label="Fechar zoom">✕ Fechar</button>
+        </div>
+    </div>
+    <div class="pc-zoom-viewport" id="pcZoomViewport">
+        <div class="pc-zoom-canvas-host" id="pcZoomCanvasHost"></div>
+    </div>
+    <div class="pc-zoom-hint">Arraste para navegar · Duplo clique/toque alterna 200% · Pinça ou roda do mouse ajusta o zoom</div>
+</div>
         `;
         document.body.appendChild(overlay);
 
-        // Eventos do modal principal e sub-modal de escolha de foto
+        // Eventos do modal principal, sub-modal de foto e visualizador de zoom
         const photoOverlay = document.getElementById('pcPhotoOverlay');
+        const zoomOverlay = document.getElementById('pcZoomOverlay');
         overlay.addEventListener('click', (e) => {
             if (e.target === overlay) close();
         });
@@ -2010,11 +2171,124 @@
         });
         document.getElementById('pcCloseBtn').addEventListener('click', close);
         document.getElementById('pcPhotoCloseBtn').addEventListener('click', _closePhotoModal);
+        document.getElementById('pcZoomCloseBtn').addEventListener('click', _closeZoomModal);
+        document.getElementById('pcStageZoomOut').addEventListener('click', () => _setStageZoom(_stageZoom - 0.25));
+        document.getElementById('pcStageZoomIn').addEventListener('click', () => _setStageZoom(_stageZoom + 0.25));
+        document.getElementById('pcStageZoomVal').addEventListener('click', () => _setStageZoom(1));
+        document.getElementById('pcStageZoomFullBtn').addEventListener('click', () => _openZoomModal(0));
+        document.getElementById('pcZoomPrevPage').addEventListener('click', () => _openZoomModal(_zoomState.pageIdx - 1));
+        document.getElementById('pcZoomNextPage').addEventListener('click', () => _openZoomModal(_zoomState.pageIdx + 1));
+        document.getElementById('pcZoomOutBtn').addEventListener('click', () => _applyZoomScale((_zoomState.scale || 1) - 0.25, 'custom'));
+        document.getElementById('pcZoomInBtn').addEventListener('click', () => _applyZoomScale((_zoomState.scale || 1) + 0.25, 'custom'));
+        zoomOverlay.querySelectorAll('[data-zoom-preset]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const p = btn.dataset.zoomPreset;
+                if (p === 'fit') _applyZoomScale(null, 'fit');
+                else _applyZoomScale(Number(p) || 1, 'preset');
+            });
+        });
+
+        // Arrastar para navegar + roda do mouse + duplo clique + pinça no celular
+        const zoomVp = document.getElementById('pcZoomViewport');
+        let _drag = null;
+        zoomVp.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            _drag = { x: e.clientX, y: e.clientY, sl: zoomVp.scrollLeft, st: zoomVp.scrollTop };
+            zoomVp.classList.add('dragging');
+        });
+        window.addEventListener('mousemove', (e) => {
+            if (!_drag) return;
+            zoomVp.scrollLeft = _drag.sl - (e.clientX - _drag.x);
+            zoomVp.scrollTop = _drag.st - (e.clientY - _drag.y);
+        });
+        window.addEventListener('mouseup', () => {
+            if (!_drag) return;
+            _drag = null;
+            zoomVp.classList.remove('dragging');
+        });
+        zoomVp.addEventListener('wheel', (e) => {
+            if (!_zoomState.open) return;
+            if (e.ctrlKey || e.metaKey || _zoomState.mode !== 'fit') {
+                e.preventDefault();
+                const step = e.deltaY < 0 ? 0.2 : -0.2;
+                _applyZoomScale((_zoomState.scale || 1) + step, 'custom', e.clientX, e.clientY);
+            }
+        }, { passive: false });
+        let _lastTapAt = 0;
+        zoomVp.addEventListener('dblclick', (e) => {
+            if (!_zoomState.open) return;
+            if (_zoomState.mode === 'fit' || (_zoomState.scale || 1) < 1.6) {
+                _applyZoomScale(2, 'preset', e.clientX, e.clientY);
+            } else {
+                _applyZoomScale(null, 'fit');
+            }
+        });
+        let _pinchStart = null;
+        zoomVp.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 2) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                _pinchStart = {
+                    dist: Math.hypot(dx, dy) || 1,
+                    scale: _zoomState.scale || 1,
+                    cx: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+                    cy: (e.touches[0].clientY + e.touches[1].clientY) / 2,
+                };
+            } else if (e.touches.length === 1) {
+                const now = Date.now();
+                if (now - _lastTapAt < 300) {
+                    const t = e.touches[0];
+                    if (_zoomState.mode === 'fit' || (_zoomState.scale || 1) < 1.6) {
+                        _applyZoomScale(2, 'preset', t.clientX, t.clientY);
+                    } else {
+                        _applyZoomScale(null, 'fit');
+                    }
+                    _lastTapAt = 0;
+                } else {
+                    _lastTapAt = now;
+                }
+            }
+        }, { passive: true });
+        zoomVp.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 2 && _pinchStart) {
+                e.preventDefault();
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const dist = Math.hypot(dx, dy) || 1;
+                const nextScale = _pinchStart.scale * (dist / _pinchStart.dist);
+                _applyZoomScale(nextScale, 'custom', _pinchStart.cx, _pinchStart.cy);
+            }
+        }, { passive: false });
+        zoomVp.addEventListener('touchend', (e) => {
+            if (e.touches.length < 2) _pinchStart = null;
+        }, { passive: true });
+
+        document.getElementById('pcPriceFixForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (!_state || _pickerIdx < 0 || !_state.items[_pickerIdx]) return;
+            const parsed = _parseBrNumber(document.getElementById('pcPriceFixInput').value);
+            if (!parsed) {
+                _setPhotoModalStatus('Informe um valor válido (ex.: 1.290,00).', 'erro');
+                return;
+            }
+            const item = _state.items[_pickerIdx];
+            item.cashPrice = parsed;
+            document.getElementById('pcPriceFixForm').classList.remove('show');
+            _setPhotoModalStatus(`Valor R$ ${_fmtMoney(parsed).full} aplicado ao cartão.`);
+            _renderItemsStrip();
+            _renderAllPages();
+        });
+
         document.querySelectorAll('[data-pc-tab]').forEach((btn) => {
             btn.addEventListener('click', () => _setMobileTab(btn.dataset.pcTab));
         });
         document.addEventListener('keydown', (e) => {
             if (e.key !== 'Escape') return;
+            if (zoomOverlay.classList.contains('open')) {
+                e.stopPropagation();
+                _closeZoomModal();
+                return;
+            }
             if (photoOverlay.classList.contains('open')) {
                 e.stopPropagation();
                 _closePhotoModal();
@@ -2303,22 +2577,186 @@
         };
     }
 
+    function _setStageZoom(next) {
+        const clamped = Math.max(1, Math.min(2.5, Math.round(next * 4) / 4));
+        if (clamped === _stageZoom && document.getElementById('pcStage')?.children.length) return;
+        _stageZoom = clamped;
+        const valEl = document.getElementById('pcStageZoomVal');
+        if (valEl) valEl.textContent = `${Math.round(_stageZoom * 100)}%`;
+        _renderAllPages();
+    }
+
+    function _openZoomModal(pageIdx, preserve) {
+        if (!_state) return;
+        const opts = _getRenderOpts(2);
+        const { perPage, pages } = opts.grid;
+        const safePage = Math.max(0, Math.min(pages - 1, Number(pageIdx) || 0));
+        const slice = _state.items.slice(safePage * perPage, (safePage + 1) * perPage);
+        const hiCanvas = _renderPageCanvas(slice, safePage, pages, opts);
+        const fmt = FORMATS[opts.format] || FORMATS.stories;
+
+        // Limpa canvas anterior para liberar memória
+        if (_zoomState.canvas && _zoomState.canvas !== hiCanvas) {
+            _zoomState.canvas.width = _zoomState.canvas.height = 0;
+        }
+        _zoomState = {
+            open: true,
+            pageIdx: safePage,
+            mode: (preserve && preserve.preserveMode) || 'fit',
+            scale: (preserve && preserve.preserveScale) || 1,
+            canvas: hiCanvas,
+            logicalW: hiCanvas._logicalW || fmt.w,
+            logicalH: hiCanvas._logicalH || fmt.h,
+        };
+
+        const host = document.getElementById('pcZoomCanvasHost');
+        if (host) {
+            host.innerHTML = '';
+            host.appendChild(hiCanvas);
+        }
+
+        const nav = document.getElementById('pcZoomPageNav');
+        const navLbl = document.getElementById('pcZoomPageLabel');
+        const prevBtn = document.getElementById('pcZoomPrevPage');
+        const nextBtn = document.getElementById('pcZoomNextPage');
+        if (nav) nav.style.display = pages > 1 ? 'inline-flex' : 'none';
+        if (navLbl) navLbl.textContent = `Pág. ${safePage + 1}/${pages}`;
+        if (prevBtn) prevBtn.disabled = safePage <= 0;
+        if (nextBtn) nextBtn.disabled = safePage >= pages - 1;
+
+        const overlay = document.getElementById('pcZoomOverlay');
+        if (overlay) overlay.classList.add('open');
+
+        // Aplica escala preservada ou "Ajustar" após o layout do overlay estar visível
+        const applyScale = () => {
+            if (preserve && preserve.preserveMode && preserve.preserveMode !== 'fit') {
+                _applyZoomScale(preserve.preserveScale, preserve.preserveMode);
+            } else {
+                _applyZoomScale(null, 'fit');
+            }
+        };
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(applyScale);
+        } else {
+            applyScale();
+        }
+        if (!preserve) {
+            _emit('pro_catalog_zoom_open', { page: safePage + 1, pages });
+        }
+    }
+
+    function _closeZoomModal() {
+        _zoomState.open = false;
+        if (_zoomState.canvas) {
+            _zoomState.canvas.width = _zoomState.canvas.height = 0;
+            _zoomState.canvas = null;
+        }
+        const host = document.getElementById('pcZoomCanvasHost');
+        if (host) host.innerHTML = '';
+        const overlay = document.getElementById('pcZoomOverlay');
+        if (overlay) overlay.classList.remove('open');
+    }
+
+    function _applyZoomScale(targetScale, mode, focalClientX, focalClientY) {
+        if (!_zoomState.open || !_zoomState.canvas) return;
+        const vp = document.getElementById('pcZoomViewport');
+        const host = document.getElementById('pcZoomCanvasHost');
+        const pctEl = document.getElementById('pcZoomPct');
+        const overlay = document.getElementById('pcZoomOverlay');
+        if (!vp || !host) return;
+
+        const pad = vp.clientWidth < 520 ? 20 : 36;
+        const availW = Math.max(200, vp.clientWidth - pad);
+        const availH = Math.max(200, vp.clientHeight - pad);
+        const fitScale = Math.min(availW / _zoomState.logicalW, availH / _zoomState.logicalH);
+
+        const prevScale = _zoomState.scale || fitScale;
+        const nextMode = mode || 'custom';
+        let nextScale;
+        if (nextMode === 'fit' || targetScale == null) {
+            nextScale = fitScale;
+        } else {
+            nextScale = Math.max(0.25, Math.min(3.5, Number(targetScale) || 1));
+        }
+
+        // Mantém o ponto focal sob o cursor/toque ao dar zoom
+        let relX = 0.5;
+        let relY = 0.5;
+        const hostRect = host.getBoundingClientRect();
+        if (typeof focalClientX === 'number' && typeof focalClientY === 'number' && hostRect.width > 0 && hostRect.height > 0) {
+            relX = Math.max(0, Math.min(1, (focalClientX - hostRect.left) / hostRect.width));
+            relY = Math.max(0, Math.min(1, (focalClientY - hostRect.top) / hostRect.height));
+        } else if (prevScale > 0 && hostRect.width > 0 && hostRect.height > 0) {
+            const vpRect = vp.getBoundingClientRect();
+            relX = Math.max(0, Math.min(1, (vpRect.left + vpRect.width / 2 - hostRect.left) / hostRect.width));
+            relY = Math.max(0, Math.min(1, (vpRect.top + vpRect.height / 2 - hostRect.top) / hostRect.height));
+        }
+
+        const cssW = Math.max(120, Math.round(_zoomState.logicalW * nextScale));
+        const cssH = Math.max(120, Math.round(_zoomState.logicalH * nextScale));
+        _zoomState.scale = nextScale;
+        _zoomState.mode = nextMode;
+        _zoomState.canvas.style.width = `${cssW}px`;
+        _zoomState.canvas.style.height = `${cssH}px`;
+
+        if (nextMode === 'fit') {
+            vp.scrollLeft = 0;
+            vp.scrollTop = 0;
+        } else if (typeof focalClientX === 'number' && typeof focalClientY === 'number') {
+            const vpRect = vp.getBoundingClientRect();
+            const offsetInVpX = focalClientX - vpRect.left;
+            const offsetInVpY = focalClientY - vpRect.top;
+            vp.scrollLeft = Math.max(0, Math.round(relX * cssW - offsetInVpX + pad / 2));
+            vp.scrollTop = Math.max(0, Math.round(relY * cssH - offsetInVpY + pad / 2));
+        } else {
+            vp.scrollLeft = Math.max(0, Math.round(relX * cssW - vp.clientWidth / 2 + pad / 2));
+            vp.scrollTop = Math.max(0, Math.round(relY * cssH - vp.clientHeight / 2 + pad / 2));
+        }
+
+        if (pctEl) {
+            pctEl.textContent = nextMode === 'fit' ? 'Ajustar' : `${Math.round(nextScale * 100)}%`;
+        }
+        if (overlay) {
+            overlay.querySelectorAll('[data-zoom-preset]').forEach((btn) => {
+                const p = btn.dataset.zoomPreset;
+                const isActive = (nextMode === 'fit' && p === 'fit')
+                    || (nextMode !== 'fit' && p !== 'fit' && Math.abs(Number(p) - nextScale) < 0.03);
+                btn.classList.toggle('active', isActive);
+            });
+        }
+    }
+
     function _renderAllPages() {
         if (!_state) return;
         const stage = document.getElementById('pcStage');
         const statusEl = document.getElementById('pcStatus');
         const dlBtn = document.getElementById('pcDownloadAllBtn');
         const shareBtn = document.getElementById('pcShareAllBtn');
+        const stageZoomVal = document.getElementById('pcStageZoomVal');
         if (!stage) return;
 
-        const opts = _getRenderOpts(1);
+        const renderScale = _stageZoom > 1 ? 2 : 1;
+        const opts = _getRenderOpts(renderScale);
         const { perPage, pages } = opts.grid;
         const fmt = FORMATS[opts.format] || FORMATS.stories;
+
+        stage.dataset.zoomed = _stageZoom > 1 ? '1' : '0';
+        if (stageZoomVal) stageZoomVal.textContent = `${Math.round(_stageZoom * 100)}%`;
+
+        const basePreviewH = typeof window !== 'undefined' && window.innerWidth <= 860
+            ? Math.max(260, Math.min(460, window.innerHeight - 300))
+            : 520;
 
         stage.innerHTML = '';
         for (let p = 0; p < pages; p++) {
             const slice = _state.items.slice(p * perPage, (p + 1) * perPage);
             const canvas = _renderPageCanvas(slice, p, pages, opts);
+            if (_stageZoom > 1) {
+                const targetH = Math.round(basePreviewH * _stageZoom);
+                const targetW = Math.round(targetH * (fmt.w / fmt.h));
+                canvas.style.width = `${targetW}px`;
+                canvas.style.height = `${targetH}px`;
+            }
 
             const wrap = document.createElement('div');
             wrap.className = 'pc-page-card';
@@ -2363,6 +2801,14 @@
             lbl.textContent = pages > 1 ? `Página ${p + 1} de ${pages}` : `${fmt.w * 2}×${fmt.h * 2} (4K)`;
             actions.appendChild(lbl);
 
+            const btnZoom = document.createElement('button');
+            btnZoom.type = 'button';
+            btnZoom.className = 'pc-btn pc-btn-sm pc-page-zoom-btn';
+            btnZoom.textContent = '🔍 Zoom';
+            btnZoom.title = 'Ampliar esta página em alta resolução';
+            btnZoom.addEventListener('click', () => _openZoomModal(p));
+            actions.appendChild(btnZoom);
+
             const btnSave = document.createElement('button');
             btnSave.type = 'button';
             btnSave.className = 'pc-btn pc-btn-sm pc-btn-primary';
@@ -2398,7 +2844,14 @@
         if (statusEl) {
             const loaded = _state.items.filter((i) => i.photoCanvas).length;
             const photoTxt = _state.prefs.showPhotos ? ` · ${loaded}/${_state.items.length} fotos` : '';
-            statusEl.textContent = `${_state.items.length} produtos · ${pages} página(s) · ${fmt.w * 2}×${fmt.h * 2}${photoTxt}`;
+            const missingPriceCount = _state.items.filter((i) => !_itemHasPrice(i)).length;
+            statusEl.innerHTML = `${_esc(`${_state.items.length} produtos · ${pages} página(s) · ${fmt.w * 2}×${fmt.h * 2}${photoTxt}`)}`
+                + (missingPriceCount > 0 ? `<span class="pc-status-warn">⚠️ ${missingPriceCount} sem valor</span>` : '');
+        }
+        if (_zoomState.open) {
+            const prevMode = _zoomState.mode;
+            const prevScale = _zoomState.scale;
+            _openZoomModal(Math.min(_zoomState.pageIdx, pages - 1), { preserveMode: prevMode, preserveScale: prevScale });
         }
     }
 
@@ -2407,7 +2860,8 @@
         const stripEl = document.getElementById('pcItemsStrip');
         if (!listEl || !_state) return;
 
-        if (stripEl) stripEl.style.display = _state.prefs.showPhotos ? 'flex' : 'none';
+        const hasMissingPrice = _state.items.some((i) => !_itemHasPrice(i));
+        if (stripEl) stripEl.style.display = (_state.prefs.showPhotos || hasMissingPrice) ? 'flex' : 'none';
 
         listEl.innerHTML = '';
         _state.items.forEach((it, idx) => {
@@ -2428,6 +2882,12 @@
             const nameEl = document.createElement('span');
             nameEl.textContent = it.color ? `${it.name} · ${it.color}` : it.name;
             btn.appendChild(nameEl);
+            if (!_itemHasPrice(it)) {
+                const warnEl = document.createElement('span');
+                warnEl.className = 'pc-no-price-badge';
+                warnEl.textContent = '⚠️ Sem valor';
+                btn.appendChild(warnEl);
+            }
             btn.addEventListener('click', () => _openPhotoModal(idx));
             listEl.appendChild(btn);
         });
@@ -2510,6 +2970,12 @@
         document.getElementById('pcPhotoQuery').value = item.searchQuery || item.name;
         document.getElementById('pcPhotoLink').value = '';
         document.getElementById('pcPhotoFile').value = '';
+        const priceFixForm = document.getElementById('pcPriceFixForm');
+        const priceFixInput = document.getElementById('pcPriceFixInput');
+        if (priceFixForm && priceFixInput) {
+            priceFixInput.value = '';
+            priceFixForm.classList.toggle('show', !_itemHasPrice(item));
+        }
         _renderPhotoModalCurrent(item);
 
         const overlay = document.getElementById('pcPhotoOverlay');
@@ -2851,6 +3317,8 @@
         }
 
         _pickerIdx = -1;
+        _stageZoom = 1;
+        _closeZoomModal();
         _state = {
             title: String(opts.title || 'OFERTAS DO DIA').trim() || 'OFERTAS DO DIA',
             subtitle: String(opts.subtitle || '').trim(),
@@ -2903,6 +3371,8 @@
         _token += 1;
         _photoSearchToken += 1;
         _pickerIdx = -1;
+        _stageZoom = 1;
+        _closeZoomModal();
         const photoOverlay = document.getElementById('pcPhotoOverlay');
         if (photoOverlay) photoOverlay.classList.remove('open');
         const overlay = document.getElementById('pcOverlay');

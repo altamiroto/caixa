@@ -2490,8 +2490,8 @@
         items: itens.map(function (v) {
           const p = v.produto || {};
           const nome = String(p.nome || '').trim();
-          const preco = Number(p.valor_venda || p.preco_venda || p.preco || 0) || null;
-          return { name: nome, cashPrice: preco, rawText: nome };
+          const rawPreco = p.valor_venda || p.preco_venda || p.preco || null;
+          return { name: nome, cashPrice: rawPreco, rawText: nome };
         }),
         generatorUrl: '../geradorcatalogo/',
       });
