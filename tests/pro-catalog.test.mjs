@@ -538,10 +538,10 @@ test("E2E Calculadora: parseProducts + Catálogo Pro nunca deixam cartão sem pr
 
   const listaReal = [
     "Fogao 6 Bocas Consul Branco CFS6NABUNA - R$ 1.970,00",
-    "Fogão Consul 6 bocas Branco - R$ 2.240,0",
-    "Fogão de Piso 6 Bocas Itatiaia Star New Mesa de Inox - R$ 1.090.00",
-    "*Fogão de Piso 5 Bocas CFS5VAR - R$ 2.270,00.*",
-    "Fogão a Gás de Piso 6 Bocas GLP Clarice Delicato Preta - R$ 1.480,00 (Bivolt)",
+    "Fogão Consul 6 bocas Branco – R$ 2.240,0",
+    "Fogão de Piso 6 Bocas Itatiaia Star New Mesa de Inox - R$ 1.090.00 ou 10x de R$ 109,00",
+    "*Fogão de Piso 5 Bocas CFS5VAR - R$ 2.270,00 (frete R$ 0,00).*",
+    "Fogão a Gás de Piso 6 Bocas GLP Clarice Delicato Preta - de R$ 1.690,00 por R$ 1.480,00 (Bivolt)",
   ].join("\n");
   await page.fill("#productList", listaReal);
   await page.click("button[onclick='processList()']");
@@ -551,6 +551,14 @@ test("E2E Calculadora: parseProducts + Catálogo Pro nunca deixam cartão sem pr
   // Verifica que todos os 5 fogões foram parseados com preços corretos (> 0)
   const parsedPrices = await page.evaluate(() => products.map((p) => p.preco));
   assert.deepEqual(parsedPrices, [1970, 2240, 1090, 2270, 1480]);
+
+  // Verifica que arredondarParaMultiplo(0, 5) nunca gera "-0,00"
+  const zeroFmt = await page.evaluate(() => {
+    const v = arredondarParaMultiplo(0, 5);
+    return { isNegZero: Object.is(v, -0), str: v.toLocaleString("pt-BR", { minimumFractionDigits: 2 }) };
+  });
+  assert.equal(zeroFmt.isNegZero, false, "arredondarParaMultiplo(0) nunca deve retornar -0");
+  assert.equal(zeroFmt.str, "0,00", "zero formatado sem sinal negativo");
 
   // Testa também entrada maior que o item mais barato (R$ 1.300 > R$ 1.090):
   // o cartão do Itatiaia ainda deve exibir preço à vista em vez de ficar em branco!

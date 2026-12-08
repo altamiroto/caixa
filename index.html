@@ -3064,10 +3064,11 @@ Capa silicone R$ 50,00
         }
         function arredondarParaMultiplo(valor, fator) {
             if (!(fator > 0)) fator = 1;
+            if (!(valor > 0)) return 0;
             // 0.07 / 0.01 dá 7.000000000000001 no JavaScript e o ceil subiria para 0.08.
             // A folga de 1e-9 ignora esse resíduo; no fim, fica em centavos exatos.
             const multiplo = Math.ceil(valor / fator - 1e-9) * fator;
-            return Math.round(multiplo * 100) / 100;
+            return Math.round(multiplo * 100) / 100 || 0;
         }
         function calcularValorComDesconto(valorBase, overrides) {
             const ov = overrides || {};
@@ -3398,31 +3399,44 @@ Capa silicone R$ 50,00
             return Number.isFinite(n) && n > 0 ? n : NaN;
         }
         function parseProducts(text) {
-            const cleanText = text.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|\u00A9|\u00AE|[\u2000-\u3300]/g, '');
+            // Preserva traços (–/—) e espaços Unicode antes de limpar emojis/símbolos
+            const cleanText = String(text || '')
+                .replace(/[\u2012-\u2015]/g, '-')
+                .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+                .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|\u00A9|\u00AE|[\u2000-\u3300]/g, '');
             const lines = cleanText.split('\n');
             const prods = [];
             const rsRegex = /R\$\s*(\d{1,3}(?:[.\s]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/gi;
-            const trailingPriceRegex = /(?:[-–—:]\s*|\s+)(\d{1,3}(?:[.\s]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*[*_`~.,;]*$/;
+            const trailingPriceRegex = /(?:[-:]\s*|\s+)(\d{1,3}(?:[.\s]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*[*_`~.,;]*$/;
+            const rsSecondaryCtx = /(?:\b\d{1,2}\s*x|\bparcelas?|\bfrete|\beconomiz\w*|\bdesconto)\s*(?:de\s*)?$/i;
             lines.forEach(line => {
                 const trimmed = line.trim();
                 if (trimmed.length === 0 || trimmed.match(/^[📌📢Ⓜ️✳️❇☑️📺]/)) return;
                 let price = NaN;
                 let name = '';
-                // 1) Prioriza preço explícito com "R$" (última ocorrência na linha)
-                let lastRs = null;
+                // 1) Prioriza preço explícito com "R$" (ignora R$ 0,00 e prefere preço principal em vez de parcela/frete)
+                const rsMatches = [];
                 let m;
                 rsRegex.lastIndex = 0;
-                while ((m = rsRegex.exec(trimmed)) !== null) lastRs = m;
-                if (lastRs) {
-                    price = _parsePrecoBr(lastRs[1]);
-                    const before = trimmed.substring(0, lastRs.index);
-                    const after = trimmed.substring(lastRs.index + lastRs[0].length)
+                while ((m = rsRegex.exec(trimmed)) !== null) {
+                    const val = _parsePrecoBr(m[1]);
+                    if (Number.isFinite(val) && val > 0) {
+                        const ctxBefore = trimmed.substring(Math.max(0, m.index - 28), m.index).replace(/[*_`~]+/g, '').trim();
+                        rsMatches.push({ match: m, val, secondary: rsSecondaryCtx.test(ctxBefore) });
+                    }
+                }
+                const chosenRs = rsMatches.filter(x => !x.secondary).pop() || rsMatches[rsMatches.length - 1] || null;
+                if (chosenRs) {
+                    price = chosenRs.val;
+                    const matchObj = chosenRs.match;
+                    const before = trimmed.substring(0, matchObj.index);
+                    const after = trimmed.substring(matchObj.index + matchObj[0].length)
                         .replace(/^[*_`~.,;:\s]+/, '')
                         .replace(/^\s*(?:à\s*vista|a\s*vista|no\s*pix|dinheiro(?:\/pix)?)\b/i, '')
                         .trim();
-                    name = (before + (after ? ' ' + after : ''))
+                    name = (before + (after && !rsSecondaryCtx.test(after) && !/^(?:ou\s+\d|em\s+\d)/i.test(after) ? ' ' + after : ''))
                         .replace(/[`*]/g, '')
-                        .replace(/[\s\-–—:]+$/g, '')
+                        .replace(/[\s\-:]+$/g, '')
                         .replace(/\s+/g, ' ')
                         .trim();
                 }
@@ -3433,7 +3447,7 @@ Capa silicone R$ 50,00
                         price = _parsePrecoBr(match[1]);
                         name = trimmed.substring(0, match.index)
                             .replace(/[`*]/g, '')
-                            .replace(/[\s\-–—:]+$/g, '')
+                            .replace(/[\s\-:]+$/g, '')
                             .replace(/\s+/g, ' ')
                             .trim();
                     }
@@ -3666,7 +3680,10 @@ Capa silicone R$ 50,00
                 <th title="Buscar imagens (SearXNG ou Google Imagens)">🖼️ 🔍</th>
             </tr></thead><tbody>`;
             prods.forEach((p, i) => {
-                const price = `R$ ${p.preco.toLocaleString('pt-BR',{minimumFractionDigits:2})}`;
+                const precoNum = Number(p.preco) || 0;
+                const price = precoNum > 0
+                    ? `R$ ${precoNum.toLocaleString('pt-BR',{minimumFractionDigits:2})}`
+                    : `<span style="color:#b45309;font-weight:700;" title="Preço zerado — clique em ✏️ para corrigir">⚠️ R$ 0,00</span>`;
                 const adj = getProductAdj(i);
                 const hasAdj = hasProductAdj(i);
                 const btnClass = `btn-adj${hasAdj ? ' has-adj' : ''}`;
@@ -3853,6 +3870,7 @@ Capa silicone R$ 50,00
         }
         // Produtos que ficaram sem cálculo porque a entrada passa do valor (preenchido por calcularParcelasParaUmProduto)
         var _semParcelar = [];
+        var _valorZerado = [];
         function _brl(v) { return 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
         function calcularParcelas() {
@@ -3860,6 +3878,7 @@ Capa silicone R$ 50,00
             const res = [];
             const config = getParcelasSelecionadas();
             _semParcelar = [];
+            _valorZerado = [];
             let aviso = '';
             if (_usandoProdutos()) {
                 const blocos = [];
@@ -3874,10 +3893,15 @@ Capa silicone R$ 50,00
                     res.push(b);
                     if (i < blocos.length - 1) res.push('\n' + '━'.repeat(20));
                 });
+                const avisos = [];
                 if (_semParcelar.length) {
-                    aviso = `A entrada de ${_brl(entrada)} passa do preço de: ${_semParcelar.map(x => x.nome).join(', ')}. ` +
-                        (_semParcelar.length > 1 ? 'Esses produtos ficaram' : 'Esse produto ficou') + ' fora do resultado.';
+                    avisos.push(`A entrada de ${_brl(entrada)} passa do preço de: ${_semParcelar.map(x => x.nome).join(', ')}. ` +
+                        (_semParcelar.length > 1 ? 'Esses produtos ficaram' : 'Esse produto ficou') + ' fora do resultado.');
                 }
+                if (_valorZerado.length) {
+                    avisos.push(`⚠️ Valor zerado em: ${_valorZerado.map(x => `${x.nome} (base ${_brl(x.base)})`).join(', ')}. Confira o preço ou desconto na tabela (✏️).`);
+                }
+                aviso = avisos.join(' ');
             } else {
                 const textoBase = String(valorBaseInput.value || '').trim();
                 const base = parseFloat(valorBaseInput.value);
@@ -3914,6 +3938,9 @@ Capa silicone R$ 50,00
             const emoDinheiro = emoAtivo ? emoticonDinheiroInput.value : "";
             const emoCartao   = emoAtivo ? emoticonCartaoInput.value   : "";
             let valLiq = calcularValorComDesconto(valorBase, overrides);
+            if (valLiq <= 0) {
+                _valorZerado.push({ nome: nomeAviso || nome || 'produto', base: Number(valorBase) || 0 });
+            }
             if (valLiq < ent) {
                 _semParcelar.push({ nome: nomeAviso || nome || 'valor', valor: valLiq });
                 return '';
