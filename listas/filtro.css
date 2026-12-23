@@ -1,0 +1,460 @@
+/*
+ * Visual do filtro de lista. As cores vêm de shared/visual.css. A lista colada
+ * fica no papel; os produtos separados, na mesa. Na gaveta da calculadora
+ * (coluna estreita) as duas partes ficam uma embaixo da outra.
+ */
+* {
+  box-sizing: border-box;
+}
+body {
+  min-height: 100vh;
+  margin: 0;
+  overflow-x: clip;
+  background: var(--v-papel);
+  color: var(--v-tinta);
+  font: 15px/1.45 var(--v-texto);
+  -webkit-font-smoothing: antialiased;
+}
+.container {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  overflow-x: clip;
+}
+.ficha {
+  padding: 0 20px;
+}
+.topo {
+  padding: 18px 0 8px;
+}
+h1 {
+  margin: 0;
+  font: 800 21px/1.1 var(--v-titulo);
+  letter-spacing: -0.4px;
+}
+.indice {
+  margin: 0 -20px;
+  padding: 0 11px;
+  border-bottom: 1px solid var(--v-fio);
+}
+.na-gaveta :is(.topo, .indice) {
+  display: none;
+}
+.bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--v-fio);
+}
+.bloco__titulo {
+  font: 800 16px/1.2 var(--v-titulo);
+  letter-spacing: -0.1px;
+}
+.dupla {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.nota {
+  margin: 6px 0 18px;
+  color: var(--v-suave);
+  font-size: 13px;
+}
+
+/* campos */
+/* :where() prende as regras de tag à página: os modais de shared/ têm as suas. */
+:where(.container) textarea,
+:where(.container) input[type='text'] {
+  width: 100%;
+  border: 1px solid var(--v-fio);
+  border-radius: 7px;
+  background: var(--v-papel-claro);
+  color: var(--v-tinta);
+}
+:where(.container) textarea {
+  display: block;
+  min-height: 240px;
+  padding: 12px;
+  font: 14px/1.55 var(--v-mono);
+  resize: vertical;
+}
+#aiPrompt {
+  min-height: 170px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+::placeholder {
+  color: var(--v-dica);
+  opacity: 1;
+}
+:where(.container) :is(textarea, input[type='text']):focus {
+  border-color: var(--v-magenta);
+  outline: 2px solid var(--v-magenta);
+  outline-offset: -1px;
+}
+:is(button, a, input[type='checkbox']):focus-visible {
+  outline: 2px solid var(--v-magenta);
+  outline-offset: 2px;
+}
+.mesa > .mesa__conteudo > :not(.product-list-container) :focus-visible {
+  outline-color: var(--v-mesa-tinta);
+}
+
+/* botões */
+:where(.container) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--v-fio);
+  border-radius: 7px;
+  background: var(--v-papel-claro);
+  color: var(--v-tinta);
+  font: 600 14.5px/1.15 var(--v-texto);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+:where(.container) button:hover {
+  border-color: var(--v-tinta);
+}
+:where(.container) button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+#processButton {
+  border-color: var(--v-tinta);
+  background: var(--v-tinta);
+  color: var(--v-tinta-inversa);
+}
+
+/* opções avançadas */
+.config-section {
+  border-bottom: 1px solid var(--v-fio);
+}
+.config-toggle {
+  justify-content: space-between;
+  width: 100%;
+  min-height: 54px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: 800 16px/1.2 var(--v-titulo);
+}
+#toggleIcon {
+  color: var(--v-magenta);
+  font-size: 13px;
+}
+#advancedOptions {
+  padding: 4px 0 20px;
+}
+#advancedOptions > label {
+  color: var(--v-suave);
+  font: 600 13px/1.3 var(--v-texto);
+}
+.config-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.config-option label {
+  font: 500 14.5px/1.3 var(--v-texto);
+  cursor: pointer;
+}
+.config-option input {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--v-chave);
+  appearance: none;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.config-option input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s ease;
+}
+.config-option input:checked {
+  background: var(--v-magenta);
+}
+.config-option input:checked::after {
+  transform: translateX(14px);
+}
+
+/* mensagens */
+.error-message {
+  padding: 10px 12px;
+  border: 1px solid var(--v-erro-fio);
+  border-radius: 7px;
+  background: var(--v-erro-veu);
+  color: var(--v-erro);
+  font-size: 14px;
+}
+.loading-indicator {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  color: var(--v-suave);
+  font-size: 14px;
+}
+.loading-indicator.show {
+  display: flex;
+}
+.spinner {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--v-fio);
+  border-top-color: var(--v-magenta);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.copy-message {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  z-index: 1000;
+  padding: 10px 18px;
+  border-radius: 7px;
+  background: var(--v-tinta);
+  color: var(--v-tinta-inversa);
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 0.2s ease;
+}
+.copy-message.show {
+  opacity: 1;
+}
+
+/* mesa: os produtos separados */
+.mesa {
+  flex: 1;
+  padding: 24px 20px calc(28px + env(safe-area-inset-bottom, 0px));
+}
+.mesa__vazio {
+  max-width: 46ch;
+  margin: 8px 0 0;
+  color: var(--v-mesa-suave);
+}
+.mesa__vazio strong {
+  color: var(--v-mesa-tinta);
+}
+.mesa__vazio:has(+ .product-list-container[style*='block']) {
+  display: none;
+}
+.product-list-container {
+  margin-top: 14px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--v-papel-claro);
+  box-shadow: var(--v-sombra);
+  color: var(--v-tinta);
+}
+.select-all-container {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 8px 14px;
+  border-bottom: 1px dashed var(--v-fio-forte);
+}
+.select-all-container label {
+  font-weight: 600;
+  cursor: pointer;
+}
+.dica {
+  margin-left: auto;
+  color: var(--v-suave);
+  font: 500 11.5px/1.3 var(--v-mono);
+  text-align: right;
+}
+:is(.product-checkbox, #selectAll) {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  accent-color: var(--v-magenta);
+  cursor: pointer;
+}
+.product-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 10px 12px 14px;
+  border-bottom: 1px solid var(--v-fio);
+  cursor: pointer;
+}
+.product-item:last-child {
+  border-bottom: 0;
+}
+.product-item:hover {
+  background: var(--v-papel);
+}
+.product-item:has(.product-checkbox:checked) {
+  box-shadow: inset 3px 0 0 var(--v-magenta);
+}
+.product-content {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  pointer-events: none;
+}
+.product-checkbox {
+  margin-top: 1px;
+  pointer-events: all;
+}
+.product-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 500 13.5px/1.5 var(--v-mono);
+}
+.product-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+.image-modal-trigger,
+.image-search-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  min-height: 38px;
+  padding: 0;
+  border: 1px solid var(--v-fio);
+  border-radius: 7px;
+  background: var(--v-papel-claro);
+  color: var(--v-suave);
+}
+:is(.image-modal-trigger, .image-search-link):hover {
+  border-color: var(--v-tinta);
+  color: var(--v-tinta);
+}
+.list-bottom-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.list-bottom-actions button {
+  flex: 1 1 calc(50% - 8px);
+}
+.list-bottom-actions #copyButton {
+  flex-basis: 100%;
+  min-height: 52px;
+  border-color: var(--v-magenta);
+  background: var(--v-magenta);
+  color: #fff;
+  font-size: 16px;
+}
+.list-bottom-actions #copyButton:hover {
+  border-color: var(--v-magenta-escuro);
+  background: var(--v-magenta-escuro);
+}
+#sendQueueButton,
+#proCatalogButton {
+  display: none;
+}
+#sendQueueButton:disabled {
+  border-color: rgba(227, 239, 232, 0.28);
+  background: none;
+  color: var(--v-mesa-suave);
+  opacity: 1;
+}
+.sq-btn-ico {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.share-link-container {
+  display: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 20px;
+}
+.share-link-container.show {
+  display: grid;
+}
+.share-link-container label {
+  grid-column: 1 / -1;
+  color: var(--v-mesa-suave);
+  font: 600 13px/1.3 var(--v-texto);
+}
+#shareableLink {
+  min-width: 0;
+  padding: 0 12px;
+  border-color: rgba(227, 239, 232, 0.28);
+  background: transparent;
+  color: var(--v-mesa-tinta);
+  font: 500 13px/1.3 var(--v-mono);
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 980px) {
+  .container {
+    display: grid;
+    grid-template-columns: minmax(0, 560px) minmax(0, 720px);
+    justify-content: center;
+  }
+  .ficha {
+    padding: 0 32px 40px;
+  }
+  .indice {
+    margin: 0 -32px;
+    padding: 0 23px;
+  }
+  textarea#productList {
+    min-height: 48vh;
+  }
+  .mesa {
+    padding: 26px 40px 40px;
+  }
+  /* A mesa vai até a borda da janela; os produtos não esticam junto. */
+  .mesa::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 100%;
+    width: 50vw;
+    background: inherit;
+  }
+}
+@media (max-width: 420px) {
+  .ficha,
+  .mesa {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+  .indice {
+    margin: 0 -16px;
+    padding: 0 7px;
+  }
+}
