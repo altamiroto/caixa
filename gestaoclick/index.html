@@ -5,26 +5,29 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Estoque - JETA</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"
+    rel="stylesheet" />
   <style>
-    /* Os nomes antigos seguem valendo aqui; as cores vêm de shared/visual.css e o
-       visual da página está em estoque.css, carregado depois deste bloco. */
-    body {
-      --primary-color: var(--v-tinta);
-      --secondary-color: var(--v-tinta);
-      --accent-color: var(--v-magenta);
-      --danger-color: var(--v-erro);
-      --success-color: var(--v-ok);
-      --bg-primary: var(--v-papel);
-      --bg-secondary: var(--v-papel-claro);
-      --text-primary: var(--v-tinta);
-      --text-secondary: var(--v-suave);
-      --border-color: var(--v-fio);
-      --border-strong: var(--v-fio-forte);
-      --text-muted: var(--v-dica);
-      --shadow: none;
-      --shadow-hover: none;
-      --shadow-float: var(--v-sombra);
-      --radius: 7px;
+    :root {
+      --primary-color: #1a1a1a;
+      --secondary-color: #4a4a4a;
+      --accent-color: #333333;
+      --danger-color: #c0392b;
+      --success-color: #27ae60;
+
+      --bg-primary: #f5f5f5;
+      --bg-secondary: #ffffff;
+      --text-primary: #1a1a1a;
+      --text-secondary: #6b6b6b;
+      --border-color: #e0e0e0;
+      --border-strong: #c8c8c8;
+      --text-muted: #aaaaaa;
+
+      --shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+      --shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.12);
+      --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.15);
+      --radius: 12px;
     }
 
     * {
@@ -536,7 +539,7 @@
     }
 
     #lista-carrinho:empty::after {
-      content: 'Toque no + de um produto para montar o pedido.';
+      content: '🛒 Seu carrinho está vazio.';
       display: block;
       text-align: center;
       padding: 30px 16px;
@@ -1582,37 +1585,150 @@
     }
     .ia-btn-mover { background: #3498db; flex: 1; padding: 12px; border: none; border-radius: 10px; color: #fff; font-weight: 700; cursor: pointer; display: none; align-items: center; justify-content: center; gap: 8px; transition: all 0.2s; }
     .ia-btn-mover:hover { background: #2980b9; transform: translateY(-1px); }
+
+    /* ══════════ Tema moderno (camada final — só aparência) ══════════
+       tinta #141A22 · papel #FFFFFF · fundo #EEF1F5 · linha #DDE2EA · grafite #5A6474
+       gel #0E7C86 (ação) · verde #1F8A4C (com estoque) · coral #C8372D (sem estoque) */
+    :root {
+      --primary-color: #141A22; --secondary-color: #2A323D; --accent-color: #0E7C86;
+      --danger-color: #C8372D; --success-color: #1F8A4C;
+      --bg-primary: #EEF1F5; --bg-secondary: #FFFFFF; --text-primary: #141A22; --text-secondary: #5A6474;
+      --border-color: #DDE2EA; --border-strong: #B9C2CF; --text-muted: #8A93A1;
+      --gel: #0E7C86; --gel-soft: #E3F3F4; --gel-ink: #0A5F67;
+      --shadow: 0 1px 2px rgba(20,26,34,0.05), 0 1px 1px rgba(20,26,34,0.03);
+      --shadow-hover: 0 12px 28px -16px rgba(20,26,34,0.3);
+      --shadow-float: 0 18px 40px -14px rgba(20,26,34,0.45);
+      --font-display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+      --font-body: "Instrument Sans", "DM Sans", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "DM Mono", ui-monospace, Consolas, monospace;
+    }
+    body { font-family: var(--font-body); background: var(--bg-primary); -webkit-font-smoothing: antialiased; }
+    input[type="text"], textarea, select, button { font-family: var(--font-body); }
+
+    header {
+      height: 64px; justify-content: flex-start; padding: 0 max(16px, calc((100% - 900px) / 2 + 16px));
+      background: rgba(255,255,255,0.88); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px);
+      box-shadow: none; border-bottom: 1px solid var(--border-color);
+    }
+    header h1 {
+      display: flex; align-items: baseline; gap: 10px;
+      font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; letter-spacing: -0.03em;
+      background: none; -webkit-text-fill-color: currentColor; color: var(--text-primary);
+    }
+    header h1 .loja {
+      font-family: var(--font-mono); font-weight: 700; font-size: 0.68rem; letter-spacing: 0.14em;
+      color: var(--gel-ink); background: var(--gel-soft); border: 1px solid #A9D8DC; border-radius: 6px; padding: 3px 7px;
+      transform: translateY(-2px);
+    }
+
+    .layout { gap: 16px; padding-top: 20px; }
+    .section-card { border: 1px solid var(--border-color); border-radius: 18px; box-shadow: var(--shadow); padding: 18px 20px; }
+    .section-card:hover { box-shadow: var(--shadow); }
+    .section-title {
+      font-family: var(--font-display); text-transform: none; letter-spacing: -0.01em; font-size: 1.08rem; font-weight: 700; margin-bottom: 14px;
+    }
+    .btn-lote-ia {
+      margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+      background: var(--gel-soft); color: var(--gel-ink); border: 1px solid #A9D8DC; border-radius: 10px;
+      padding: 7px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s;
+    }
+    .btn-lote-ia:hover { background: #CFEBEE; border-color: var(--gel); }
+    .ico { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    .input-icon { display: inline-flex; color: var(--text-muted); }
+    input[type="text"] { border: 1px solid var(--border-color); border-radius: 12px; background: #F7F9FB; padding: 12px 12px 12px 40px; font-size: 15px; }
+    input[type="text"]:focus { border-color: var(--gel); background: #fff; box-shadow: 0 0 0 3px rgba(14,124,134,0.16); }
+    .btn { border-radius: 12px; font-weight: 600; }
+    .btn-primary { background: var(--primary-color); }
+    .btn-primary:hover { background: var(--secondary-color); }
+
+    /* Categorias: pílulas em uma linha rolável */
+    #container-abas-grupos {
+      top: 64px; background: rgba(238,241,245,0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      border: none; padding: 8px 0; margin: -8px 0 0;
+    }
+    .tabs-container { gap: 6px; padding: 2px; }
+    .tab-item {
+      font-family: var(--font-body); font-size: 0.8rem; font-weight: 600; letter-spacing: 0; text-transform: none;
+      background: #fff; color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: 999px;
+      padding: 7px 14px; box-shadow: none; transition: background .15s, color .15s, border-color .15s;
+    }
+    .tab-item:hover { color: var(--text-primary); border-color: var(--border-strong); background: #fff; transform: none; }
+    .tab-item.active { background: var(--primary-color); color: #fff; border-color: var(--primary-color); box-shadow: none; }
+
+    /* Listas de produtos */
+    .secao-header { padding: 14px 18px; border-bottom: 1px solid var(--border-color); background: #fff; }
+    .secao-label { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-display); font-weight: 700; font-size: 1rem; text-transform: none; letter-spacing: -0.01em; color: var(--text-primary); }
+    .secao-label::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--success-color); box-shadow: 0 0 0 3px rgba(31,138,76,0.15); }
+    .secao-zero::before { background: var(--danger-color); box-shadow: 0 0 0 3px rgba(200,55,45,0.14); }
+    .secao-count { font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-secondary); background: #F3F5F8; border: 1px solid var(--border-color); border-radius: 999px; padding: 3px 9px; }
+    th { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); background: #FAFBFC; font-weight: 500; }
+    td { border-bottom-color: #EEF1F5; }
+    .tabela-produtos-base tbody tr.clicavel { transition: background .12s; }
+    .tabela-produtos-base tbody tr.clicavel:hover { background: #F7F9FB; }
+    .tabela-produtos-base tbody tr.clicavel .prod-nome { font-weight: 600; color: var(--text-primary); }
+    .tabela-produtos-base tbody tr.clicavel:hover .prod-nome { color: var(--gel-ink); }
+    .ult-mov { font-family: var(--font-mono); font-size: 0.66rem; color: var(--text-muted); }
+    .tabela-produtos-base td:nth-child(3), .tabela-produtos-base th:nth-child(3) { width: 1%; }
+
+    /* Assinatura: quantidade como etiqueta de prateleira */
+    .tag-estoque-ok, .tag-estoque-zero {
+      font-family: var(--font-mono); font-weight: 700; font-size: 0.8rem; min-width: 34px; justify-content: center;
+      display: inline-flex; padding: 3px 8px 3px 12px; border-radius: 4px 8px 8px 4px; position: relative;
+      background: #E7F4EC; color: #17663A; border: 1px solid #B8DEC6;
+    }
+    .tag-estoque-ok::before, .tag-estoque-zero::before {
+      content: ""; position: absolute; left: 4px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: currentColor; opacity: 0.55;
+    }
+    .tag-estoque-zero { background: #FBECEA; color: #A22D25; border-color: #F0C6C1; }
+
+    .acoes-linha { display: inline-flex; align-items: center; gap: 6px; }
+    .btn-fotos {
+      display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px;
+      background: #fff; color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: 9px;
+      font-size: 0.75rem; font-weight: 600; cursor: pointer; transition: color .15s, border-color .15s, background .15s;
+    }
+    .btn-fotos:hover { color: var(--gel-ink); border-color: var(--gel); background: var(--gel-soft); }
+    .btn-add { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--border-color); background: var(--primary-color); color: #fff; font-size: 17px; }
+    .btn-add:hover { background: var(--gel); border-color: var(--gel); color: #fff; transform: none; }
+    .btn-add:disabled { background: #F3F5F8; color: var(--text-muted); border-color: var(--border-color); }
+    .status-msg { color: var(--text-secondary); font-size: 0.9rem; }
+    .carregando-pulso { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border-color); border-top-color: var(--gel); animation: girar .8s linear infinite; vertical-align: -4px; margin-right: 8px; }
+    @keyframes girar { to { transform: rotate(360deg); } }
+
+    /* Carrinho */
+    .fab-pill { font-family: var(--font-body); font-weight: 600; background: var(--primary-color); border-radius: 999px; box-shadow: var(--shadow-float); display: inline-flex; align-items: center; gap: 8px; }
+    #carrinho-painel { border: 1px solid var(--border-color); border-radius: 18px; box-shadow: var(--shadow-float); }
+    .carrinho-header h2 { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.01em; }
+    #badge-float { font-family: var(--font-mono); background: var(--gel); }
+    #btn-copiar { background: var(--gel); }
+    #btn-copiar:hover { background: var(--gel-ink); }
+
+    :focus-visible { outline: 2px solid var(--gel); outline-offset: 2px; }
+    @media (max-width: 600px) {
+      header { height: 56px; }
+      #container-abas-grupos { top: 56px; }
+      header h1 { font-size: 1.2rem; }
+      .section-card { padding: 14px; border-radius: 16px; }
+      .btn-fotos { width: 30px; padding: 0; justify-content: center; }
+      .btn-fotos span { display: none; }
+      .tabs-container { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
   </style>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=IBM+Plex+Mono:wght@500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="../shared/visual.css">
-  <link rel="stylesheet" href="estoque.css">
 </head>
 
 <body>
-  <script src="../shared/tema.js"></script>
 
   <header>
-    <div class="marca">
-      <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="8"/><path d="M16 2v28M2 16h28"/><path d="M16 8a8 8 0 0 1 8 8h-8z" fill="currentColor" stroke="none"/></svg>
-      <div class="marca__txt">
-        <h1>Estoque</h1>
-        <p class="marca__sub">JETA</p>
-      </div>
-    </div>
-    <nav class="indice" aria-label="Ferramentas">
-      <a href="../">Calculadora</a>
-      <a href="../listas/">Filtro de lista</a>
-      <span aria-current="page">Estoque</span>
-      <a href="../geradorcatalogo/">Catálogos</a>
-    </nav>
+    <h1>Estoque <span class="loja">JETA</span></h1>
   </header>
 
   <div class="layout">
 
     <!-- Container de Abas Dinâmicas por Grupo (Fixo no Topo) -->
-    <div id="container-abas-grupos">
+    <div id="container-abas-grupos" style="margin-bottom: 5px;">
       <div id="tabs-grupos" class="tabs-container">
         <div class="tab-item active" onclick="selecionarAbaGrupo('TODOS', null)">Todos</div>
       </div>
@@ -1622,16 +1738,18 @@
       <div class="section-title" style="display:flex;align-items:center;">Buscar no estoque<button id="btn-abrir-ia-lote" class="btn-lote-ia"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg> Busca em lote (IA)</button></div>
       <div class="input-with-icon" style="margin-bottom: 10px;">
         <span class="input-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
-        <input type="text" id="campo-busca" aria-label="Nome do produto" placeholder="Nome do produto, ex.: Redmi Note 15 Pro 8/256" />
+        <input type="text" id="campo-busca" placeholder="Nome do produto, ex.: Redmi Note 15 Pro 8/256" />
         <button class="btn btn-primary" id="btn-buscar">Procurar</button>
       </div>
 
       <div id="container-filtro"
         style="display:none; margin-top: 12px; border-top: 1px dashed var(--border-color); padding-top: 12px;">
-        <label class="rotulo" for="campo-filtro">Filtrar os resultados</label>
+        <label
+          style="font-size: 11px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; margin-bottom: 6px; display: block;">Filtrar
+          resultados obtidos:</label>
         <div class="input-with-icon">
           <span class="input-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></span>
-          <input type="text" id="campo-filtro" placeholder="Parte do nome, ex.: azul" />
+          <input type="text" id="campo-filtro" placeholder="Filtrar estes resultados..." />
         </div>
       </div>
     </div>
@@ -1646,7 +1764,7 @@
         <table id="tabela-produtos" class="tabela-produtos-base">
           <thead>
             <tr>
-              <th data-coluna="nome" data-ordem="asc" class="ordenado-asc">Produto</th>
+              <th data-coluna="nome" data-ordem="asc" class="ordenado-asc">Nome do Produto</th>
               <th data-coluna="estoque" data-ordem="asc">Qtd.</th>
               <th></th>
             </tr>
@@ -1669,7 +1787,7 @@
         <table id="tabela-produtos-zero" class="tabela-produtos-base">
           <thead>
             <tr>
-              <th data-coluna="nome" data-ordem="asc">Produto</th>
+              <th data-coluna="nome" data-ordem="asc">Nome do Produto</th>
               <th data-coluna="estoque" data-ordem="asc">Qtd.</th>
               <th></th>
             </tr>
@@ -1683,7 +1801,8 @@
       <table style="border: none;">
         <tbody style="border: none;">
           <tr>
-            <td colspan="3" class="status-msg" style="border: none;">Busque um produto ou escolha um grupo para ver o estoque.</td>
+            <td colspan="3" class="status-msg" style="border: none;">Faça uma busca no campo acima para listar o
+              estoque.</td>
           </tr>
         </tbody>
       </table>
@@ -1694,9 +1813,9 @@
   <div id="ia-lote-overlay">
     <div id="ia-lote-modal">
       <div class="ia-lh">
-        <h2>Busca em lote por IA</h2>
+        <h2>🤖 Busca em Lote por IA</h2>
         <div style="display:flex; align-items:center; gap:8px;">
-          <button class="ia-btn-restaurar" id="ia-ver-aprendizados">Aprendizados (<span id="ia-aprendizado-count">0</span>)</button>
+          <button class="ia-btn-restaurar" id="ia-ver-aprendizados">🧠 Aprendizados (<span id="ia-aprendizado-count">0</span>)</button>
           <button class="ia-btn-fechar" id="ia-lote-fechar-topo">✕</button>
         </div>
       </div>
@@ -1713,7 +1832,7 @@
                 <option value="groq">🟢 Groq (padrão)</option>
                 <option value="deepseek">🧪 DeepSeek (teste)</option>
               </select>
-              <button class="ia-btn-restaurar" id="ia-restaurar">Restaurar</button>
+              <button class="ia-btn-restaurar" id="ia-restaurar">↺ Restaurar</button>
             </div>
           </div>
           <textarea class="ia-prompt-ta" id="ia-prompt"></textarea>
@@ -1727,7 +1846,7 @@
             </select>
           </div>
           <div class="ia-actions-row">
-            <button class="ia-btn-processar" id="ia-processar" style="flex:1;">Consultar lista</button>
+            <button class="ia-btn-processar" id="ia-processar" style="flex:1;">🤖 Consultar Lista →</button>
           </div>
         </div>
       </div>
@@ -1738,12 +1857,12 @@
         <div class="ia-res-status" id="ia-status">Processando…</div>
         <!-- DEBUG TEMPORÁRIO: mostra tokens + requisição/resposta bruta da IA
              pra investigar consumo de tokens anormal. Remover depois. -->
-        <details id="ia-debug-box" style="display:none; border:1px dashed var(--v-atencao-fio); border-radius:8px; padding:8px 10px; background:var(--v-atencao-veu); margin-bottom:4px;">
-          <summary style="cursor:pointer; font-size:12px; font-weight:700; color:var(--v-atencao);">🐞 Debug da IA (temporário) — clique pra abrir</summary>
+        <details id="ia-debug-box" style="display:none; border:1px dashed #f39c12; border-radius:8px; padding:8px 10px; background:#fffbeb; margin-bottom:4px;">
+          <summary style="cursor:pointer; font-size:12px; font-weight:700; color:#8a6d00;">🐞 Debug da IA (temporário) — clique pra abrir</summary>
           <div id="ia-debug-conteudo" style="margin-top:8px;"></div>
         </details>
-        <details id="ia-debug-balanco-box" style="display:none; border:1px dashed var(--v-fio-forte); border-radius:8px; padding:8px 10px; background:var(--v-papel-sombra); margin-bottom:4px;">
-          <summary style="cursor:pointer; font-size:12px; font-weight:700; color:var(--v-tinta);">🔍 Debug da conciliação (temporário) — clique pra abrir</summary>
+        <details id="ia-debug-balanco-box" style="display:none; border:1px dashed #7c3aed; border-radius:8px; padding:8px 10px; background:#f5f0ff; margin-bottom:4px;">
+          <summary style="cursor:pointer; font-size:12px; font-weight:700; color:#5b21b6;">🔍 Debug da conciliação (temporário) — clique pra abrir</summary>
           <div id="ia-debug-balanco-conteudo" style="margin-top:8px;"></div>
         </details>
         <div id="ia-balanco-res" class="ia-balanco-results" style="display:none;"></div>
@@ -1752,31 +1871,31 @@
       <div class="ia-lb" id="ia-passo-aprendizado" style="display:none;">
         <div style="display:flex; align-items:center; justify-content:space-between;">
           <span class="ia-label" style="margin-bottom:0;">Produtos que o sistema já aprendeu a reconhecer</span>
-          <button class="ia-btn-restaurar" id="ia-aprendizado-limpar">Limpar tudo</button>
+          <button class="ia-btn-restaurar" id="ia-aprendizado-limpar">🗑️ Limpar tudo</button>
         </div>
-        <div style="font-size:11px; color:var(--v-suave);">Toda vez que você escolhe manualmente qual produto do sistema corresponde a um item da lista, essa escolha fica salva e passa a ser usada automaticamente nas próximas buscas do mesmo modelo NA MESMA COR — mesmo que preço, parcelamento ou a ordem das palavras mudem. Cores diferentes do mesmo modelo são aprendidas separadamente, porque geralmente são estoques diferentes.</div>
+        <div style="font-size:11px; color:#6b6b6b;">Toda vez que você escolhe manualmente qual produto do sistema corresponde a um item da lista, essa escolha fica salva e passa a ser usada automaticamente nas próximas buscas do mesmo modelo NA MESMA COR — mesmo que preço, parcelamento ou a ordem das palavras mudem. Cores diferentes do mesmo modelo são aprendidas separadamente, porque geralmente são estoques diferentes.</div>
 
-        <div style="border:1px dashed var(--v-fio-forte); border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:8px;">
-          <span class="ia-label" style="margin-bottom:0;">Sincronização entre dispositivos (Google Sheets)</span>
+        <div style="border:1px dashed #e0e0e0; border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:8px;">
+          <span class="ia-label" style="margin-bottom:0;">🔗 Sincronização entre dispositivos (Google Sheets)</span>
           <div style="display:flex; gap:6px;">
             <input type="text" id="ia-sheet-url" class="ia-dd-search" style="flex:1;"
               placeholder="Cole aqui a URL do Web App (.../exec)" value="">
-            <button class="ia-btn-restaurar" id="ia-sheet-url-salvar">Salvar</button>
+            <button class="ia-btn-restaurar" id="ia-sheet-url-salvar">💾 Salvar</button>
           </div>
-          <div id="ia-sync-status" style="font-size:11px; color:var(--v-suave);">📵 Sem sincronização — aprendizado salvo só neste aparelho.</div>
+          <div id="ia-sync-status" style="font-size:11px; color:#6b6b6b;">📵 Sem sincronização — aprendizado salvo só neste aparelho.</div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="ia-btn-restaurar" id="ia-sync-agora">Sincronizar agora</button>
-            <button class="ia-btn-restaurar" id="ia-sync-enviar-locais">Enviar aprendizados deste aparelho</button>
+            <button class="ia-btn-restaurar" id="ia-sync-agora">🔄 Sincronizar agora</button>
+            <button class="ia-btn-restaurar" id="ia-sync-enviar-locais">⬆️ Enviar aprendizados deste aparelho</button>
           </div>
         </div>
 
         <div class="ia-res-grid" id="ia-aprendizado-lista" style="max-height:40vh;"></div>
       </div>
       <div class="ia-lote-footer">
-        <button class="ia-btn-fechar" id="ia-fechar-rodape">Fechar</button>
-        <span id="ia-resumo" style="font-size:12px;color:var(--v-suave);flex:1;text-align:center;"></span>
-        <button class="ia-btn-mover" id="ia-mover-grupo" style="flex:none;">Copiar divergências</button>
-        <button class="ia-btn-add-todos" id="ia-add-todos">Adicionar todos com estoque</button>
+        <button class="ia-btn-fechar" id="ia-fechar-rodape">← Fechar</button>
+        <span id="ia-resumo" style="font-size:12px;color:#6b6b6b;flex:1;text-align:center;"></span>
+        <button class="ia-btn-mover" id="ia-mover-grupo" style="flex:none;">📋 Copiar Divergências</button>
+        <button class="ia-btn-add-todos" id="ia-add-todos">🛒 Adicionar todos com estoque</button>
       </div>
     </div>
   </div>
@@ -1823,16 +1942,18 @@
   <div id="carrinho-float">
     <div id="carrinho-painel" class="minimizado">
       <div class="carrinho-header">
-        <h2 class="mesa__titulo">Carrinho</h2>
-        <span id="qtd-itens">0 itens</span>
+        <h2>🛒 Carrinho Rápido</h2>
+        <span id="qtd-itens" style="background: var(--bg-primary); padding: 4px 10px; border-radius: 20px;">0
+          itens</span>
       </div>
       <div id="lista-carrinho"></div>
       <div class="carrinho-footer">
         <div class="acoes-carrinho">
-          <button class="btn btn-primary" id="btn-copiar">Copiar para WhatsApp</button>
+          <button class="btn btn-primary" id="btn-copiar">📋 Copiar para WhatsApp</button>
           <button class="btn btn-outline" id="btn-fila-fotos" type="button" title="Busca a foto de cada item do carrinho e envia um por vez"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg> Enviar fotos</button>
-          <button class="btn btn-outline" id="btn-catalogo-pro" type="button" style="display:none;" title="Cria um catálogo visual profissional em PNG com os itens do carrinho">Catálogo Pro</button>
-          <button class="btn btn-outline" id="btn-limpar">Limpar</button>
+          <button class="btn btn-outline" id="btn-catalogo-pro" type="button" style="display:none;" title="Cria um catálogo visual profissional em PNG com os itens do carrinho">✨ Catálogo Pro</button>
+          <button class="btn btn-outline" id="btn-limpar"
+            style="border: none; color: var(--danger-color); padding: 6px;">🗑️ Limpar</button>
         </div>
       </div>
     </div>
@@ -1950,7 +2071,7 @@
         if (td && td.getAttribute('title') === nomeProduto) {
           const ultMovDiv = td.querySelector('.ult-mov');
           if (ultMovDiv) {
-            ultMovDiv.innerHTML = 'última mov. ' + formatarDataComDiaSemana(dataStr);
+            ultMovDiv.innerHTML = 'Últ. Movimentação: ' + formatarDataComDiaSemana(dataStr);
             ultMovDiv.style.display = 'block';
           }
         }
@@ -1963,7 +2084,7 @@
       const sem = produto.estoque <= 0;
 
       const ultMovHtml = produto.ultimaMov
-        ? '<div class="ult-mov" style="display:block;">última mov. ' + formatarDataComDiaSemana(produto.ultimaMov) + '</div>'
+        ? '<div class="ult-mov" style="display:block;">Últ. Movimentação: ' + formatarDataComDiaSemana(produto.ultimaMov) + '</div>'
         : '<div class="ult-mov"></div>';
 
       const tr = document.createElement('tr');
@@ -2118,7 +2239,7 @@
           '<span class="qty-num">' + q + '</span>' +
           '<button class="qty-btn" data-id="' + id + '" data-delta="1">+</button>' +
           '</div>' +
-          '<button class="btn-remover" data-id="' + id + '" title="Remover item" aria-label="Remover item"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button>';
+          '<button class="btn-remover" data-id="' + id + '" title="Remover item">🗑️</button>';
         lista.appendChild(div);
       });
 
@@ -2131,7 +2252,7 @@
       const btnPro = document.getElementById('btn-catalogo-pro');
       if (btnPro) {
         btnPro.style.display = itens.length >= 2 ? '' : 'none';
-        if (itens.length >= 2) btnPro.textContent = 'Catálogo Pro (' + itens.length + ')';
+        if (itens.length >= 2) btnPro.textContent = '✨ Catálogo Pro (' + itens.length + ')';
       }
     }
 
@@ -2142,8 +2263,8 @@
       const texto = '📦 PEDIDO \u2014 ' + new Date().toLocaleDateString('pt-BR') + '\n' + '\u2500'.repeat(30) + '\n' + linhas.join('\n');
       navigator.clipboard.writeText(texto).then(function () {
         const btn = document.getElementById('btn-copiar');
-        btn.textContent = 'Copiado'; btn.classList.add('copiado');
-        setTimeout(function () { btn.innerHTML = 'Copiar para WhatsApp'; btn.classList.remove('copiado'); }, 2000);
+        btn.textContent = '✅ Copiado com sucesso!'; btn.classList.add('copiado');
+        setTimeout(function () { btn.innerHTML = '📋 Copiar para WhatsApp'; btn.classList.remove('copiado'); }, 2000);
       }).catch(function () { mostrarToast('Erro ao copiar.'); });
     }
 
@@ -2163,8 +2284,8 @@
       const sai = movs.filter(function (m) { return !m.isEntrada; }).reduce(function (s, m) { return s + (m.qtd || 0); }, 0);
 
       document.getElementById('modal-resumo').innerHTML = movs.length ?
-        '<span class="mov-entrada">+' + ent + '</span> &nbsp;|&nbsp; ' +
-        '<span class="mov-saida">\u2212' + sai + '</span> &nbsp;|&nbsp; (' + movs.length + ' reg.)' : '';
+        '<span class="mov-entrada">🟢 +' + ent + '</span> &nbsp;|&nbsp; ' +
+        '<span class="mov-saida">🔴 \u2212' + sai + '</span> &nbsp;|&nbsp; (' + movs.length + ' reg.)' : '';
 
       if (!movs.length) { tbody.innerHTML = '<tr><td colspan="5" class="status-msg">Nenhuma movimentação encontrada neste período.</td></tr>'; return; }
 
@@ -3277,8 +3398,8 @@ Exemplo de saída:
     async function triggerBuscaModalIA(idx, q) {
       const resDiv = document.getElementById('ia-dd-res-' + idx);
       q = q.trim();
-      if (q.length < 2) { resDiv.innerHTML = '<div style="font-size:11px;color:var(--v-suave);">Digite pelo menos 2 caracteres...</div>'; return; }
-      resDiv.innerHTML = '<div style="font-size:11px;color:var(--v-suave);">⏳ Buscando na API...</div>';
+      if (q.length < 2) { resDiv.innerHTML = '<div style="font-size:11px;color:#888;">Digite pelo menos 2 caracteres...</div>'; return; }
+      resDiv.innerHTML = '<div style="font-size:11px;color:#888;">⏳ Buscando na API...</div>';
 
       let prods = _prodCache.length ? buscarNoCacheLocal(q) : [];
       if (!prods.length) {
@@ -3294,7 +3415,7 @@ Exemplo de saída:
       }
 
       if (!prods.length) {
-        resDiv.innerHTML = '<div style="font-size:11px;color:var(--v-suave);">Nenhum resultado encontrado.</div>';
+        resDiv.innerHTML = '<div style="font-size:11px;color:#888;">Nenhum resultado encontrado.</div>';
         return;
       }
 
@@ -3410,7 +3531,7 @@ Exemplo de saída:
       const lista = document.getElementById('ia-aprendizado-lista');
       atualizarContadorAprendizado();
       if (!entradas.length) {
-        lista.innerHTML = '<div class="status-msg">Nenhum vínculo aprendido ainda. Use "Buscar outro produto" ou os botões "+" / "🚫" nos candidatos da Busca em Lote — a escolha fica salva aqui.</div>';
+        lista.innerHTML = '<div class="status-msg">Nenhum vínculo aprendido ainda. Use "➕ Buscar outro produto" ou os botões "+" / "🚫" nos candidatos da Busca em Lote — a escolha fica salva aqui.</div>';
         return;
       }
       lista.innerHTML = entradas.map(function ([key, v]) {
@@ -3545,7 +3666,7 @@ Exemplo de saída:
         .join('\n');
 
       conteudo.innerHTML =
-        '<div style="font-size:11px;color:var(--v-suave);margin-bottom:6px;">Grupo: ' + _debugBalanco.grupoId + ' · ' + _debugBalanco.totalProdutosNoGrupo + ' produtos no grupo · use Ctrl+F do navegador pra achar um produto específico.</div>' +
+        '<div style="font-size:11px;color:#888;margin-bottom:6px;">Grupo: ' + _debugBalanco.grupoId + ' · ' + _debugBalanco.totalProdutosNoGrupo + ' produtos no grupo · use Ctrl+F do navegador pra achar um produto específico.</div>' +
         '<div class="ia-label" style="margin-bottom:2px;">Rastro por linha da lista:</div>' +
         '<pre class="ia-debug-pre">' + linhasTraco.replace(/</g, '&lt;') + '</pre>' +
         '<div class="ia-label" style="margin:8px 0 2px;">Todos os produtos COM ESTOQUE neste grupo (✅ = contado como presente na lista, ⚠️ = não contado → deveria estar em "sobras"):</div>' +
@@ -3563,8 +3684,8 @@ Exemplo de saída:
         ? '🤖 Provedor: <b>' + _debugIA.provider + '</b><br>🔢 Entrada: <b>' + (u.prompt_tokens ?? '?') + '</b>' +
           ' &nbsp;·&nbsp; Saída: <b>' + (u.completion_tokens ?? '?') + '</b>' +
           ' &nbsp;·&nbsp; Total: <b>' + (u.total_tokens ?? '?') + '</b>' +
-          (u.completion_tokens_details ? '<br><span style="color:var(--v-suave);">detalhes de saída: ' + JSON.stringify(u.completion_tokens_details) + '</span>' : '') +
-          (u.prompt_tokens_details ? '<br><span style="color:var(--v-suave);">detalhes de entrada: ' + JSON.stringify(u.prompt_tokens_details) + '</span>' : '')
+          (u.completion_tokens_details ? '<br><span style="color:#888;">detalhes de saída: ' + JSON.stringify(u.completion_tokens_details) + '</span>' : '') +
+          (u.prompt_tokens_details ? '<br><span style="color:#888;">detalhes de entrada: ' + JSON.stringify(u.prompt_tokens_details) + '</span>' : '')
         : '⚠️ A resposta não trouxe "usage" (contagem de tokens) — veja a resposta bruta abaixo.';
 
       conteudo.innerHTML =
@@ -3807,7 +3928,7 @@ Exemplo de saída:
 
           let infoHtml = '<div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;">' +
             '<span class="ia-nome" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + tituloEscapado + '">' + nomeOriginal + '</span>' +
-            (nomeOriginal !== nomeBusca ? '<span style="font-size:10px; color:var(--v-suave);">Buscando: ' + nomeBusca + '</span>' : '') +
+            (nomeOriginal !== nomeBusca ? '<span style="font-size:10px; color:#888;">Buscando: ' + nomeBusca + '</span>' : '') +
             '</div>';
 
           // Só conta como "resolvido" pra fins de conciliação (sobra/fora
@@ -3833,7 +3954,7 @@ Exemplo de saída:
 
           const foraDoGrupo = !!(grupoId && top && String(top.grupo_id) !== String(grupoId));
           const foraBadgeHtml = '<span id="ia-fora-badge-' + i + '" title="Este produto está cadastrado em outro grupo" ' +
-            'style="background:var(--v-erro-veu);color:var(--v-erro);font-size:9px;padding:1px 5px;border-radius:4px;margin-top:2px;' + (foraDoGrupo ? '' : 'display:none;') + '">' +
+            'style="background:#e74c3c;color:#fff;font-size:9px;padding:1px 5px;border-radius:4px;margin-top:2px;' + (foraDoGrupo ? '' : 'display:none;') + '">' +
             '🚩 ' + (top ? (top.nome_grupo || 'outro grupo') : '') + '</span>';
 
           if (grupoId) {
@@ -3846,9 +3967,9 @@ Exemplo de saída:
               '<div class="ia-card-head" style="align-items:flex-start;">' +
               infoHtml +
               '<span class="ia-badge nf" style="margin-top:2px;">N/A</span>' +
-              '<button class="ia-btn-trocar ia-toggle-search" data-idx="' + i + '" style="margin-top:2px;">Buscar e adicionar produto</button>' +
+              '<button class="ia-btn-trocar ia-toggle-search" data-idx="' + i + '" style="margin-top:2px;">➕ Buscar e adicionar produto</button>' +
               '</div>' +
-              '<div style="font-size:12px;color:var(--v-erro);">Não encontrado no sistema</div>';
+              '<div style="font-size:12px;color:#c0392b;">Não encontrado no sistema</div>';
             naoAch++;
           } else {
             const total = vinculos.reduce(function (s, v) { return s + v.estoque; }, 0);
@@ -3882,7 +4003,7 @@ Exemplo de saída:
               '<span class="ia-badge ' + (temEst ? 'ok' : 'zero') + '">' + (temEst ? '✓ ' : '⚠ ') + total + '</span>' +
               (grupoId ? foraBadgeHtml : '') +
               '</div>' +
-              '<button class="ia-btn-trocar ia-toggle-search" data-idx="' + i + '" style="margin-top:2px;">Buscar outro produto</button>' +
+              '<button class="ia-btn-trocar ia-toggle-search" data-idx="' + i + '" style="margin-top:2px;">➕ Buscar outro produto</button>' +
               '</div>' +
               candidatos;
           }
@@ -3890,7 +4011,7 @@ Exemplo de saída:
           // Adiciona a área oculta de busca em todos os cards
           baseHtml +=
             '<div class="ia-dd-area" id="ia-dd-area-' + i + '">' +
-            '<div style="font-size:10px;color:var(--v-suave);">Digite parte do nome, busque no catálogo completo e clique "+" para adicionar esse produto como candidato desta linha (a escolha já fica ensinada):</div>' +
+            '<div style="font-size:10px;color:#888;">Digite parte do nome, busque no catálogo completo e clique "+" para adicionar esse produto como candidato desta linha (a escolha já fica ensinada):</div>' +
             '<input type="text" class="ia-dd-search" id="ia-dd-search-' + i + '" placeholder="Buscar produto no catálogo..." value="' + nomeBusca + '">' +
             '<div class="ia-dd-results" id="ia-dd-res-' + i + '"></div>' +
             '</div>';
@@ -3960,7 +4081,7 @@ Exemplo de saída:
         grid.querySelectorAll('.ia-cand-esquecer').forEach(function (b) {
           b.addEventListener('click', function () {
             esquecerAlias(decodeURIComponent(this.dataset.key));
-            mostrarToast('🗑️ Vínculo esquecido. Use "Buscar outro produto" para ensinar o produto correto.');
+            mostrarToast('🗑️ Vínculo esquecido. Use "➕ Buscar outro produto" para ensinar o produto correto.');
             const linha = this.closest('.ia-cand-row');
             linha.style.opacity = '0.4';
             this.disabled = true;
@@ -4043,7 +4164,7 @@ Exemplo de saída:
         document.getElementById('ia-erro').textContent = 'Erro: ' + err.message;
         document.getElementById('ia-erro').style.display = 'block';
       }
-      btn.disabled = false; btn.textContent = 'Consultar lista';
+      btn.disabled = false; btn.textContent = '🤖 Consultar Lista →';
     });
 
     document.getElementById('ia-add-todos').addEventListener('click', function () {

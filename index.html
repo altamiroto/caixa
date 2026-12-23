@@ -8,22 +8,26 @@
     <!-- Desabilita o SES lockdown do Netlify que bloqueia fetch externo -->
     <meta http-equiv="Content-Security-Policy" content="">
     <style>
-        /* Os nomes antigos seguem valendo no CSS e no JS desta página; as cores vêm
-           de shared/visual.css, já com a versão escura. O visual da página está em
-           shared/calculadora.css, carregado depois deste bloco. */
-        body {
-            --primary-color: var(--v-tinta);
-            --secondary-color: var(--v-magenta-texto);
-            --accent-color: var(--v-atencao);
-            --danger-color: var(--v-erro);
-            --success-color: var(--v-ok);
-            --bg-primary: var(--v-papel);
-            --bg-secondary: var(--v-papel-claro);
-            --text-primary: var(--v-tinta);
-            --text-secondary: var(--v-suave);
-            --border-color: var(--v-fio);
-            --shadow: var(--v-sombra);
-            --shadow-hover: var(--v-sombra);
+        :root {
+            --primary-color: #4CAF50;
+            --secondary-color: #2196F3;
+            --accent-color: #FF9800;
+            --danger-color: #f44336;
+            --success-color: #4CAF50;
+            --bg-primary: #f4f4f9;
+            --bg-secondary: #fff;
+            --text-primary: #333;
+            --text-secondary: #666;
+            --border-color: #ddd;
+            --shadow: 0 4px 12px rgba(0,0,0,0.1);
+            --shadow-hover: 0 6px 20px rgba(0,0,0,0.15);
+        }
+        [data-theme="dark"] {
+            --bg-primary: #1a1a1a;
+            --bg-secondary: #2d2d2d;
+            --text-primary: #e0e0e0;
+            --text-secondary: #b0b0b0;
+            --border-color: #444;
         }
         * { margin: 0; padding: 0; box-sizing: border-box; }
         html { overflow-x: hidden; }
@@ -1190,17 +1194,13 @@
         .img-modal-btn-share { background: var(--im-btn-ink); color: var(--im-btn-ink-txt); }
         .img-modal-overlay :focus-visible { outline: 2px solid var(--im-gel); outline-offset: 2px; }
     </style>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=IBM+Plex+Mono:wght@500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap">
-    <link rel="stylesheet" href="shared/visual.css">
-    <link rel="stylesheet" href="shared/calculadora.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
 </head>
 <body>
     <div class="auth-wall" id="authWall" style="display:none;">
         <div class="auth-card">
-            <div class="auth-logo"><svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="8"/><path d="M16 2v28M2 16h28"/><path d="M16 8a8 8 0 0 1 8 8h-8z" fill="currentColor" stroke="none"/></svg></div>
-            <div class="auth-title">Calculadora de parcelas</div>
+            <div class="auth-logo">💰</div>
+            <div class="auth-title">Calculadora de Parcelas Pro</div>
             <div class="auth-sub">Entre com sua conta Google para sincronizar seus cálculos com a nuvem</div>
             <div id="googleSignInBtn" style="display:flex;justify-content:center;margin-bottom:16px;text-align:center;font-size:0.85rem;color:var(--text-secondary);"></div>
             <button class="btn btn-outline" onclick="usarSemLogin()" style="width:100%;margin-top:4px;font-size:0.9rem;">
@@ -1211,29 +1211,32 @@
     </div>
 
     <div class="container">
-        <main class="ficha">
         <div class="header">
-            <div class="marca">
-                <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="8"/><path d="M16 2v28M2 16h28"/><path d="M16 8a8 8 0 0 1 8 8h-8z" fill="currentColor" stroke="none"/></svg>
-                <div class="marca__txt">
-                    <h1>Calculadora de parcelas</h1>
-                    <p id="saveStatus" class="marca__sub" role="status"></p>
-                </div>
+            <div class="header-left">
+                <h1><span class="h1-emoji">💰 </span>Calculadora de Parcelas Pro</h1>
             </div>
-            <button class="theme-toggle" type="button" onclick="toggleTheme()" title="Alternar tema claro e escuro" aria-label="Alternar tema claro e escuro"><svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg></button>
+            <div class="header-acoes">
+            <button class="header-acao" type="button" onclick="abrirPainel('filtro')" title="Filtro de lista" aria-label="Abrir filtro de lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.6V19l-3.6-1.8v-4.6z"/></svg></button>
+            <button class="header-acao" type="button" onclick="abrirPainel('estoque')" title="Estoque" aria-label="Abrir estoque"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg></button>
+            <button class="theme-toggle" onclick="toggleTheme()" title="Alternar tema">🌓</button>
+            </div>
         </div>
-        <nav class="indice" aria-label="Ferramentas">
-            <span aria-current="page">Calculadora</span>
-            <button type="button" onclick="abrirPainel('filtro')" title="Abrir o filtro de lista ao lado">Filtro de lista</button>
-            <button type="button" onclick="abrirPainel('estoque')" title="Abrir o estoque ao lado">Estoque</button>
-            <a href="geradorcatalogo/" target="_blank" rel="noopener" title="Abrir o gerador de catálogos em outra aba">Catálogos</a>
-        </nav>
+        <div id="saveStatus" style="text-align:center;font-size:0.75rem;color:var(--text-secondary);padding:2px 4px 6px;min-height:18px;transition:color 0.3s;"></div>
+        <div class="quick-links">
+            <a href="https://calculadoracaixa.netlify.app/listas/" target="_blank">📋 Processamento de Lista</a>
+            | <a href="https://calculadoracaixa.netlify.app/gestaoclick/" target="_blank">📦 Estoque</a>
+        </div>
 
-        <div id="accountBar">
+        <div id="accountBar" style="margin-bottom:16px;">
             <div id="accountBarGuest" style="display:none;">
-                <button type="button" class="conta-entrar" onclick="pedirLogin()">
-                    <img src="https://www.google.com/favicon.ico" width="16" height="16" alt="">
-                    Entrar com Google para salvar na nuvem
+                <button onclick="pedirLogin()" style="
+                    width:100%; display:flex; align-items:center; justify-content:center; gap:10px;
+                    padding:11px 16px; border-radius:12px; cursor:pointer;
+                    background:var(--bg-primary); border:2px dashed var(--border-color);
+                    color:var(--text-secondary); font-size:0.9rem; font-weight:600;
+                    transition:all 0.2s;">
+                    <img src="https://www.google.com/favicon.ico" width="16" height="16" style="border-radius:2px;">
+                    Entrar com Google para sincronizar na nuvem ☁️
                 </button>
             </div>
             <div id="userBar" class="user-bar" style="display:none;">
@@ -1248,17 +1251,17 @@
 
         <div class="toggle-section">
             <input type="checkbox" id="toggleProductList" onchange="toggleProductListSection()">
-            <label for="toggleProductList">Usar lista de produtos</label>
+            <label for="toggleProductList">📦 Usar lista de produtos</label>
         </div>
         <div id="productListSection" class="collapsible-content">
             <div class="section-card">
                 <div class="input-group">
-                    <label for="productList">Lista de produtos</label>
+                    <label for="productList">Cole a lista de produtos:</label>
                     <textarea id="productList" placeholder="Ex:&#10;iPhone 13 R$ 3.500,00&#10;Capa silicone R$ 50,00&#10;Fone Bluetooth R$ 150,00"></textarea>
                 </div>
                 <div class="button-row">
-                    <button class="btn btn-primary" onclick="processList()">Processar lista</button>
-                    <button class="btn btn-secondary" onclick="processWithAI()">Processar com IA</button>
+                    <button class="btn btn-secondary" onclick="processList()">📊 Processar Lista</button>
+                    <button class="btn btn-accent" onclick="processWithAI()">✨ Processar com IA</button>
                 </div>
                 <div id="productListLoading" class="loading-spinner"><div class="spinner"></div><p>Processando...</p></div>
             </div>
@@ -1267,10 +1270,10 @@
         <!-- Tabela e botão de adicionar — FORA da seção colapsável, sempre visíveis -->
         <div id="productListResult"></div>
         <button class="btn-add-product" id="btnToggleAddProduct" onclick="toggleAddProductForm()">
-            + Adicionar produto manualmente
+            ➕ Adicionar produto manualmente
         </button>
         <div class="add-product-form" id="addProductForm">
-            <div class="add-product-form-title">Novo produto</div>
+            <div class="add-product-form-title">📦 Novo Produto</div>
             <div class="add-product-fields">
                 <div class="add-product-name-wrap">
                     <label for="addProdNome">Nome do produto *</label>
@@ -1287,57 +1290,59 @@
                     <span class="add-field-error-msg" id="addProdPrecoErr"></span>
                 </div>
             </div>
-            <div class="add-product-form-title add-product-form-title--sub">Ajustes deste produto <small>opcionais, valem no lugar dos gerais</small></div>
+            <div class="add-product-form-title" style="margin-top:10px;font-size:0.75rem;opacity:0.8;">
+                ⚙️ Ajustes individuais <small style="font-weight:400;text-transform:none;">(opcionais — sobrescrevem os campos globais)</small>
+            </div>
             <div class="adj-fields" style="margin-top:4px;">
                 <div class="adj-field">
                     <label>Desconto R$</label>
-                    <div class="adj-field-inner"><span>R$</span><input type="number" id="addProdDescontoR" step="0.01" min="0" placeholder="geral"></div>
+                    <div class="adj-field-inner"><span>R$</span><input type="number" id="addProdDescontoR" step="0.01" min="0" placeholder="global"></div>
                 </div>
                 <div class="adj-field">
                     <label>Desconto %</label>
-                    <div class="adj-field-inner"><input type="number" id="addProdDescontoP" step="0.01" min="0" max="100" placeholder="geral"><span>%</span></div>
+                    <div class="adj-field-inner"><input type="number" id="addProdDescontoP" step="0.01" min="0" max="100" placeholder="global"><span>%</span></div>
                 </div>
                 <div class="adj-field">
                     <label>Acréscimo R$</label>
-                    <div class="adj-field-inner"><span>R$</span><input type="number" id="addProdAcrescimoR" step="0.01" min="0" placeholder="geral"></div>
+                    <div class="adj-field-inner"><span>R$</span><input type="number" id="addProdAcrescimoR" step="0.01" min="0" placeholder="global"></div>
                 </div>
                 <div class="adj-field">
                     <label>Acréscimo %</label>
-                    <div class="adj-field-inner"><input type="number" id="addProdAcrescimoP" step="0.01" min="0" placeholder="geral"><span>%</span></div>
+                    <div class="adj-field-inner"><input type="number" id="addProdAcrescimoP" step="0.01" min="0" placeholder="global"><span>%</span></div>
                 </div>
                 <div class="adj-field">
                     <label>Comissão R$</label>
-                    <div class="adj-field-inner"><span>R$</span><input type="number" id="addProdComissao" step="0.01" min="0" placeholder="geral"></div>
+                    <div class="adj-field-inner"><span>R$</span><input type="number" id="addProdComissao" step="0.01" min="0" placeholder="global"></div>
                 </div>
             </div>
             <div class="adj-comment-row" style="margin-top:8px;">
-                <label for="addProdComentario">Comentário</label>
+                <label>💬 Comentário</label>
                 <textarea class="adj-comment-input" id="addProdComentario" placeholder="Observação opcional para este produto..."></textarea>
             </div>
             <div class="add-product-form-actions">
-                <button class="btn-add-confirm" onclick="confirmarAddProduto()">Adicionar</button>
+                <button class="btn-add-confirm" onclick="confirmarAddProduto()">✅ Adicionar</button>
                 <button class="btn-add-cancel" onclick="toggleAddProductForm()">Cancelar</button>
             </div>
         </div>
 
         <div class="section-card">
-            <h2 class="section-title">Valores</h2>
+            <div class="section-title">💵 Valores Principais</div>
             <div class="input-group">
-                <label for="valorBase">Valor base</label>
-                <div class="input-with-icon"><span class="input-icon">R$</span>
+                <label for="valorBase">Valor Base (R$):</label>
+                <div class="input-with-icon"><span class="input-icon">💲</span>
                 <input type="number" id="valorBase" placeholder="Ex: 500.00" step="0.01"></div>
             </div>
             <div class="input-group" style="margin-bottom: 0;">
-                <label for="parcelaEspecifica">Parcelas <small>opcional, ex.: 6 ou 3,6,12</small></label>
-                <div class="input-with-icon"><span class="input-icon">x</span>
+                <label for="parcelaEspecifica">Parcelas <small>(opcional — ex: 6 ou 3,6,12)</small>:</label>
+                <div class="input-with-icon"><span class="input-icon">🔢</span>
                 <input type="text" id="parcelaEspecifica" placeholder="Ex: 6  ou  3,6,12" inputmode="numeric"></div>
                 <div id="parcelaEspecificaOpcoes">
                     <div id="parcelaChipsRow" style="display:flex;flex-wrap:wrap;gap:8px;width:100%;">
                         <label class="mini-opcao" id="labelEspecificaPix">
-                            <input type="checkbox" id="especificaMostrarPix" checked onchange="onQuickPixChange()"> Dinheiro/Pix
+                            <input type="checkbox" id="especificaMostrarPix" checked onchange="onQuickPixChange()"> 💸 Dinheiro/Pix
                         </label>
                         <label class="mini-opcao" id="labelEspecificaTotal">
-                            <input type="checkbox" id="especificaMostrarTotal" onchange="onQuickTotalChange()"> Total
+                            <input type="checkbox" id="especificaMostrarTotal" onchange="onQuickTotalChange()"> 🧾 Total
                         </label>
                     </div>
                     <div id="parcelaTaxasRow" style="display:flex;flex-wrap:wrap;gap:8px;width:100%;margin-top:4px;"></div>
@@ -1345,96 +1350,100 @@
             </div>
         </div>
 
-        <div class="sim-toggle" id="simToggle" onclick="toggleSimulador()" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleSimulador();}">
+        <div class="sim-toggle" id="simToggle" onclick="toggleSimulador()">
             <span class="sim-toggle-arrow" id="simToggleArrow">▸</span>
-            <span>Simulador rápido <span class="sim-toggle-sub">quanto recebo, quanto cobro</span></span>
+            <span>🔄 Simulador rápido <span class="sim-toggle-sub">(líquido ↔ cobrar)</span></span>
         </div>
         <div id="simuladorContent" class="collapsible-content">
             <div class="section-card sim-card">
                 <div class="input-group">
-                    <label for="simValor">Valor</label>
-                    <div class="input-with-icon"><span class="input-icon">R$</span>
+                    <label for="simValor">Valor (R$):</label>
+                    <div class="input-with-icon"><span class="input-icon">💲</span>
                     <input type="number" id="simValor" placeholder="Ex: 500.00" step="0.01" oninput="calcularSimulador()"></div>
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
                     <label class="mini-opcao ativo" id="labelSimLiquido">
-                        <input type="radio" name="simDirecao" id="simDirLiquido" value="liquido" checked onchange="calcularSimulador()"> Quero receber líquido
+                        <input type="radio" name="simDirecao" id="simDirLiquido" value="liquido" checked onchange="calcularSimulador()"> 💰 Quero RECEBER líquido
                     </label>
                     <label class="mini-opcao" id="labelSimCobrar">
-                        <input type="radio" name="simDirecao" id="simDirCobrar" value="cobrar" onchange="calcularSimulador()"> Vou cobrar do cliente
+                        <input type="radio" name="simDirecao" id="simDirCobrar" value="cobrar" onchange="calcularSimulador()"> 🧾 Vou COBRAR do cliente
                     </label>
                 </div>
                 <label class="mini-opcao" id="labelSimMostrarTaxa" style="margin-bottom:10px;">
-                    <input type="checkbox" id="simMostrarTaxa" onchange="calcularSimulador()"> Mostrar taxa
+                    <input type="checkbox" id="simMostrarTaxa" onchange="calcularSimulador()"> 📊 Mostrar taxa
                 </label>
                 <div id="simResultado"></div>
                 <div class="button-row" style="margin-top:10px;">
-                    <button type="button" class="btn btn-primary" onclick="copiarSimulador()">Copiar simulação</button>
+                    <button type="button" class="btn btn-primary" onclick="copiarSimulador()">📋 Copiar</button>
                 </div>
             </div>
         </div>
 
         <div class="section-card">
-            <h2 class="section-title">Acréscimos e descontos</h2>
+            <div class="section-title">🎁 Acréscimos e Descontos</div>
             <div class="input-group">
-                <label for="lucroAdicional">Acréscimo/lucro <small>no valor final</small> <span class="tooltip" tabindex="0" role="note" aria-label="Valor adicional de lucro ou margem" data-tooltip="Valor adicional de lucro ou margem">?</span></label>
-                <div class="input-with-icon"><span class="input-icon">R$</span>
+                <label for="lucroAdicional">Acréscimo/Lucro (R$) <small>(aplicado ao valor final)</small> <span class="tooltip" data-tooltip="Valor adicional de lucro ou margem">ℹ️</span></label>
+                <div class="input-with-icon"><span class="input-icon">💰</span>
                 <input type="number" id="lucroAdicional" placeholder="Ex: 50.00" step="0.01"></div>
             </div>
-            <div class="dupla">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                 <div class="input-group">
-                    <label for="descontoFixo">Desconto em R$ <small>antes dos juros</small></label>
-                    <div class="input-with-icon"><span class="input-icon">R$</span>
+                    <label for="descontoFixo">Desconto em R$ <small>(antes dos juros)</small>:</label>
+                    <div class="input-with-icon"><span class="input-icon">💸</span>
                     <input type="number" id="descontoFixo" placeholder="Ex: 50.00" step="0.01" min="0"></div>
                 </div>
                 <div class="input-group">
-                    <label for="descontoPercentual">Desconto em % <span class="tooltip" tabindex="0" role="note" aria-label="Antes dos juros. Ex.: 10% de R$ 500 vira R$ 450" data-tooltip="Antes dos juros. Ex.: 10% de R$ 500 vira R$ 450">?</span></label>
-                    <div class="input-with-icon"><span class="input-icon">%</span>
+                    <label for="descontoPercentual">Desconto em % <small>(antes dos juros)</small> <span class="tooltip" data-tooltip="Ex: 10% = R$500 vira R$450">ℹ️</span></label>
+                    <div class="input-with-icon"><span class="input-icon">📉</span>
                     <input type="number" id="descontoPercentual" placeholder="Ex: 10" step="0.01" min="0" max="100"></div>
                 </div>
             </div>
-            <div class="dupla">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                 <div class="input-group">
-                    <label for="acrescimoComissao">Comissão <small>acréscimo fixo</small></label>
-                    <div class="input-with-icon"><span class="input-icon">R$</span>
+                    <label for="acrescimoComissao">Comissão (R$) <small>(acréscimo fixo)</small>:</label>
+                    <div class="input-with-icon"><span class="input-icon">🤝</span>
                     <input type="number" id="acrescimoComissao" placeholder="Ex: 30.00" step="0.01" min="0"></div>
                 </div>
                 <div class="input-group">
-                    <label for="acrescimoPercentual">Acréscimo em % <span class="tooltip" tabindex="0" role="note" aria-label="Sobre o valor base. Ex.: 5% em R$ 500 vira R$ 525" data-tooltip="Sobre o valor base. Ex.: 5% em R$ 500 vira R$ 525">?</span></label>
-                    <div class="input-with-icon"><span class="input-icon">%</span>
+                    <label for="acrescimoPercentual">Acréscimo % <small>(sobre o valor base)</small> <span class="tooltip" data-tooltip="Ex: 5% = R$500 vira R$525">ℹ️</span></label>
+                    <div class="input-with-icon"><span class="input-icon">📈</span>
                     <input type="number" id="acrescimoPercentual" placeholder="Ex: 5" step="0.01" min="0"></div>
                 </div>
             </div>
             <div class="input-group">
-                <label for="valorEntrada">Entrada</label>
-                <div class="input-with-icon"><span class="input-icon">R$</span>
+                <label for="valorEntrada">Valor da Entrada (R$):</label>
+                <div class="input-with-icon"><span class="input-icon">🏦</span>
                 <input type="number" id="valorEntrada" placeholder="Ex: 100.00" step="0.01" min="0"></div>
             </div>
 
             <div id="discountSummary" class="discount-summary">
-                <h4>Resumo do cálculo</h4>
+                <h4>💰 Resumo de Cálculos</h4>
                 <p id="discountDetails"></p>
             </div>
         </div>
 
         <!-- Seletor de Perfis de Taxas -->
-        <div class="section-card" id="perfisTaxasContainer">
-            <label class="section-title" for="selectPerfilTaxas">Perfil de taxas <small>salvo sozinho</small></label>
-            <div class="perfil-linha">
-                <select id="selectPerfilTaxas" onchange="_ptOnSelect(this.value)"></select>
-                <button type="button" class="btn btn-secondary" onclick="_ptNovoPerfil()">Novo</button>
-                <button type="button" class="btn btn-secondary btn-perigo" onclick="_ptExcluirPerfil()" id="btnPtExcluir" title="Excluir perfil" aria-label="Excluir perfil"><svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button>
+        <div class="section-card" id="perfisTaxasContainer" style="margin-bottom: 15px; padding: 12px; border-radius: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <label style="font-weight: 600; color: var(--primary-color); display: flex; align-items: center; gap: 6px;">
+                    📂 Perfil de Taxas/Configurações <small style="color: var(--text-secondary); font-weight: normal; font-size: 0.75rem;">(Auto-salvo na Nuvem)</small>
+                </label>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: stretch;">
+                <select id="selectPerfilTaxas" onchange="_ptOnSelect(this.value)" style="flex: 1; min-width: 0; text-overflow: ellipsis; padding: 10px; border-radius: 8px; border: 1.5px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-size: 0.95rem; outline: none;"></select>
+                <button class="btn-outline" onclick="_ptNovoPerfil()" style="padding: 0 14px; border-radius: 8px; font-weight: 600; flex-shrink: 0;">➕ Novo</button>
+                <button class="btn-outline" onclick="_ptExcluirPerfil()" id="btnPtExcluir" style="padding: 0 12px; border-radius: 8px; color: var(--danger-color); border-color: var(--danger-color); flex-shrink: 0;" title="Excluir Perfil">🗑️</button>
             </div>
         </div>
 
         <div class="toggle-section">
             <input type="checkbox" id="toggleAdvancedOptions" onchange="toggleAdvancedSection()">
-            <label for="toggleAdvancedOptions">Opções avançadas</label>
+            <label for="toggleAdvancedOptions">⚙️ Opções Avançadas</label>
         </div>
         <div id="advancedOptions" class="collapsible-content">
             <div class="section-card">
                 <div class="option-group">
-                    <h4>Instruções da IA</h4>
+                    <h4>🤖 Configuração da IA (Groq)</h4>
                     <div class="input-group">
                         <textarea id="aiPrompt" style="height: 120px;">Você é um assistente que extrai produtos e preços de textos bagunçados. 
 Sua saída deve ser APENAS uma lista no formato: Nome do Produto R$ Valor.
@@ -1451,12 +1460,12 @@ Capa silicone R$ 50,00
                 </div>
                 <hr>
                 <div class="option-group">
-                    <h4>Emojis nos valores</h4>
+                    <h4>✨ Emoticons nos Valores</h4>
                     <div class="checkbox-item"><div class="parcela-input-group">
                         <input type="checkbox" id="useEmoticons" onchange="calcularParcelas(); enviarLog('alterou_emoticons');">
-                        <label for="useEmoticons">Usar emojis no texto de saída</label>
+                        <label for="useEmoticons">Ativar emoticons no texto de saída</label>
                     </div></div>
-                    <div class="dupla">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
                         <div class="input-group">
                             <label for="emoticonDinheiro">Dinheiro:</label>
                             <input type="text" id="emoticonDinheiro" value="💸 " placeholder="Ex: 💸">
@@ -1471,17 +1480,17 @@ Capa silicone R$ 50,00
                 </div>
                 <hr>
                 <div class="option-group">
-                    <h4>Arredondamento</h4>
+                    <h4>🎯 Arredondamento de Valores</h4>
                     <div class="input-group">
                         <label for="fatorArredondamento">Fator de arredondamento:</label>
-                        <div class="input-with-icon"><span class="input-icon">±</span>
+                        <div class="input-with-icon"><span class="input-icon">🔄</span>
                         <input type="number" id="fatorArredondamento" placeholder="Ex: 0.5, 0.2, 1" step="0.01" value="1" min="0.01"></div>
-                        <small style="color: var(--text-secondary); margin-top: 5px; display: block;">Exemplos: 1 = inteiro (5,51→6) | 0,5 = meio | 0,2 = 20 centavos</small>
+                        <small style="color: var(--text-secondary); margin-top: 5px; display: block;">💡 Exemplos: 1 = inteiro (5,51→6) | 0,5 = meio | 0,2 = 20 centavos</small>
                     </div>
                 </div>
                 <hr>
                 <div class="option-group">
-                    <h4>O que aparece no texto</h4>
+                    <h4>禁 Personalizar Texto de Saída</h4>
                     <div class="checkbox-item"><div class="parcela-input-group">
                         <input type="checkbox" id="hideDinheiroPix">
                         <label for="hideDinheiroPix">Não mostrar "Dinheiro/Pix"</label>
@@ -1515,7 +1524,7 @@ Capa silicone R$ 50,00
                 </div>
                 <hr>
                 <div class="option-group">
-                    <h4>Textos personalizados</h4>
+                    <h4>✏️ Textos Personalizados</h4>
                     <div class="input-group">
                         <label for="produtoPrefix">Prefixo do produto:</label>
                         <input type="text" id="produtoPrefix" placeholder="Ex: 📦, ➡️, ✨" value="➡️ ">
@@ -1536,81 +1545,76 @@ Capa silicone R$ 50,00
                 </div>
                 <hr>
                 <div class="option-group">
-                    <h4>Parcelas e taxa de cada uma</h4>
+                    <h4>🎯 Selecionar Parcelas e Taxa %</h4>
                     <div class="parcelas-checkboxes" id="parcelasAvancadas"></div>
                     <div class="button-row">
-                        <button type="button" class="btn btn-outline" id="selectAll">Marcar todas</button>
-                        <button type="button" class="btn btn-outline" id="deselectAll">Desmarcar todas</button>
+                        <button type="button" class="btn btn-outline" id="selectAll">✅ Marcar Todas</button>
+                        <button type="button" class="btn btn-outline" id="deselectAll">❌ Desmarcar Todas</button>
                     </div>
                 </div>
             </div>
         </div>
 
-        </main>
-
-        <aside class="mesa" aria-label="Resultado">
-            <div class="mesa__fixo">
-                <h2 class="mesa__titulo">Resultado</h2>
-                <div class="prova">
-                    <textarea id="resultado" readonly aria-label="Texto calculado" placeholder="Digite o valor base ou marque produtos da lista. O texto pronto para enviar aparece aqui."></textarea>
-                </div>
+        <div class="section-card">
+            <div class="section-title">📋 Resultado</div>
+            <div class="input-group">
+                <textarea id="resultado" readonly placeholder="Os valores de parcelamento aparecerão aqui..."></textarea>
                 <div id="avisoCalculo" class="aviso-calculo" role="status" hidden></div>
                 <div id="avisoEstoque" class="aviso-estoque" role="status" hidden></div>
-                <button type="button" class="btn btn-cta" onclick="copiarTexto()">Copiar texto</button>
-                <div class="mesa__acoes">
-                    <button type="button" class="btn btn-secondary" onclick="abrirModalImagens()">Buscar imagens</button>
-                    <button type="button" class="btn btn-secondary" onclick="abrirFilaEnvioFotos()" title="Busca a foto de cada produto marcado e envia um por vez, com o texto calculado de cada um">Enviar fotos</button>
-                    <button type="button" class="btn btn-secondary" id="btnCatalogoPro" onclick="abrirCatalogoProfissional()" style="display:none;" title="Cria um catálogo visual profissional em imagem (PNG) com os produtos calculados">Catálogo Pro</button>
-                    <button type="button" class="btn btn-mesa" onclick="limparCampos()">Limpar tudo</button>
-                </div>
-                <div id="mensagemCopiado" class="copy-message" role="status">✅ Texto copiado para área de transferência!</div>
             </div>
-        </aside>
+            <div class="button-row">
+                <button type="button" class="btn btn-primary" onclick="copiarTexto()">📋 Copiar Texto</button>
+                <button type="button" class="btn btn-secondary" onclick="abrirModalImagens()">🖼️ Buscar Imagens</button>
+                <button type="button" class="btn btn-secondary" onclick="abrirFilaEnvioFotos()" title="Busca a foto de cada produto marcado e envia um por vez, com o texto calculado de cada um">📤 Enviar fotos</button>
+                <button type="button" class="btn btn-secondary" id="btnCatalogoPro" onclick="abrirCatalogoProfissional()" style="display:none;" title="Cria um catálogo visual profissional em imagem (PNG) com os produtos calculados">✨ Catálogo Pro</button>
+                <button type="button" class="btn btn-outline" onclick="limparCampos()">🗑️ Limpar Tudo</button>
+            </div>
+            <div id="mensagemCopiado" class="copy-message">✅ Texto copiado para área de transferência!</div>
+        </div>
 
-        <section class="ficha ficha--fim" aria-label="Histórico">
         <div class="toggle-section">
             <input type="checkbox" id="toggleHistorico" onchange="toggleHistoricoSection()">
-            <label for="toggleHistorico">Meus acessos anteriores</label>
+            <label for="toggleHistorico">📚 Meus Acessos Anteriores</label>
         </div>
 
         <div id="historicoSection" class="collapsible-content">
             <div class="section-card">
                 <div id="sheetsLoginPrompt" style="display:none;margin-bottom:15px;">
-                    <p style="color:var(--text-secondary);font-size:0.88rem;margin-bottom:8px;">Entre com Google para salvar e recuperar seus acessos automaticamente.</p>
+                    <p style="color:var(--text-secondary);font-size:0.88rem;margin-bottom:8px;">🔒 Entre com Google para salvar e recuperar seus acessos automaticamente.</p>
                     <button class="btn btn-outline" onclick="pedirLogin()" style="width:100%;font-size:0.88rem;border-color:var(--secondary-color);color:var(--secondary-color);">
-                        Entrar com Google
+                        🔑 Entrar com Google
                     </button>
                 </div>
                 <div id="tituloAutoWrap" style="display:none;">
                     <div class="input-group" style="margin-bottom:8px;">
-                        <label for="historicoTitulo">Título <small>opcional</small></label>
-                        
-                        <input type="text" id="historicoTitulo" placeholder="Ex: Venda iPhone 13 — deixe vazio para usar data/hora">
+                        <label for="historicoTitulo">🏷️ Título (opcional):</label>
+                        <div class="input-with-icon"><span class="input-icon">📝</span>
+                        <input type="text" id="historicoTitulo" placeholder="Ex: Venda iPhone 13 — deixe vazio para usar data/hora"></div>
                     </div>
                     <div class="input-group" style="margin-bottom:12px;">
-                        <label for="historicoComentarios">Comentário <small>opcional</small></label>
+                        <label for="historicoComentarios">💬 Comentário (opcional):</label>
                         <textarea id="historicoComentarios" placeholder="Observações sobre este acesso..." style="min-height:60px;display:block;"></textarea>
                     </div>
                     <small style="color:var(--text-secondary);font-size:0.8rem;display:block;margin-bottom:10px;">Salvo automaticamente após 2s de inatividade</small>
-                    <button class="btn btn-secondary" onclick="toggleVerHistorico()" style="width:100%;">Ver meus acessos anteriores</button>
+                    <button class="btn btn-secondary" onclick="toggleVerHistorico()" style="width:100%;">📋 Ver Meus Acessos Anteriores</button>
                 </div>
             </div>
         </div>
 
         <div id="visualizarHistoricoSection" style="display:none;">
             <div class="section-card">
-                <h2 class="section-title">Meus acessos anteriores</h2>
+                <div class="section-title">🕓 Meus Acessos Anteriores</div>
                 <div class="input-group" style="margin-bottom:12px;">
                     <div class="input-with-icon">
-                        <span class="input-icon"><svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+                        <span class="input-icon">🔍</span>
                         <input type="text" id="historicoBusca" placeholder="Buscar por título ou comentário..."
                             oninput="filtrarHistoricoLista(this.value)"
-                            >
+                            style="padding-left:42px;">
                     </div>
                 </div>
                 <div id="historicoLista"></div>
                 <div class="button-row" style="margin-top:15px;">
-                    <button class="btn btn-outline" onclick="toggleVerHistorico()">Voltar</button>
+                    <button class="btn btn-outline" onclick="toggleVerHistorico()">⬅️ Voltar</button>
                 </div>
             </div>
         </div>
@@ -1619,10 +1623,9 @@ Capa silicone R$ 50,00
         <div id="sheetsToggleArea" style="display:none;"></div>
         <div id="sheetsToggleWrap" style="display:none;"></div>
         <!-- ANTIGRAVITY_NOTE: Update version hash here manually on every change -->
-        <div class="footer" id="versaoFooter">
-            Versão atual: 261223a
+        <div class="footer" id="versaoFooter" style="text-align: center; margin-top: 20px; font-size: 0.75rem; color: var(--text-secondary);">
+            Versão Atual: 261127h
         </div>
-        </section>
     </div>
 
     <div class="feedback-overlay" id="feedbackOverlay">
@@ -1639,9 +1642,9 @@ Capa silicone R$ 50,00
             <div id="customConfirmTitle" class="feedback-title" style="margin-bottom: 8px;"></div>
             <div id="customConfirmSubtitle" class="feedback-subtitle" style="margin-bottom: 24px; white-space: pre-wrap; font-size: 0.95rem;"></div>
             <div style="display: flex; gap: 12px; justify-content: center; flex-direction: column;">
-                <button id="btnConfirmAdicionar" class="btn btn-primary" style="width: 100%;">Adicionar aos atuais</button>
-                <button id="btnConfirmSubstituir" class="btn btn-danger" style="width: 100%;">Substituir tudo</button>
-                <button id="btnConfirmCancelar" class="btn btn-secondary" style="width: 100%;">Cancelar</button>
+                <button id="btnConfirmAdicionar" class="btn btn-primary" style="width: 100%;">➕ ADICIONAR (Mesclar)</button>
+                <button id="btnConfirmSubstituir" class="btn btn-accent" style="width: 100%; background: var(--danger-color); border-color: var(--danger-color); color: white;">⚠️ SOBRESCREVER (Substituir tudo)</button>
+                <button id="btnConfirmCancelar" class="btn btn-secondary" style="width: 100%;">❌ Cancelar</button>
             </div>
         </div>
     </div>
@@ -1663,10 +1666,10 @@ Capa silicone R$ 50,00
     <!-- FABs flutuantes -->
     <div class="fab-group">
         <button class="fab-pill fab-pill-resultado" onclick="fpToggle('resultado')" title="Resultado rápido">
-            Resultado <span class="fab-pill-arrow" id="fpArrow_resultado">▲</span>
+            📋 Resultado <span class="fab-pill-arrow" id="fpArrow_resultado">▲</span>
         </button>
         <button class="fab-pill fab-pill-historico" onclick="fpToggle('historico')" title="Histórico rápido">
-            Histórico <span class="fab-pill-arrow" id="fpArrow_historico">▲</span>
+            📚 Histórico <span class="fab-pill-arrow" id="fpArrow_historico">▲</span>
             <span class="fab-badge-pill" id="fabBadge" style="display:none;"></span>
         </button>
     </div>
@@ -1674,26 +1677,26 @@ Capa silicone R$ 50,00
     <!-- Painel Resultado -->
     <div class="float-panel" id="fpPanel_resultado">
         <div class="float-panel-header">
-            <span>Resultado</span>
+            <span>📋 Resultado</span>
             <div style="display:flex;gap:6px;align-items:center;">
-                <button class="float-panel-fechar" onclick="abrirModalImagens()" title="Buscar imagens do produto" aria-label="Buscar imagens do produto"><svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m5 17 4.5-5 3.5 3.5 2-2 4 4"/><circle cx="15" cy="9.5" r="1.2"/></svg></button>
+                <button class="float-panel-fechar" onclick="abrirModalImagens()" title="Buscar imagens do produto">🖼️</button>
                 <button class="float-panel-fechar" onclick="fpFechar('resultado')">✕</button>
             </div>
         </div>
         <div class="float-panel-body">
             <textarea class="fres-textarea" id="fpResText" readonly placeholder="O resultado aparecerá aqui..."></textarea>
             <div class="fres-acoes">
-                <button class="fres-btn fres-btn-copiar" onclick="fpCopiar()">Copiar texto</button>
-                <button class="fres-btn fres-btn-limpar" onclick="fpLimpar()">Limpar</button>
+                <button class="fres-btn fres-btn-copiar" onclick="fpCopiar()">📋 Copiar</button>
+                <button class="fres-btn fres-btn-limpar" onclick="fpLimpar()">🗑️ Limpar</button>
             </div>
             <div class="fres-msg" id="fpCopyMsg">✅ Copiado!</div>
             <!-- Chips -->
             <div class="fchips-secao">
-                <div class="fchips-titulo">Mostrar no texto</div>
+                <div class="fchips-titulo">Selecione para exibir:</div>
                 <div class="fchips-esp" id="fpChipsEsp"></div>
                 <div class="fchips-parc" id="fpChipsParc"></div>
                 <div class="ftaxas-secao" id="fpTaxasSec" style="display:none;">
-                    <div class="fchips-titulo">Taxas (%)</div>
+                    <div class="fchips-titulo">Taxas (%):</div>
                     <div class="ftaxas-grid" id="fpTaxasGrid"></div>
                 </div>
             </div>
@@ -1703,25 +1706,25 @@ Capa silicone R$ 50,00
     <!-- Painel Histórico -->
     <div class="float-panel" id="fpPanel_historico">
         <div class="float-panel-header">
-            <span>Histórico</span>
+            <span>📚 Histórico</span>
             <div style="display:flex;gap:6px;align-items:center;">
-                <button class="float-panel-fechar" onclick="_fpRecarregarHistorico()" title="Recarregar histórico" aria-label="Recarregar histórico"><svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-5l2 2M19 4v5h-5"/></svg></button>
+                <button class="float-panel-fechar" onclick="_fpRecarregarHistorico()" title="Recarregar histórico">🔄</button>
                 <button class="float-panel-fechar" onclick="fpFechar('historico')">✕</button>
             </div>
         </div>
         <div class="float-panel-body">
             <div class="fhist-titulo-wrap" id="fpHistTituloWrap" style="display:none;">
-                <div class="fhist-titulo-label">Título desta sessão, opcional</div>
+                <div class="fhist-titulo-label">🏷️ Título desta sessão (opcional):</div>
                 <input type="text" class="fhist-titulo-input" id="fpHistTituloInput"
                     placeholder="Ex: Venda iPhone 13">
-                <div class="fhist-titulo-label" style="margin-top:8px;">Comentário, opcional</div>
+                <div class="fhist-titulo-label" style="margin-top:8px;">💬 Comentário (opcional):</div>
                 <textarea class="fhist-titulo-input" id="fpHistComentarioInput"
                     placeholder="Observações sobre este acesso..."
                     style="min-height:54px;resize:vertical;font-family:inherit;font-size:0.82rem;"></textarea>
             </div>
             <div style="margin-bottom:8px;">
                 <input type="text" id="fpHistBusca" class="fhist-titulo-input"
-                    placeholder="Buscar por título"
+                    placeholder="🔍 Buscar por título..."
                     oninput="_fpFiltrarHist(this.value)"
                     style="width:100%;">
             </div>
@@ -2107,13 +2110,13 @@ Capa silicone R$ 50,00
         async function _ptSyncNuvem() {
             if (!_currentUser) return;
             try {
-                setSaveStatus('Salvando perfis...', 'var(--text-secondary)');
+                setSaveStatus('☁️ Salvando perfis...', 'var(--text-secondary)');
                 await fetch(SHEETS_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                     body: JSON.stringify({ action: 'save_profile', user_email: _currentUser.email, payload: { ativo: _ptAtivo, perfis: _ptPerfis, ts: _ptTsLocal, imgStudio: _imgStudioCfg } })
                 });
-                setSaveStatus('Perfis salvos', 'var(--success-color)');
+                setSaveStatus('✅ Perfis salvos', 'var(--primary-color)');
             } catch(e) {
                 console.error('Erro salvar perfis', e);
             }
@@ -2348,10 +2351,10 @@ Capa silicone R$ 50,00
                         auto:       true
                     });
                 }
-                setSaveStatus('Salvo ' + new Date().toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'}), 'var(--success-color)');
+                setSaveStatus('✅ Salvo ' + new Date().toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'}), '#4CAF50');
                 _logTimer = null; /* Marca como salvo — sem diálogo de confirmação ao sair */
             } catch(e) {
-                setSaveStatus('Falha ao salvar', 'var(--danger-color)');
+                setSaveStatus('❌ Falha ao salvar', 'var(--danger-color)');
                 console.warn('Log/auto-save falhou:', e.message);
             }
         }
@@ -2670,9 +2673,9 @@ Capa silicone R$ 50,00
                 ${comentarios ? `<div class="historico-comentarios">💬 ${_escHtml(comentarios)}</div>` : ''}
                 <div class="historico-dados"><strong>Valor:</strong> ${resumoValor}${extras.length ? ' | '+extras.join(' | ') : ''}</div>
                 <div class="historico-acoes">
-                    <button class="btn btn-primary" onclick="restaurarCalculo(${sid})">Restaurar</button>
-                    <button class="btn btn-secondary" onclick="copiarResultadoHistorico(${sid})">Copiar</button>
-                    ${isAuto ? '' : `<button class="btn btn-danger" onclick="excluirDoHistorico(${sid})">Excluir</button>`}
+                    <button class="btn btn-primary" onclick="restaurarCalculo(${sid})">🔄 Restaurar</button>
+                    <button class="btn btn-secondary" onclick="copiarResultadoHistorico(${sid})">📋 Copiar</button>
+                    ${isAuto ? '' : `<button class="btn btn-danger" onclick="excluirDoHistorico(${sid})">🗑️ Excluir</button>`}
                 </div>
             </div>`;
         }
@@ -2725,7 +2728,7 @@ Capa silicone R$ 50,00
             let html = '';
 
             if (comTitulo.length) {
-                html += `<div class="historico-secao-titulo">Com título (${comTitulo.length})</div>`;
+                html += `<div class="historico-secao-titulo">📌 Com título (${comTitulo.length})</div>`;
                 html += comTitulo.map(r => {
                     const dados = _payloadDe(r);
                     return buildItemHistoricoHtml(r.id, r.titulo, new Date(r.date).toLocaleString('pt-BR'), dados.comentarios || '', dados, false);
@@ -2735,7 +2738,7 @@ Capa silicone R$ 50,00
             if (automaticos.length) {
                 const visiveis  = automaticos.slice(0, _autoVisivel);
                 const temMais   = automaticos.length > _autoVisivel;
-                html += `<div class="historico-secao-titulo" style="margin-top:${comTitulo.length ? '20px' : '0'};">Automáticos (${automaticos.length})</div>`;
+                html += `<div class="historico-secao-titulo" style="margin-top:${comTitulo.length ? '20px' : '0'};">🕓 Automáticos (${automaticos.length})</div>`;
                 html += visiveis.map(r => {
                     const dados = _payloadDe(r);
                     return buildItemHistoricoHtml(r.id, r.titulo, new Date(r.date).toLocaleString('pt-BR'), dados.comentarios || '', dados, true);
@@ -2907,7 +2910,7 @@ Capa silicone R$ 50,00
                     if (json.erro) throw new Error(json.erro);
                     _sheetsCache = _sheetsCache.filter(r => String(r.id) !== String(id));
                     renderizarHistorico();
-                    setSaveStatus('Registro excluído', 'var(--danger-color)');
+                    setSaveStatus('🗑️ Registro excluído', 'var(--danger-color)');
                 } catch(e) { alert('Erro ao excluir: ' + e.message); }
             } else {
                 let historico = JSON.parse(localStorage.getItem('historicoCalculos') || '[]');
@@ -3120,7 +3123,7 @@ Capa silicone R$ 50,00
                     const overrides = (p._idx !== undefined) ? getProductAdj(p._idx) : null;
                     const conteudo = _calcResumoItem(p.preco, overrides);
                     if (conteudo) {
-                        cards.push(`<div class="resumo-item-card"><div class="resumo-item-nome">${p.produto}</div>${conteudo}</div>`);
+                        cards.push(`<div class="resumo-item-card"><div class="resumo-item-nome">📦 ${p.produto}</div>${conteudo}</div>`);
                     }
                 });
                 if (!cards.length) { discountSummary.classList.remove('active'); return; }
@@ -3145,7 +3148,7 @@ Capa silicone R$ 50,00
             const btn  = document.getElementById('btnToggleAddProduct');
             const isOpen = form.classList.toggle('open');
             btn.classList.toggle('open', isOpen);
-            btn.innerHTML = isOpen ? 'Fechar' : '+ Adicionar produto manualmente';
+            btn.innerHTML = isOpen ? '✖ Fechar' : '➕ Adicionar produto manualmente';
             if (isOpen) {
                 // Se abriu, garante que a seção de lista está visível
                 if (!toggleProductList.checked) {
@@ -3597,7 +3600,7 @@ Capa silicone R$ 50,00
             atualizar.onclick = () => { linha.remove(); verificarEstoqueDoProduto(idx, true); };
             const abrir = document.createElement('button');
             abrir.type = 'button';
-            abrir.textContent = 'Abrir o estoque';
+            abrir.textContent = '📦 Abrir o Estoque';
             abrir.onclick = () => abrirPainel('estoque');
             acoes.append(atualizar, abrir);
             const fechar = document.createElement('button');
@@ -3668,25 +3671,19 @@ Capa silicone R$ 50,00
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
         }
-        const _ICO = {
-            lapis: '<svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 19 1-4L16.5 4.5l3 3L9 18z"/></svg>',
-            foto: '<svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m5 17 4.5-5 3.5 3.5 2-2 4 4"/><circle cx="15" cy="9.5" r="1.2"/></svg>',
-            lupa: '<svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
-            lixo: '<svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>',
-        };
         function displayTable(prods) {
             // Coluna ✏️ sempre visível — fixo
             let html = `<table><thead><tr>
                 <th><input type="checkbox" id="selectAllProducts"></th>
                 <th>Produto</th><th>Preço</th>
-                <th title="Ajuste individual">Ajuste</th>
-                <th title="Buscar imagens (SearXNG ou Google Imagens)">Fotos</th>
+                <th title="Ajuste individual">✏️</th>
+                <th title="Buscar imagens (SearXNG ou Google Imagens)">🖼️ 🔍</th>
             </tr></thead><tbody>`;
             prods.forEach((p, i) => {
                 const precoNum = Number(p.preco) || 0;
                 const price = precoNum > 0
                     ? `R$ ${precoNum.toLocaleString('pt-BR',{minimumFractionDigits:2})}`
-                    : `<span class="preco-zerado" title="Preço zerado — clique no lápis para corrigir">R$ 0,00</span>`;
+                    : `<span style="color:#b45309;font-weight:700;" title="Preço zerado — clique em ✏️ para corrigir">⚠️ R$ 0,00</span>`;
                 const adj = getProductAdj(i);
                 const hasAdj = hasProductAdj(i);
                 const btnClass = `btn-adj${hasAdj ? ' has-adj' : ''}`;
@@ -3695,23 +3692,23 @@ Capa silicone R$ 50,00
                     <td><input type="checkbox" class="product-checkbox" value="${i}"></td>
                     <td>${nomeSafe}${hasAdj ? '<span class="adj-badge">ajuste</span>' : ''}${_estoqueLigado() ? `<button type="button" class="estoque-tag" id="estq_${i}" data-estado="carregando" onclick="mostrarDetalheEstoque(${i})">estoque</button>` : ''}</td>
                     <td>${price}</td>
-                    <td><button class="${btnClass}" id="adjBtn_${i}" onclick="toggleAdjPanel(${i})" title="Ajuste individual" aria-label="Ajuste individual">${_ICO.lapis}</button></td>
-                    <td><div class="prod-img-actions"><button type="button" class="btn-adj btn-img-searxng" onclick="abrirModalImagensProduto(${i})" title="Buscar imagens (SearXNG)" aria-label="Buscar imagens">${_ICO.foto}</button><a class="btn-adj btn-img-google" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(p.produto)}" target="_blank" rel="noopener noreferrer" title="Abrir no Google Imagens" aria-label="Abrir no Google Imagens">${_ICO.lupa}</a></div></td>
+                    <td><button class="${btnClass}" id="adjBtn_${i}" onclick="toggleAdjPanel(${i})" title="Ajuste individual">✏️</button></td>
+                    <td><div class="prod-img-actions"><button type="button" class="btn-adj btn-img-searxng" onclick="abrirModalImagensProduto(${i})" title="Buscar imagens (SearXNG)">🖼️</button><a class="btn-adj btn-img-google" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(p.produto)}" target="_blank" rel="noopener noreferrer" title="Abrir no Google Imagens">🔍</a></div></td>
                 </tr>`;
                 html += `<tr class="product-adj-row" id="adjRow_${i}">
                     <td colspan="5">
                         <div class="adj-panel" id="adjPanel_${i}">
                             <div class="adj-panel-title">
-                                <span>Ajuste para: <strong>${nomeSafe}</strong></span>
-                                <button class="adj-reset" onclick="resetProductAdj(${i})">Limpar ajustes</button>
+                                <span>✏️ Ajuste para: <strong>${nomeSafe}</strong></span>
+                                <button class="adj-reset" onclick="resetProductAdj(${i})">↺ Limpar ajustes</button>
                             </div>
                             <div class="adj-fields" style="margin-bottom:8px;">
                                 <div class="adj-field" style="grid-column:1/-1;">
-                                    <label>Nome do produto</label>
+                                    <label>📝 Nome do produto</label>
                                     <div class="adj-field-inner"><input type="text" value="${nomeSafe}" oninput="saveProductName(${i},this.value)" id="adj_${i}_nome" style="font-size:13px;"></div>
                                 </div>
                                 <div class="adj-field">
-                                    <label>Preço</label>
+                                    <label>💰 Preço (R$)</label>
                                     <div class="adj-field-inner"><span>R$</span><input type="number" step="0.01" min="0" value="${p.preco}" oninput="saveProductPrice(${i},this.value)" id="adj_${i}_preco"></div>
                                 </div>
                             </div>
@@ -3723,7 +3720,7 @@ Capa silicone R$ 50,00
                                 <div class="adj-field"><label>Comissão R$</label><div class="adj-field-inner"><span>R$</span><input type="number" step="0.01" min="0" placeholder="${parseFloat(acrescimoComissaoInput.value)||0}" value="${adj.comissao}" oninput="saveProductAdj(${i},'comissao',this.value)" id="adj_${i}_comissao"></div></div>
                             </div>
                             <div class="adj-comment-row">
-                                <label>Comentário do produto</label>
+                                <label>💬 Comentário do produto</label>
                                 <textarea class="adj-comment-input" placeholder="Ex: cliente pediu desconto especial..." oninput="saveProductAdj(${i},'comentario',this.value)" id="adj_${i}_comentario">${_escHtml(adj.comentario || '')}</textarea>
                             </div>
                         </div>
@@ -3732,7 +3729,7 @@ Capa silicone R$ 50,00
             });
             html += '</tbody></table>';
             const badge = `<div class="estoque-barra"><span class="product-count-badge">${prods.length} produto${prods.length>1?'s':''} encontrado${prods.length>1?'s':''}</span>` +
-                `<label class="estoque-chave" title="Procura cada produto no estoque da loja"><input type="checkbox" id="estoqueLigado" ${_estoqueLigado() ? 'checked' : ''} onchange="alternarEstoque(this.checked)"> Ver estoque</label></div>`;
+                `<label class="estoque-chave" title="Procura cada produto no estoque da loja"><input type="checkbox" id="estoqueLigado" ${_estoqueLigado() ? 'checked' : ''} onchange="alternarEstoque(this.checked)"> 📦 Ver estoque</label></div>`;
             productListResult.innerHTML = badge + html;
             verificarEstoqueDaTabela();
             document.getElementById('selectAllProducts').addEventListener('change', e => {
@@ -3810,7 +3807,7 @@ Capa silicone R$ 50,00
                 if (adjAtivo) { if (!existingBadge) nameCell.insertAdjacentHTML('beforeend', '<span class="adj-badge">ajuste</span>'); if (btn) btn.classList.add('has-adj'); }
                 else { if (existingBadge) existingBadge.remove(); if (btn) btn.classList.remove('has-adj'); }
                 let existingCommentBadge = nameCell.querySelector('.comment-badge');
-                if (hasComment) { if (!existingCommentBadge) nameCell.insertAdjacentHTML('beforeend', '<span class="comment-badge">nota</span>'); }
+                if (hasComment) { if (!existingCommentBadge) nameCell.insertAdjacentHTML('beforeend', '<span class="comment-badge">💬</span>'); }
                 else { if (existingCommentBadge) existingCommentBadge.remove(); }
             }
             calcularParcelas();
@@ -4404,8 +4401,8 @@ Capa silicone R$ 50,00
             if (!_fpChipsOk) {
                 _fpChipsOk = true;
                 espEl.innerHTML =
-                    '<div class="fchip" id="fpChipPix" onclick="_fpTogEsp(\'pix\')">Pix</div>' +
-                    '<div class="fchip" id="fpChipTotal" onclick="_fpTogEsp(\'total\')">Total</div>';
+                    '<div class="fchip" id="fpChipPix" onclick="_fpTogEsp(\'pix\')">💸<br>Pix</div>' +
+                    '<div class="fchip" id="fpChipTotal" onclick="_fpTogEsp(\'total\')">🧾<br>Total</div>';
                 var h = '';
                 for (var i = 1; i <= 18; i++) {
                     h += '<div class="fchip" id="fpChipParc' + i + '" onclick="_fpTogParc(' + i + ')">' + i + 'x</div>';
@@ -4699,11 +4696,11 @@ Capa silicone R$ 50,00
             });
             var html = '';
             if (comTit.length) {
-                html += '<div class="fhist-secao">Com título (' + comTit.length + ')</div>';
+                html += '<div class="fhist-secao">📌 Com título (' + comTit.length + ')</div>';
                 html += comTit.slice(0,15).map(function(r){ return _fpBuildItem(r, false); }).join('');
             }
             if (auto.length) {
-                html += '<div class="fhist-secao" style="margin-top:8px;">Automáticos (' + auto.length + ')</div>';
+                html += '<div class="fhist-secao" style="margin-top:8px;">🕓 Automáticos (' + auto.length + ')</div>';
                 html += auto.slice(0,10).map(function(r){ return _fpBuildItem(r, true); }).join('');
             }
             if (regs.length > 25) {
@@ -4727,9 +4724,9 @@ Capa silicone R$ 50,00
                 (dataStr ? '<div class="fhist-item-data">' + dataStr + '</div>' : '') +
                 (val ? '<div class="fhist-item-valor">📦 ' + val + '</div>' : '') +
                 '<div class="fhist-item-acoes">' +
-                    '<button class="fhist-btn-r" onclick="restaurarCalculo(\'' + sid + '\');fpFechar(\'historico\')">Restaurar</button>' +
-                    '<button class="fhist-btn-c" onclick="_fpCopiarHist(\'' + sid + '\')">Copiar</button>' +
-                    (!isAuto ? '<button class="fhist-btn-x" onclick="_fpExcluirHist(\'' + sid + '\')" title="Excluir" aria-label="Excluir">'+_ICO.lixo+'</button>' : '') +
+                    '<button class="fhist-btn-r" onclick="restaurarCalculo(\'' + sid + '\');fpFechar(\'historico\')">🔄 Restaurar</button>' +
+                    '<button class="fhist-btn-c" onclick="_fpCopiarHist(\'' + sid + '\')">📋 Copiar</button>' +
+                    (!isAuto ? '<button class="fhist-btn-x" onclick="_fpExcluirHist(\'' + sid + '\')">🗑️</button>' : '') +
                 '</div></div>';
         }
 
@@ -4757,7 +4754,7 @@ Capa silicone R$ 50,00
                 _fpRenderHist(_sheetsCache);
                 /* Atualiza também o painel fixo se estiver visível */
                 renderizarHistorico();
-                setSaveStatus('Registro excluído', 'var(--danger-color)');
+                setSaveStatus('🗑️ Registro excluído', 'var(--danger-color)');
             } catch(e) {
                 alert('Erro ao excluir: ' + e.message);
             }
@@ -5195,7 +5192,7 @@ Capa silicone R$ 50,00
             const qtd = _coletarProdutosParaModal(null).length;
             btn.style.display = qtd >= 2 ? '' : 'none';
             if (qtd >= 2) {
-                btn.textContent = `Catálogo Pro (${qtd})`;
+                btn.textContent = `✨ Catálogo Pro (${qtd})`;
             }
         }
 
