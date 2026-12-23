@@ -3,382 +3,64 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gerador de Lista de Produtos - v3.0 com IA</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background-color: #f4f4f9;
-            color: #333;
-            padding: 20px;
-        }
-        .container {
-            max-width: 800px;
-            margin: auto;
-            background-color: #fff;
-            padding: 25px;
-            border-radius: 10px;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-        }
-        h1 {
-            text-align: center;
-            color: #007bff;
-            margin-bottom: 25px;
-        }
-        .input-group {
-            margin-bottom: 20px;
-        }
-        label {
-            display: block;
-            margin-bottom: 8px;
-            font-weight: bold;
-        }
-        textarea {
-            width: 100%;
-            height: 250px;
-            padding: 12px;
-            font-size: 16px;
-            border: 1px solid #ddd;
-            border-radius: 5px;
-            box-sizing: border-box;
-            resize: vertical;
-        }
-        button {
-            width: 100%;
-            padding: 12px;
-            font-size: 16px;
-            color: white;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
-            margin-top: 10px;
-        }
-        #processButton {
-            background-color: #28a745;
-        }
-        #processButton:hover {
-            background-color: #218838;
-        }
-        #processButton:disabled {
-            background-color: #6c757d;
-            cursor: not-allowed;
-        }
-        #aiProcessButton {
-            background-color: #6f42c1;
-        }
-        #aiProcessButton:hover {
-            background-color: #5a32a3;
-        }
-        #aiProcessButton:disabled {
-            background-color: #6c757d;
-            cursor: not-allowed;
-        }
-        #copyButton {
-            background-color: #007bff;
-            margin-top: 20px;
-        }
-        #copyButton:hover {
-            background-color: #0056b3;
-        }
-        .product-list-container {
-            margin-top: 20px;
-            border: 1px solid #ddd;
-            padding: 10px;
-            border-radius: 5px;
-        }
-        .product-item {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            margin-bottom: 15px;
-            padding: 10px;
-            border: 1px solid #eee;
-            border-radius: 5px;
-            background-color: #f9f9f9;
-            cursor: pointer;
-        }
-        .product-item:hover {
-            background-color: #f0f0f0;
-        }
-        .product-content {
-            display: flex;
-            align-items: flex-start;
-            flex-grow: 1;
-            pointer-events: none;
-        }
-        .product-checkbox {
-            margin-right: 15px;
-            margin-top: 5px;
-            transform: scale(1.5);
-            pointer-events: all;
-        }
-        .product-text {
-            white-space: pre-wrap;
-            font-size: 14px;
-            flex-grow: 1;
-            pointer-events: none;
-        }
-        .product-actions {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin-left: 12px;
-            flex-shrink: 0;
-        }
-        .image-modal-trigger {
-            width: auto;
-            margin: 0;
-            padding: 4px 8px;
-            font-size: 18px;
-            line-height: 1;
-            border: 1px solid #d0d7de;
-            border-radius: 6px;
-            background: #ffffff;
-            color: #1e293b;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            pointer-events: all;
-            transition: background-color 0.15s, border-color 0.15s, transform 0.15s;
-        }
-        .image-modal-trigger:hover {
-            background: #eef6ff;
-            border-color: #2563eb;
-            transform: translateY(-1px);
-        }
-        .image-search-link {
-            margin: 0;
-            padding: 4px 6px;
-            font-size: 18px;
-            line-height: 1;
-            cursor: pointer;
-            text-decoration: none;
-            color: #4CAF50;
-            display: inline-flex;
-            align-items: center;
-            pointer-events: all;
-        }
-        .image-search-link:hover {
-            color: #2e7d32;
-        }
-        .list-bottom-actions {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-            margin-top: 20px;
-        }
-        .list-bottom-actions #copyButton {
-            margin-top: 0;
-            flex: 1 1 200px;
-        }
-        #sendQueueButton {
-            width: auto;
-            margin-top: 0;
-            background-color: #0E7C86;
-            white-space: nowrap;
-            padding: 12px 16px;
-            font-weight: 600;
-            display: none;
-            align-items: center;
-            justify-content: center;
-        }
-        #sendQueueButton:hover { background-color: #0A5F67; }
-        #sendQueueButton:disabled { background-color: #6c757d; cursor: not-allowed; }
-        #proCatalogButton {
-            width: auto;
-            margin-top: 0;
-            background-color: #1d4ed8;
-            white-space: nowrap;
-            padding: 12px 16px;
-            font-weight: 600;
-            display: none;
-            align-items: center;
-            justify-content: center;
-        }
-        #proCatalogButton:hover { background-color: #1e40af; }
-        .sq-btn-ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; margin-right: 8px; flex-shrink: 0; }
-        #imagesSelectedButton {
-            width: auto;
-            margin-top: 0;
-            background-color: #17a2b8;
-            white-space: nowrap;
-            padding: 12px 16px;
-        }
-        #imagesSelectedButton:hover {
-            background-color: #138496;
-        }
-        @media (max-width: 560px) {
-            .list-bottom-actions {
-                flex-direction: column;
-            }
-            #imagesSelectedButton,
-            #sendQueueButton,
-            #proCatalogButton {
-                width: 100%;
-            }
-        }
-        .copy-message {
-            background-color: #d4edda;
-            color: #155724;
-            padding: 10px 20px;
-            border-radius: 5px;
-            text-align: center;
-            opacity: 0;
-            transition: opacity 0.5s ease;
-            position: fixed;
-            top: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 1000;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-        }
-        .copy-message.show {
-            opacity: 1;
-        }
-        .error-message {
-            color: #d9534f;
-            background-color: #f2dede;
-            padding: 10px;
-            border-radius: 5px;
-            margin-top: 10px;
-            text-align: center;
-        }
-        .select-all-container {
-            margin-bottom: 10px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-        .share-link-container {
-            margin-top: 20px;
-            padding: 15px;
-            background-color: #e9ecef;
-            border-radius: 5px;
-            border: 1px solid #ced4da;
-            display: none;
-            align-items: center;
-            gap: 10px;
-            flex-wrap: wrap;
-        }
-        .share-link-container.show {
-            display: flex;
-        }
-        #shareableLink {
-            flex-grow: 1;
-            padding: 8px;
-            font-size: 14px;
-            border: 1px solid #ced4da;
-            border-radius: 4px;
-            background-color: #fff;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        #copyLinkButton {
-            width: auto;
-            padding: 8px 12px;
-            background-color: #6c757d;
-        }
-        #copyLinkButton:hover {
-            background-color: #5a6268;
-        }
-        .config-section {
-            margin-bottom: 20px;
-            padding: 15px;
-            background-color: #f8f9fa;
-            border-radius: 5px;
-            border: 1px solid #dee2e6;
-        }
-        .config-section h3 {
-            color: #495057;
-            font-size: 16px;
-        }
-        .config-option {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 8px;
-        }
-        .config-option input[type="checkbox"] {
-            transform: scale(1.2);
-        }
-        .config-option label {
-            margin: 0;
-            font-weight: normal;
-            cursor: pointer;
-        }
-        .info-badge {
-            display: inline-block;
-            background-color: #17a2b8;
-            color: white;
-            padding: 2px 8px;
-            border-radius: 3px;
-            font-size: 12px;
-            margin-left: 5px;
-        }
-        .loading-indicator {
-            display: none;
-            text-align: center;
-            padding: 15px;
-            background-color: #e7f3ff;
-            border-radius: 5px;
-            margin-top: 10px;
-        }
-        .loading-indicator.show {
-            display: block;
-        }
-        .spinner {
-            border: 3px solid #f3f3f3;
-            border-top: 3px solid #667eea;
-            border-radius: 50%;
-            width: 30px;
-            height: 30px;
-            animation: spin 1s linear infinite;
-            margin: 0 auto 10px;
-        }
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
-    </style>
-    
+    <title>Filtro de lista</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=IBM+Plex+Mono:wght@500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="../shared/visual.css">
+    <link rel="stylesheet" href="filtro.css">
     <script src="https://unpkg.com/js-sha256@0.9.0/src/sha256.js"></script>
 </head>
 <body>
+    <script src="../shared/tema.js"></script>
 
     <div class="container">
-        <h1>Processador de Lista de Produtos <span class="info-badge">v3.0 IA</span></h1>
-        <span id="copyMessage" class="copy-message">Copiado!</span>
+        <span id="copyMessage" class="copy-message" role="status">Copiado</span>
 
-        <div class="input-group">
-            <label for="productList">Cole sua lista de produtos aqui:</label>
-            <textarea id="productList" placeholder="Cole sua lista completa aqui, incluindo todos os cabeçalhos."></textarea>
-        </div>
-
-        <!-- Botões lado a lado -->
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
-            <button id="processButton" onclick="processList()">📋 Processar Lista</button>
-            <button id="aiProcessButton" onclick="processWithAI()">🤖 Processar com IA</button>
-        </div>
-
-        <div class="loading-indicator" id="loadingIndicator">
-            <div class="spinner"></div>
-            <div>Processando com IA... Isso pode levar alguns segundos.</div>
-        </div>
-
-        <!-- Opções Avançadas (minimizadas) -->
-        <div class="config-section" style="margin-top: 20px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;" onclick="toggleAdvanced()">
-                <h3 style="margin: 0;">⚙️ Opções Avançadas</h3>
-                <span id="toggleIcon" style="font-size: 20px;">▼</span>
+        <main class="ficha">
+            <div class="topo">
+                <div class="marca">
+                    <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="8"/><path d="M16 2v28M2 16h28"/><path d="M16 8a8 8 0 0 1 8 8h-8z" fill="currentColor" stroke="none"/></svg>
+                    <div class="marca__txt">
+                        <h1>Filtro de lista</h1>
+                        <p class="marca__sub">lista do WhatsApp → só o que interessa</p>
+                    </div>
+                </div>
             </div>
-            
-            <div id="advancedOptions" style="display: none; margin-top: 15px;">
-                <!-- Prompt Padrão -->
-                <div style="margin-bottom: 15px;">
-                    <label style="font-size: 14px; color: #666;">Prompt de Processamento:</label>
-                    <textarea id="aiPrompt" 
-                              style="width: 100%; height: 120px; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 13px; margin-top: 5px; font-family: monospace;">Processe essa lista de produtos e retorne na estrutura:
+            <nav class="indice" aria-label="Ferramentas">
+                <a href="../">Calculadora</a>
+                <span aria-current="page">Filtro de lista</span>
+                <a href="../gestaoclick/">Estoque</a>
+                <a href="../geradorcatalogo/">Catálogos</a>
+            </nav>
+
+            <div class="bloco">
+                <label class="bloco__titulo" for="productList">Lista do fornecedor</label>
+                <textarea id="productList" placeholder="Cole a mensagem completa, com os cabeçalhos."></textarea>
+                <div class="dupla">
+                    <button id="processButton" type="button" onclick="processList()">Separar produtos</button>
+                    <button id="aiProcessButton" type="button" onclick="processWithAI()">Separar com IA</button>
+                </div>
+                <div class="loading-indicator" id="loadingIndicator" role="status">
+                    <div class="spinner"></div>
+                    <div>A IA está lendo a lista. Isso pode levar alguns segundos.</div>
+                </div>
+                <span id="errorMessage" class="error-message" role="alert" style="display: none;"></span>
+            </div>
+
+            <div class="config-section">
+                <button type="button" class="config-toggle" onclick="toggleAdvanced()">
+                    <span>Opções avançadas</span>
+                    <span id="toggleIcon" aria-hidden="true">▼</span>
+                </button>
+                <div id="advancedOptions" style="display: none;">
+                    <div class="config-option">
+                        <input type="checkbox" id="useSingleLines">
+                        <label for="useSingleLines">Cada linha é um produto</label>
+                    </div>
+                    <p class="nota">Desligado, um produto novo começa em emoji (📺, 💻, 🍎) ou depois de uma linha vazia.</p>
+                    <label for="aiPrompt">Instruções da IA</label>
+                    <textarea id="aiPrompt">Processe essa lista de produtos e retorne na estrutura:
 PRODUTO 
 R$ XX,XX (Dinheiro/PIX) (se tiver)
 R$ XX,XX (Cartão) (se tiver)
@@ -391,43 +73,37 @@ Regras importantes:
 - Separe cada produto por uma linha vazia
 - Não adicione explicações, apenas retorne os produtos formatados</textarea>
                 </div>
+            </div>
+        </main>
 
-                <!-- Separação de Produtos -->
-                <div style="margin-bottom: 10px;">
-                    <label style="font-size: 14px; color: #666; display: block; margin-bottom: 8px;">Modo de Separação:</label>
-                    <div class="config-option">
-                        <input type="checkbox" id="useSingleLines">
-                        <label for="useSingleLines">Separar por linha simples (cada linha = 1 produto)</label>
+        <section class="mesa" aria-label="Produtos separados">
+            <div class="mesa__conteudo">
+                <h2 class="mesa__titulo">Produtos</h2>
+                <p class="mesa__vazio">Cole a lista e toque em <strong>Separar produtos</strong>. Cada produto aparece aqui; toque nele para copiar.</p>
+
+                <div class="product-list-container" style="display: none;">
+                    <div class="select-all-container">
+                        <input type="checkbox" id="selectAll">
+                        <label for="selectAll">Marcar todos</label>
+                        <span class="dica">toque no produto para copiar</span>
                     </div>
-                    <div style="margin-top: 8px; padding: 8px; background-color: #f0f0f0; border-radius: 3px; font-size: 12px; color: #666;">
-                        💡 <strong>Padrão:</strong> Emojis (📺, 💻, 🍎) e quebras vazias | <strong>Ativado:</strong> Cada linha = 1 produto
-                    </div>
+                    <div id="processedProductList"></div>
+                </div>
+
+                <div class="list-bottom-actions">
+                    <button id="copyButton" type="button" style="display: none;" onclick="copySelectedProducts()">Copiar marcados</button>
+                    <button id="sendQueueButton" type="button" onclick="openShareQueueForSelected()" title="Busca a foto de cada produto marcado e envia um por vez, com o texto de cada um"><svg class="sq-btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg><span id="sendQueueLabel">Marque para enviar fotos</span></button>
+                    <button id="imagesSelectedButton" type="button" style="display: none;" onclick="openImagesForSelectedProducts()">Buscar imagens</button>
+                    <button id="proCatalogButton" type="button" style="display: none;" onclick="openProCatalogForSelected()" title="Cria um catálogo visual profissional em imagem (PNG) com os produtos marcados">Catálogo Pro</button>
+                </div>
+
+                <div class="share-link-container" id="shareLinkContainer">
+                    <label for="shareableLink">Link desta lista</label>
+                    <input type="text" id="shareableLink" readonly>
+                    <button id="copyLinkButton" type="button" onclick="copyShareableLink()">Copiar link</button>
                 </div>
             </div>
-        </div>
-        <span id="errorMessage" class="error-message" style="display: none;"></span>
-
-        <div class="share-link-container" id="shareLinkContainer">
-            <strong>Link para Compartilhar:</strong>
-            <input type="text" id="shareableLink" readonly>
-            <button id="copyLinkButton" onclick="copyShareableLink()">Copiar</button>
-        </div>
-
-        <div class="product-list-container" style="display: none;">
-            <div class="select-all-container">
-                <input type="checkbox" id="selectAll">
-                <label for="selectAll">Selecionar/Desselecionar todos</label>
-            </div>
-            <div id="processedProductList"></div>
-        </div>
-        
-        <div class="list-bottom-actions">
-            <button id="copyButton" style="display: none;" onclick="copySelectedProducts()">Copiar Itens Selecionados</button>
-            <button id="imagesSelectedButton" style="display: none;" onclick="openImagesForSelectedProducts()">🖼️ Buscar Imagens</button>
-            <button id="sendQueueButton" type="button" onclick="openShareQueueForSelected()" title="Busca a foto de cada produto marcado e envia um por vez, com o texto de cada um"><svg class="sq-btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg><span id="sendQueueLabel">Marque para enviar fotos</span></button>
-            <button id="proCatalogButton" type="button" style="display: none;" onclick="openProCatalogForSelected()" title="Cria um catálogo visual profissional em imagem (PNG) com os produtos marcados">✨ Catálogo Pro</button>
-        </div>
-        
+        </section>
     </div>
 
     <script>
@@ -471,7 +147,7 @@ Regras importantes:
             errorMessageDiv.style.display = 'none';
 
             if (!listText) {
-                errorMessageDiv.textContent = 'Por favor, cole sua lista de produtos antes de processar.';
+                errorMessageDiv.textContent = 'Cole a lista antes de separar com IA.';
                 errorMessageDiv.style.display = 'block';
                 return;
             }
@@ -623,7 +299,7 @@ ${text}`;
             shareLinkContainer.classList.remove('show'); 
 
             if (!sourceText.trim()) {
-                errorMessageDiv.textContent = 'Por favor, cole sua lista de produtos para processar.';
+                errorMessageDiv.textContent = 'Cole a lista antes de separar.';
                 errorMessageDiv.style.display = 'block';
                 return;
             }
@@ -631,7 +307,7 @@ ${text}`;
             const products = parseProducts(sourceText);
 
             if (products.length === 0) {
-                errorMessageDiv.textContent = 'Não foi possível encontrar produtos na lista. Verifique as configurações de separação.';
+                errorMessageDiv.textContent = 'Nenhum produto encontrado nesta lista. Em Opções avançadas, tente “Cada linha é um produto”.';
                 errorMessageDiv.style.display = 'block';
                 return;
             }
@@ -702,7 +378,7 @@ ${text}`;
             const proBtn = document.getElementById('proCatalogButton');
             if (proBtn) {
                 proBtn.style.display = n >= 2 ? 'inline-flex' : 'none';
-                if (n >= 2) proBtn.textContent = `✨ Catálogo Pro (${n})`;
+                if (n >= 2) proBtn.textContent = `Catálogo Pro (${n})`;
             }
         }
 
@@ -789,7 +465,8 @@ ${text}`;
                 modalBtn.type = 'button';
                 modalBtn.className = 'image-modal-trigger';
                 modalBtn.title = 'Buscar e editar imagens (banco + OLX + Hands-on + Montagem 800×800)';
-                modalBtn.innerHTML = '🖼️';
+                modalBtn.setAttribute('aria-label', 'Buscar imagens deste produto');
+                modalBtn.innerHTML = '<svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m5 17 4.5-5 3.5 3.5 2-2 4 4"/><circle cx="15" cy="9.5" r="1.2"/></svg>';
                 modalBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
                     openImagesForProduct(index, products);
@@ -803,7 +480,8 @@ ${text}`;
                 searchLink.rel = 'noopener noreferrer';
                 searchLink.className = 'image-search-link';
                 searchLink.title = 'Abrir pesquisa no Google Imagens';
-                searchLink.innerHTML = '🔍';
+                searchLink.setAttribute('aria-label', 'Abrir pesquisa no Google Imagens');
+                searchLink.innerHTML = '<svg class="v-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
 
                 actionsWrap.appendChild(modalBtn);
                 actionsWrap.appendChild(searchLink);
@@ -830,7 +508,7 @@ ${text}`;
         function copySelectedProducts() {
             const checkboxes = document.querySelectorAll('.product-checkbox:checked');
             if (checkboxes.length === 0) {
-                alert('Por favor, selecione pelo menos um produto para copiar.');
+                alert('Marque pelo menos um produto para copiar.');
                 return;
             }
 
