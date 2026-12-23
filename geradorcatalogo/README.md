@@ -55,6 +55,7 @@ npx serve .        # ou: python3 -m http.server
 | `--paginas-max` | `1` | Teto de páginas por catálogo |
 | `--layout` | `tabela` | `tabela`, `duplo`, `grade`, `vitrine` ou `mosaico` |
 | `--colunas` / `--linhas` | `3` / `4` | Mosaico: cartões por linha (1–6) e linhas por imagem (1–10) |
+| `--acabamento` | `classico` | `profissional` usa o desenho do Catálogo Pro da calculadora, em qualquer layout |
 | `--precos` | `ambos` | `avista` só dinheiro/Pix, `cartao` só cartão — em todos os layouts |
 | `--centavos-menores` | — | Deixa os centavos (`,99`, `,00`) menores que o valor em reais |
 | `--ordem-precos` | `avista` | Mosaico e vitrine: `avista` (dinheiro em cima) ou `cartao` (cartão em cima) |
@@ -77,6 +78,16 @@ imagem.
 | `--margens` | `padrao` | `padrao` ou `stories` (reserva a área da interface) |
 | `--margem-topo` / `--margem-lateral` / `--margem-base` | do preset | Em px, base 1080×1920 |
 | `--html` | — | Grava também o HTML de cada página |
+
+### Acabamento profissional
+
+É o padrão no estúdio: o desenho do Catálogo Pro da calculadora por cima de
+qualquer layout e tema. Sobretítulo e data viram uma etiqueta só, o cartão ganha
+sombra, a foto vem antes do nome, e **um preço só** fica na caixa colorida — o
+outro é texto. Não muda quantas imagens saem. *Clássico* volta ao desenho
+anterior. As oito paletas da calculadora ficam em `src/themes/profissionais.js`.
+
+Quem chega pelo botão "Gerador completo" encontra a mesma cor que usava lá.
 
 ### Mosaico: cartões em colunas × linhas
 

@@ -406,6 +406,63 @@
         color: var(--ui-atencao);
       }
 
+      /* Paletas da calculadora, à mão: cada botão é a página em miniatura */
+      .paletas {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .paletas button {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        justify-content: stretch;
+        text-align: center;
+        gap: 5px;
+        min-width: 0;
+        padding: 4px 4px 6px;
+        border: 1px solid var(--ui-fio);
+        border-radius: 7px;
+        background: var(--ui-papel-claro);
+        color: var(--ui-suave);
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.2;
+      }
+      .paletas button:hover:not(:disabled) {
+        border-color: var(--ui-tinta);
+        color: var(--ui-tinta);
+      }
+      .paletas button[aria-pressed='true'] {
+        border-color: var(--ui-magenta);
+        box-shadow: 0 0 0 1px var(--ui-magenta);
+        color: var(--ui-tinta);
+      }
+      .paletas i {
+        display: grid;
+        width: 100%;
+        box-sizing: border-box;
+        align-content: end;
+        height: 44px;
+        padding: 5px;
+        border-radius: 4px;
+      }
+      .paletas i b {
+        display: grid;
+        width: 100%;
+        box-sizing: border-box;
+        align-content: end;
+        height: 26px;
+        padding: 4px;
+        border-radius: 3px;
+      }
+      .paletas i b::after {
+        content: '';
+        width: 100%;
+        height: 8px;
+        border-radius: 2px;
+        background: var(--caixa);
+      }
+
       /* Tema com amostra das cores */
       .tema-linha {
         display: grid;
@@ -1197,6 +1254,17 @@
       <section class="bloco" id="sec-visual" aria-labelledby="t-visual">
         <h2 class="bloco__titulo" id="t-visual">Visual</h2>
         <div class="campo">
+          <label for="acabamento">Acabamento</label>
+          <select id="acabamento">
+            <option value="profissional">Profissional — igual ao da calculadora</option>
+            <option value="classico">Clássico — o anterior</option>
+          </select>
+        </div>
+        <div class="campo">
+          <span class="rotulo" id="r-paletas">Cores da calculadora</span>
+          <div class="paletas" id="paletas" role="group" aria-labelledby="r-paletas"></div>
+        </div>
+        <div class="campo">
           <label for="tom">Tons</label>
           <select id="tom">
             <option value="qualquer">Claros e escuros</option>
@@ -1227,7 +1295,7 @@
         <label class="chave"><input type="checkbox" id="centavos-menores" /> <span>Centavos menores que o valor (ex.: 172,00)</span></label>
         <div class="caixa-opcoes">
           <label class="chave"><input type="checkbox" id="caixa-ativa" /> <span>Caixa de destaque no preço</span></label>
-          <p class="nota">Ativa a caixa colorida no preço mesmo fora do tema aleatório, escolhendo onde fica, o formato e a cor.</p>
+          <p class="nota">No acabamento profissional a caixa já vem no preço principal. Ligue para escolher outro preço, o formato ou a cor.</p>
           <div class="caixa-opcoes__campos" id="painel-caixa" hidden>
             <div class="dupla">
               <div class="campo">
@@ -1479,11 +1547,11 @@
       import { paginar } from './src/layout/paginate.js';
       import {
         temasPorGrupo,
-        TEMA_PADRAO,
         sortearTema,
         FAMILIAS_POR_TOM,
         obterTema,
       } from './src/themes/temas.js';
+      import { TEMAS_PROFISSIONAIS, TEMA_DA_CALCULADORA } from './src/themes/profissionais.js';
       import { paraPng, baixar, urlDe, liberarUrls, apelido } from './src/render/export.js';
       import {
         AcervoDeFotos,
@@ -1507,7 +1575,9 @@
        * A lista de temas segue o tom escolhido. Mantém o tema atual quando ele
        * ainda serve; senão fica com o primeiro do tom.
        */
-      function montarTemas(preferido = $('tema').value || TEMA_PADRAO) {
+      const TEMA_INICIAL = 'pro-noite';
+
+      function montarTemas(preferido = $('tema').value || TEMA_INICIAL) {
         const tom = $('tom').value;
         const seletor = $('tema');
         seletor.replaceChildren();
@@ -1528,6 +1598,9 @@
         const amostra = $('tema-amostra');
         const sorteio = $('tema-aleatorio').checked;
         amostra.dataset.sorteio = sorteio ? 'sim' : 'nao';
+        for (const b of $('paletas').children) {
+          b.setAttribute('aria-pressed', String(!sorteio && b.dataset.tema === $('tema').value));
+        }
         if (sorteio) return;
         const vars = obterTema($('tema').value)?.vars ?? {};
         amostra.style.background = vars['--fundo'] ?? '';
@@ -1537,7 +1610,30 @@
         c.style.background = vars['--pilula-fundo'] ?? '';
       }
 
-      montarTemas(TEMA_PADRAO);
+      /* As oito paletas da calculadora, num toque. As outras seguem no seletor. */
+      for (const t of Object.values(TEMAS_PROFISSIONAIS)) {
+        const botao = document.createElement('button');
+        botao.type = 'button';
+        botao.dataset.tema = t.id;
+        const folha = document.createElement('i');
+        folha.style.background = t.vars['--fundo'];
+        const cartao = document.createElement('b');
+        cartao.style.background = t.vars['--linha-a'];
+        cartao.style.setProperty('--caixa', t.vars['--preco-avista-fundo']);
+        folha.append(cartao);
+        botao.append(folha, t.curto);
+        botao.addEventListener('click', () => {
+          // Escolher uma cor é não querer sorteio, e vale mesmo fora do tom filtrado.
+          $('tema-aleatorio').checked = false;
+          $('tema').disabled = false;
+          if (![...$('tema').options].some((o) => o.value === t.id)) $('tom').value = 'qualquer';
+          montarTemas(t.id);
+          $('tema').dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        $('paletas').append(botao);
+      }
+
+      montarTemas(TEMA_INICIAL);
       $('tom').addEventListener('change', () => montarTemas());
       $('tema').addEventListener('change', mostrarAmostra);
 
@@ -1546,11 +1642,13 @@
         ['centro', 'Centro'],
         ['direita', 'Direita'],
       ];
-      for (const [campo, padrao] of [['al-nome', 'esquerda'], ['al-cor', 'centro'], ['al-preco', 'centro']]) {
+      for (const [campo, padrao] of [['al-nome', 'auto'], ['al-cor', 'centro'], ['al-preco', 'centro']]) {
         for (const [valor, rotulo] of ALINHAMENTOS) {
           $(campo).append(new Option(rotulo, valor, valor === padrao, valor === padrao));
         }
       }
+      // No automático o nome segue o desenho: à esquerda na tabela, ao centro no cartão.
+      $('al-nome').prepend(new Option('Automático', 'auto', true, true));
       // Justificar só faz diferença em texto que quebra linha: o nome.
       $('al-nome').append(new Option('Justificado', 'justificado'));
 
@@ -1632,7 +1730,7 @@ R$ 965 (Dinheiro)`;
       // Uma versão anterior guardava o texto das listas aqui; apagado ao abrir.
       const CHAVE_LISTAS_ANTIGA = 'gc:listas';
       const CAMPOS_SALVOS = [
-        'tom', 'tema', 'sobretitulo', 'marca', 'selo', 'layout', 'precos', 'ordem-precos',
+        'acabamento', 'tom', 'tema', 'sobretitulo', 'marca', 'selo', 'layout', 'precos', 'ordem-precos',
         'caixa-alvo', 'caixa-formato', 'caixa-cor-modo', 'caixa-cor', 'remover',
         'al-nome', 'al-cor', 'al-preco', 'margens', 'fundo',
         'mos-colunas', 'mos-linhas', 'mos-enfase', 'mos-cartao', 'mos-disposicao',
@@ -1662,6 +1760,17 @@ R$ 965 (Dinheiro)`;
         } catch {
           // cota cheia ou aba anônima: segue sem salvar
         }
+      }
+
+      /*
+       * Configuração salva antes do acabamento existir: entra no profissional,
+       * e o nome "à esquerda" — que era o padrão, não uma escolha — passa para
+       * o automático. O resto fica como a pessoa deixou.
+       */
+      function atualizada(dados) {
+        if (!dados || 'acabamento' in dados || !Object.keys(dados).length) return dados;
+        const nome = dados['al-nome'] ?? 'esquerda';
+        return { ...dados, acabamento: 'profissional', 'al-nome': nome === 'esquerda' ? 'auto' : nome };
       }
 
       function aplicarConfiguracao(dados) {
@@ -1712,6 +1821,7 @@ R$ 965 (Dinheiro)`;
         const guardados = lerGuardado(CHAVE_PERFIS);
         return Array.isArray(guardados)
           ? guardados.filter((p) => p && typeof p.id === 'string' && typeof p.nome === 'string' && p.config)
+            .map((p) => ({ ...p, config: atualizada(p.config) }))
           : [];
       })();
 
@@ -1945,7 +2055,7 @@ R$ 965 (Dinheiro)`;
         if (palco.querySelector('.previa')) gerar();
       });
 
-      aplicarConfiguracao(lerGuardado(CHAVE_PREFERENCIAS) ?? {});
+      aplicarConfiguracao(atualizada(lerGuardado(CHAVE_PREFERENCIAS)) ?? {});
       try {
         localStorage.removeItem(CHAVE_LISTAS_ANTIGA);
       } catch {
@@ -2095,6 +2205,7 @@ R$ 965 (Dinheiro)`;
               ? ''
               : c['caixa-cor-modo'];
         return {
+          acabamento: c.acabamento,
           tema: c.tema,
           marca: texto(c.marca),
           sobretitulo: String(c.sobretitulo ?? ''),
@@ -2755,6 +2866,22 @@ R$ 965 (Dinheiro)`;
               if (primeira) primeira.value = dados.text.trim();
               if (dados.signature) $('marca').value = String(dados.signature).trim();
               $('layout').value = 'mosaico';
+              // O catálogo continua com a cara que tinha lá: mesmo desenho, mesma cor.
+              $('acabamento').value = 'profissional';
+              const corDaCalculadora = TEMA_DA_CALCULADORA[lerGuardado('pro_catalog_prefs_v1')?.theme ?? 'noite'];
+              if (corDaCalculadora) {
+                $('tema-aleatorio').checked = false;
+                $('tema').disabled = false;
+                $('tom').value = 'qualquer';
+                montarTemas(corDaCalculadora);
+              }
+              // A mesma grade: poucos produtos, cartões grandes.
+              const quantos = (dados.text.match(/^📱/gmu) ?? []).length;
+              const [col, lin] = quantos <= 2 ? [1, 2] : quantos === 3 ? [1, 3] : quantos === 4 ? [2, 2] :
+                quantos <= 6 ? [2, 3] : quantos <= 8 ? [2, 4] : quantos === 9 ? [3, 3] : [3, 4];
+              $('mos-colunas').value = col;
+              $('mos-linhas').value = lin;
+              $('mos-centralizar').checked = true;
               $('mos-foto').checked = Boolean(dados.showPhotos);
               if (dados.orderPrices === 'avista' || dados.orderPrices === 'cartao') {
                 $('ordem-precos').value = dados.orderPrices;

@@ -6,8 +6,8 @@
  */
 
 import { formatarValor } from '../parser/precos.js';
-import { varsCss, obterTema } from '../themes/temas.js';
-import { coresDe, razao } from '../themes/cor.js';
+import { varsCss, obterTema, tomDoTema } from '../themes/temas.js';
+import { coresDe, razao, piorRazao, baseOpaca } from '../themes/cor.js';
 import { removerTermos } from './limpeza.js';
 
 export const LARGURA = 1080;
@@ -48,6 +48,44 @@ export function normalizarMargens(margens = {}) {
     lateral: limitar(margens.lateral, base.lateral),
     base: limitar(margens.base, base.base),
   };
+}
+
+/**
+ * Acabamento: o desenho por cima do layout. `classico` é o original;
+ * `profissional` é o do Catálogo Pro da calculadora — etiqueta e filete no
+ * cabeçalho, cartão com sombra, e um preço só em caixa cheia, com o outro em
+ * texto. Vale para todos os layouts e não muda quantas imagens saem.
+ */
+export const ACABAMENTOS = ['classico', 'profissional'];
+
+export function normalizarAcabamento(valor) {
+  return ACABAMENTOS.includes(valor) ? valor : 'classico';
+}
+
+/**
+ * Em qual preço fica a caixa no acabamento profissional, quando a pessoa não
+ * escolheu: naquele que o layout já trata como principal.
+ */
+function alvoDaCaixa(opcoes) {
+  if (opcoes.precos === 'cartao') return 'cartao';
+  const layout = normalizarLayout(opcoes.layout);
+  if (layout === 'mosaico') return normalizarMosaico(opcoes.mosaico).enfase;
+  if (layout === 'vitrine') return normalizarOrdemPrecos(opcoes.ordemPrecos ?? opcoes.mosaico?.ordem);
+  return 'avista';
+}
+
+/**
+ * Nome no automático: à esquerda, como sempre foi — menos no acabamento
+ * profissional em cartão, que é centralizado (com a foto ao lado, volta à
+ * esquerda, rente a ela).
+ */
+function alinharNome(opcoes) {
+  const pedido = opcoes.alinhar?.nome;
+  if (pedido && pedido !== 'auto') return pedido;
+  if (normalizarAcabamento(opcoes.acabamento) !== 'profissional') return 'esquerda';
+  const layout = normalizarLayout(opcoes.layout);
+  if (layout === 'mosaico') return posicaoDaFoto(opcoes.mosaico) === 'lado' ? 'esquerda' : 'centro';
+  return layout === 'grade' || layout === 'vitrine' ? 'centro' : 'esquerda';
 }
 
 /** Alinhamentos aceitos por coluna, e o padrão de cada uma. */
@@ -227,6 +265,17 @@ export function varsCaixaPreco(temaOuId, caixaPreco) {
     saida['--caixa-preco-raio'] = RAIO_CAIXA_FORMATO[cfg.formato];
   }
   return saida;
+}
+
+/**
+ * Cor do "LANÇAMENTO" dentro da linha. É a de destaque do tema, mas em tema de
+ * linha escura sobre página clara (Natal) ela sumia: aí vale a tinta da linha.
+ */
+function varsMarcador(temaOuId) {
+  const v = obterTema(temaOuId).vars;
+  const base = baseOpaca(v['--fundo']);
+  const legivel = ['--linha-a', '--linha-b'].every((l) => piorRazao(v['--destaque'], v[l], base) >= 2);
+  return legivel ? {} : { '--marcador': v['--linha-tinta'] };
 }
 
 /**
@@ -643,6 +692,20 @@ export function htmlCabecalho(catalogo, opcoes = {}) {
     subtituloTexto ? `<div class="cabecalho__subtitulo">${escapar(subtituloTexto)}</div>` : '',
   ].filter(Boolean);
 
+  if (partes.length && normalizarAcabamento(opcoes.acabamento) === 'profissional') {
+    // Sobretítulo e data numa etiqueta só, em cima; o filete fecha o título.
+    const etiqueta = [
+      sobretitulo ? `<span class="cabecalho__sobretitulo">${escapar(sobretitulo)}</span>` : '',
+      dataTexto ? `<span class="cabecalho__data">${escapar(dataTexto)}</span>` : '',
+    ].filter(Boolean);
+    return `<header class="cabecalho">${[
+      etiqueta.length ? `<div class="cabecalho__etiqueta">${etiqueta.join('<i>·</i>')}</div>` : '',
+      titulo ? `<h1 class="cabecalho__titulo">${escapar(titulo)}</h1>` : '',
+      subtituloTexto ? `<div class="cabecalho__subtitulo">${escapar(subtituloTexto)}</div>` : '',
+      titulo ? '<div class="cabecalho__filete"></div>' : '',
+    ].join('')}</header>`;
+  }
+
   // Cabeçalho totalmente vazio não deve reservar espaço nenhum.
   if (!partes.length) return '<header class="cabecalho cabecalho--vazio"></header>';
   return `<header class="cabecalho">${partes.join('')}</header>`;
@@ -686,15 +749,22 @@ export function htmlRodape(opcoes, numero, total) {
  */
 export function htmlPagina({ catalogo, colunas, blocos, numero, total, escala, opcoes = {} }) {
   const margens = normalizarMargens(opcoes.margens);
-  const caixa = normalizarCaixaPreco(opcoes.caixaPreco);
+  const profissional = normalizarAcabamento(opcoes.acabamento) === 'profissional';
+  const caixaPedida = normalizarCaixaPreco(opcoes.caixaPreco);
+  // No profissional sempre há uma caixa: a pedida, ou a do preço principal.
+  const caixaAutomatica = profissional && !caixaPedida.ativa;
+  const caixa = caixaAutomatica
+    ? { ...caixaPedida, ativa: true, alvo: alvoDaCaixa(opcoes), formato: 'tema', cor: '' }
+    : caixaPedida;
   const ordemPrecos = normalizarOrdemPrecos(opcoes.ordemPrecos ?? opcoes.mosaico?.ordem);
-  const sobrescritas = { ...varsCaixaPreco(opcoes.tema, caixa), ...opcoes.varsExtras };
+  const sobrescritas = { ...varsMarcador(opcoes.tema), ...varsCaixaPreco(opcoes.tema, caixa), ...opcoes.varsExtras };
   const estilo = [
     varsCss(opcoes.tema, sobrescritas),
     `--escala:${escala}`,
     // O cabeçalho encolhe bem menos que a tabela: numa lista longa a tabela
     // fica compacta, mas o título continua sendo a chamada do story.
     `--escala-cabecalho:${escalaCabecalho(escala).toFixed(4)}`,
+    profissional ? `--sombra-cartao:rgba(0,0,0,${tomDoTema(opcoes.tema) === 'claro' ? 0.1 : 0.34})` : '',
     opcoes.fundo ? `--fundo:${opcoes.fundo}` : '',
     opcoes.veu ? `--foto-veu:${opcoes.veu}` : '',
     `--margem-topo:${margens.topo}px`,
@@ -716,10 +786,10 @@ export function htmlPagina({ catalogo, colunas, blocos, numero, total, escala, o
       )}')"></div>`
     : '';
 
-  const alinhar = normalizarAlinhamento(opcoes.alinhar);
+  const alinhar = normalizarAlinhamento({ ...opcoes.alinhar, nome: alinharNome(opcoes) });
   // O tratamento do título vem do tema. Seletor CSS não lê custom property,
   // por isso viaja como atributo.
-  const cabecalho = obterTema(opcoes.tema).cabecalho ?? 'simples';
+  const cabecalho = profissional ? 'simples' : obterTema(opcoes.tema).cabecalho ?? 'simples';
 
   return `<article class="pagina" style="${estilo}"
     data-cores="${colunas.mostrarCor ? 'sim' : 'nao'}"
@@ -731,6 +801,8 @@ export function htmlPagina({ catalogo, colunas, blocos, numero, total, escala, o
     data-mosaico-disposicao="${normalizarMosaico(opcoes.mosaico).disposicao}"
     data-mosaico-contorno="${normalizarMosaico(opcoes.mosaico).contorno ? 'sim' : 'nao'}"
     data-mosaico-foto="${posicaoDaFoto(opcoes.mosaico)}"
+    data-acabamento="${profissional ? 'profissional' : 'classico'}"
+    data-caixa-auto="${caixaAutomatica ? 'sim' : 'nao'}"
     data-caixa-preco="${caixa.ativa ? caixa.alvo : 'tema'}"
     data-caixa-formato="${caixa.ativa ? caixa.formato : 'tema'}"
     data-ordem-precos="${ordemPrecos}"

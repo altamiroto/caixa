@@ -312,7 +312,7 @@
  * cor — virar cápsula é o comportamento de `--selo`, que é opcional.
  */
 .linha__marcador {
-  color: var(--destaque);
+  color: var(--marcador, var(--destaque));
   font-weight: 900;
 }
 
@@ -904,6 +904,152 @@
 .rodape__pagina {
   flex: 0 0 auto;
   font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------ acabamento profissional */
+
+/*
+ * O desenho do Catálogo Pro da calculadora, por cima de qualquer layout e de
+ * qualquer tema. Três ideias: o cabeçalho é um bloco só (etiqueta, título,
+ * filete); o cartão é uma superfície, com sombra; e um preço manda — fica em
+ * caixa cheia, e o outro é texto. Caixa nos dois é o mesmo que em nenhum.
+ */
+.pagina[data-acabamento='profissional'] {
+  --raio-cartao: calc(20px * min(var(--escala), 1.15) * var(--raio-mult, 1));
+}
+
+.pagina[data-acabamento='profissional'] .cabecalho {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: calc(26px * var(--escala-cabecalho));
+}
+
+.cabecalho__etiqueta {
+  display: inline-flex;
+  gap: calc(10px * var(--escala-cabecalho));
+  max-width: 100%;
+  padding: calc(8px * var(--escala-cabecalho)) calc(20px * var(--escala-cabecalho));
+  border-radius: 999px;
+  background: var(--selo-fundo);
+  color: var(--selo-tinta);
+  font-size: calc(19px * var(--escala-cabecalho));
+  font-weight: 700;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.cabecalho__etiqueta i {
+  font-style: normal;
+}
+
+/* Dentro da etiqueta, as duas linhas do clássico são só texto. */
+.cabecalho__etiqueta :is(.cabecalho__sobretitulo, .cabecalho__data) {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0;
+}
+
+.pagina[data-acabamento='profissional'] .cabecalho__titulo {
+  margin-top: calc(14px * var(--escala-cabecalho));
+  font-size: calc(66px * var(--escala-cabecalho));
+}
+
+.cabecalho__filete {
+  width: calc(96px * var(--escala-cabecalho));
+  height: calc(6px * var(--escala-cabecalho));
+  margin-top: calc(16px * var(--escala-cabecalho));
+  border-radius: 99px;
+  background: var(--destaque);
+}
+
+/* O cartão: um tom só (sem o zebrado), cantos amplos e sombra. */
+.pagina[data-acabamento='profissional'] :is(.cartao, .mcard) {
+  border-width: 1.5px;
+  border-radius: var(--raio-cartao);
+  background: var(--linha-a);
+  box-shadow: 0 8px 22px var(--sombra-cartao);
+}
+
+.pagina[data-acabamento='profissional'] .mcard {
+  padding: calc(18px * var(--escala));
+}
+
+.pagina[data-acabamento='profissional'] .mcard__topo {
+  padding-block: calc(4px * var(--escala));
+}
+
+.pagina[data-acabamento='profissional'] .cartao {
+  padding: calc(14px * var(--escala)) calc(16px * var(--escala));
+}
+
+.pagina[data-acabamento='profissional'] :is(.cartao__nome, .mcard__nome) {
+  font-weight: 800;
+  text-wrap: balance;
+}
+
+.pagina[data-acabamento='profissional'][data-alinha-nome='centro'] .cartao__cor {
+  align-self: center;
+}
+
+.pagina[data-acabamento='profissional'] :is(.mcard__rotulo, .cartao__rotulo) {
+  letter-spacing: 0;
+  font-weight: 700;
+}
+
+/* O preço sem caixa escreve direto no cartão, com a tinta provada sobre ele. */
+.pagina[data-acabamento='profissional']:not([data-caixa-preco='cartao'])
+  :is(.linha__preco--parcelado, .cartao__preco--parcelado, .mcard__preco--parcelado, .cartao__heroi--parcelado),
+.pagina[data-acabamento='profissional'][data-caixa-preco='cartao']
+  :is(.linha__preco--avista, .cartao__preco--avista, .mcard__preco--avista, .cartao__heroi--avista) {
+  background: none;
+  color: var(--linha-tinta, var(--tinta));
+}
+
+.pagina[data-acabamento='profissional'] :is(.linha__preco, .cartao__preco) {
+  font-weight: 800;
+}
+
+/* Produto com um preço só: é ele que ganha a caixa, seja qual for. */
+.pagina[data-caixa-auto='sim'][data-caixa-preco='avista']
+  :is(.mcard__preco--parcelado:only-child, .cartao__preco--parcelado:only-child, .cartao--vitrine .cartao__heroi--parcelado) {
+  background: var(--preco-avista-fundo);
+  color: var(--preco-avista-tinta);
+}
+.pagina[data-caixa-auto='sim'][data-caixa-preco='cartao']
+  :is(.mcard__preco--avista:only-child, .cartao__preco--avista:only-child, .cartao--vitrine .cartao__heroi--avista) {
+  background: var(--preco-parcelado-fundo);
+  color: var(--preco-parcelado-tinta);
+}
+
+/* Foto primeiro, nome depois: é a foto que faz parar de rolar. */
+.pagina[data-acabamento='profissional'][data-mosaico-foto='meio'] .mcard--foto {
+  grid-template-rows: minmax(0, 1fr) auto auto;
+}
+.pagina[data-acabamento='profissional'][data-mosaico-foto='meio'] .mcard--foto .mcard__foto {
+  grid-row: 1;
+}
+.pagina[data-acabamento='profissional'][data-mosaico-foto='meio'] .mcard--foto .mcard__topo {
+  grid-row: 2;
+}
+.pagina[data-acabamento='profissional'] .mcard__foto {
+  border-radius: calc(var(--raio-cartao) * 0.72);
+}
+
+/* Tabela: sem o zebrado, a caixa do preço é a única coluna que salta. */
+.pagina[data-acabamento='profissional'] .linha {
+  background: var(--linha-a);
+}
+
+.pagina[data-acabamento='profissional'] .cartao__heroi .cartao__rotulo {
+  margin-top: calc(6px * var(--escala));
+}
+
+.pagina[data-acabamento='profissional'] .rodape {
+  align-items: center;
 }
 
 /* Área de medição: fora da tela, mesma largura da página real. */
