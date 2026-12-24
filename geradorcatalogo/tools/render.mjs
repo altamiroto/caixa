@@ -112,6 +112,7 @@ function lerArgumentos(argv) {
     veu: undefined,
     paginasMax: undefined,
     layout: undefined,
+    acabamento: undefined,
     mosaico: {},
     ordemPrecos: undefined,
     centavosMenores: false,
@@ -142,6 +143,7 @@ function lerArgumentos(argv) {
     else if (a === '--veu') opcoes.veu = proximo();
     else if (a === '--paginas-max') opcoes.paginasMax = Number(proximo());
     else if (a === '--layout') opcoes.layout = proximo();
+    else if (a === '--acabamento') opcoes.acabamento = proximo();
     else if (a === '--colunas') opcoes.mosaico.colunas = Number(proximo());
     else if (a === '--linhas') opcoes.mosaico.linhas = Number(proximo());
     else if (a === '--precos') opcoes.precos = proximo();
@@ -354,13 +356,14 @@ async function main() {
     paginasMax: opcoes.paginasMax,
     veu: opcoes.veu,
     layout: opcoes.layout,
+    acabamento: opcoes.acabamento,
     mosaico: opcoes.mosaico,
     precos: opcoes.precos,
     ordemPrecos: opcoes.ordemPrecos,
     centavosMenores: opcoes.centavosMenores,
     caixaPreco: opcoes.caixaPreco,
     remover: opcoes.remover,
-    alinhar: opcoes.alinhar,
+    alinhar: { nome: 'auto', ...opcoes.alinhar },
     margens: opcoes.margens,
     // A foto vai embutida em base64: o navegador não tem acesso ao disco.
     fundoImagem: opcoes.fundoImagem ? await comoDataUri(opcoes.fundoImagem) : undefined,

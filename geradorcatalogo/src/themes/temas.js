@@ -17,6 +17,7 @@
 
 import { catalogoGerado, sortearTema } from './gerador.js';
 import { coresDe, luminancia } from './cor.js';
+import { TEMAS_PROFISSIONAIS, GRUPO_PROFISSIONAL } from './profissionais.js';
 
 export { gerarTema, sortearTema, FAMILIAS, ESTILOS } from './gerador.js';
 
@@ -571,7 +572,7 @@ export const TEMAS_CURADOS = {
  * depois, sem sobrescrever nenhum id existente.
  */
 /** @type {Record<string, Tema>} */
-export const TEMAS = { ...TEMAS_CURADOS };
+export const TEMAS = { ...TEMAS_PROFISSIONAIS, ...TEMAS_CURADOS };
 for (const tema of catalogoGerado()) {
   if (!TEMAS[tema.id]) TEMAS[tema.id] = tema;
 }
@@ -618,6 +619,7 @@ export const FAMILIAS_POR_TOM = {
 
 /** Ordem em que os grupos aparecem no seletor. Os curados vêm primeiro. */
 export const GRUPOS = [
+  GRUPO_PROFISSIONAL,
   'Escuros', 'Claros', 'Clássicos', 'Sazonais',
   'Gerados · Escuros', 'Gerados · Claros', 'Gerados · Clássicos', 'Gerados · Vibrantes',
 ];

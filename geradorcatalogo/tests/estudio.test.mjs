@@ -1029,6 +1029,8 @@ test('caixa de destaque no preço fora do aleatório: ativa, escolhe dinheiro ou
   t.after(() => navegador.close());
 
   await preencher(pagina, [await readFile(join(RAIZ, 'samples/acessorios-varejo.txt'), 'utf8')]);
+  // No profissional sempre há uma caixa; aqui interessa ligar e desligar.
+  await pagina.selectOption('#acabamento', 'classico');
   await pagina.selectOption('#tema', 'limpo');
   await pagina.selectOption('#layout', 'mosaico');
   await pagina.click('#gerar');
@@ -1418,5 +1420,57 @@ R$ 830 (Dinheiro)`;
   assert.equal(depois['realme c71 4/128gb | branco']?.url, 'https://fotos.teste/vermelha-manual.png');
   assert.equal(depois['redmi 15c 4/128gb | preto']?.estado, 'auto');
   assert.equal(depois['redmi 15c 4/128gb | preto']?.url, 'https://fotos.teste/azul-v2.png');
+  assert.deepEqual(erros, []);
+});
+
+test('acabamento: configuração salva antes dele entra no profissional, e as paletas trocam o tema', async (t) => {
+  const { navegador, pagina, erros } = await abrirEstudio();
+  t.after(() => navegador.close());
+
+  await pagina.evaluate(() => {
+    const antiga = { tema: 'menta', 'al-nome': 'esquerda', layout: 'vitrine' };
+    localStorage.setItem('gc:preferencias', JSON.stringify(antiga));
+    localStorage.setItem('gc:perfis', JSON.stringify([
+      { id: 'p1', nome: 'Atacado', config: { ...antiga, 'al-nome': 'direita', layout: 'tabela' } },
+    ]));
+  });
+  await pagina.reload({ waitUntil: 'networkidle' });
+  assert.equal(await pagina.inputValue('#acabamento'), 'profissional');
+  assert.equal(await pagina.inputValue('#al-nome'), 'auto');
+  assert.equal(await pagina.inputValue('#tema'), 'menta', 'o tema escolhido não muda');
+  assert.equal(await pagina.inputValue('#layout'), 'vitrine', 'o layout escolhido não muda');
+
+  await pagina.selectOption('#perfil-edicao', 'p1');
+  assert.equal(await pagina.inputValue('#al-nome'), 'direita');
+  assert.match(await pagina.textContent('#perfil-estado'), /salvo$/, 'atualizar não pode deixar o perfil "sujo"');
+
+  // Paleta clara com o filtro em "só escuros", e o sorteio ligado: vale o toque.
+  await pagina.selectOption('#tom', 'escuro');
+  await pagina.check('#tema-aleatorio');
+  await pagina.click('[data-tema="pro-vitrine"]');
+  assert.equal(await pagina.inputValue('#tema'), 'pro-vitrine');
+  assert.equal(await pagina.isChecked('#tema-aleatorio'), false);
+  assert.equal(await pagina.getAttribute('[data-tema="pro-vitrine"]', 'aria-pressed'), 'true');
+  assert.deepEqual(erros, []);
+});
+
+test('vindo da calculadora: mesma cor, acabamento profissional e grade para a quantidade', async (t) => {
+  const { navegador, pagina, erros } = await abrirEstudio();
+  t.after(() => navegador.close());
+
+  await pagina.evaluate(() => {
+    const item = (n) => `📱 *Produto ${n}*\n💳 12 parcelas de R$ 10,00 (R$ 120,00)\nR$ 100,00 (Dinheiro)`;
+    localStorage.setItem('pro_catalog_prefs_v1', JSON.stringify({ theme: 'ouro' }));
+    localStorage.setItem('gc:handoff_v1', JSON.stringify({
+      text: `📢 *OFERTAS (23/12/26)*\n\n${[1, 2, 3, 4, 5, 6].map(item).join('\n\n')}`,
+      showPhotos: false, cardMode: 'parcelas', boxTarget: 'avista', createdAt: Date.now(),
+    }));
+  });
+  await pagina.goto(`${pagina.url().split('?')[0]}?handoff=1`, { waitUntil: 'networkidle' });
+  await pagina.waitForSelector('.moldura .pagina[data-acabamento="profissional"]');
+  assert.equal(await pagina.inputValue('#tema'), 'pro-ouro');
+  assert.equal(await pagina.inputValue('#mos-colunas'), '2');
+  assert.equal(await pagina.inputValue('#mos-linhas'), '3');
+  assert.equal(await pagina.locator('.moldura .pagina').count(), 1);
   assert.deepEqual(erros, []);
 });
